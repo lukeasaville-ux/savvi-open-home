@@ -10,7 +10,7 @@ import wordmark from "./assets/savvi-wordmark.png";
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy — shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v203-name-autocorrect-off";
+const BUILD = "v204-force-2fa-logout";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -48,6 +48,19 @@ if (!DEVICE_ID) {
   DEVICE_ID = ((window.crypto && window.crypto.randomUUID) ? window.crypto.randomUUID() : (Math.random().toString(36).slice(2) + Date.now().toString(36))).replace(/-/g, "");
 }
 _storeSet("savvi_device_id", DEVICE_ID);
+
+// One-time forced logout (29 Nov 2026): bump this generation string to log EVERY client out on
+// its next load — the stored token is dropped so the app returns to the PIN screen, and because
+// the trusted-device list is cleared server-side at the same time, each agent is sent back through
+// SMS 2FA. Idempotent per client via the stored marker, so it flushes exactly once and never loops
+// the logout. Device id is deliberately left intact so a re-verified device can be re-trusted.
+try {
+  if (_storeGet("savvi_logout_gen") !== "20261129") {
+    _storeSet("savvi_tok", null);
+    _storeSet("savvi_who", null);
+    _storeSet("savvi_logout_gen", "20261129", 34560000);
+  }
+} catch (e) {}
 
 // Session token + who, persisted DURABLY so a reload, pull-to-refresh, tab close or PWA relaunch
 // does not drop the agent to the PIN screen. The token self-expires server-side (signed), so a
