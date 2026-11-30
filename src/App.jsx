@@ -10,7 +10,7 @@ import wordmark from "./assets/savvi-wordmark.png";
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy — shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v207-mobile-layout";
+const BUILD = "v208-view-flag";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -9317,8 +9317,13 @@ export default function App(){
   // Desktop CRM: on a genuinely wide screen (computer), show a HubSpot-style CRM shell
   // instead of the phone layout. A phone in portrait is ≤460px — well under this — so the
   // phone experience is completely untouched. ≥1000px = computer.
-  const[isDesktop,setIsDesktop]=useState(()=>{ try{ return typeof window!=="undefined" && window.innerWidth>=1000; }catch(e){ return false; } });
+  // Optional ?view=mobile / ?view=desktop override. Lets a design-review tool (or Luke)
+  // force either layout regardless of the browser's width, so the SAME login/link can be
+  // handed over to review the phone app specifically. Default = width-based (unchanged).
+  const _viewForce = (()=>{ try{ const v=new URLSearchParams(window.location.search).get("view"); return (v==="mobile"||v==="desktop")?v:null; }catch(e){ return null; } })();
+  const[isDesktop,setIsDesktop]=useState(()=>{ try{ if(_viewForce) return _viewForce==="desktop"; return typeof window!=="undefined" && window.innerWidth>=1000; }catch(e){ return false; } });
   useEffect(()=>{
+    if(_viewForce) return; // layout locked by ?view= ; ignore width changes
     const onResize=()=>{ try{ setIsDesktop(window.innerWidth>=1000); }catch(e){} };
     window.addEventListener("resize",onResize);
     return ()=>window.removeEventListener("resize",onResize);
@@ -9329,6 +9334,8 @@ export default function App(){
     const root=typeof document!=="undefined"?document.getElementById("root"):null;
     if(!root) return;
     if(isDesktop && agentName){ root.style.maxWidth="none"; root.style.boxShadow="none"; root.style.background=LINEN; }
+    // ?view=mobile on a wide (desktop) browser: pin to true phone width so a review sees phone proportions.
+    else if(_viewForce==="mobile"){ root.style.maxWidth="402px"; root.style.boxShadow=""; root.style.background=""; }
     else { root.style.maxWidth=""; root.style.boxShadow=""; root.style.background=""; }
   },[isDesktop,agentName]);
   // Mobile CRM shell: a bottom tab bar brings the branded Today/To-do/Contacts/More screens to
