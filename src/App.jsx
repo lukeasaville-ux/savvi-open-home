@@ -4883,7 +4883,7 @@ const SV_CSS = `
 .sv-todo-add input{flex:1;min-width:0;border:1px solid var(--hairline);border-radius:0;padding:9px 12px;font-family:var(--font-sans);font-weight:500;font-size:14px;color:var(--ink);background:#fff;}
 .sv-todo-add input:focus{outline:none;border-color:var(--savvi-brown);}
 .sv-todo-add button{flex:0 0 auto;border:none;background:var(--savvi-brown);color:var(--savvi-butter);font-family:var(--font-sans);font-weight:500;font-size:12px;letter-spacing:.04em;text-transform:uppercase;padding:0 16px;cursor:pointer;}
-.sv-todo-add button:disabled{opacity:.4;cursor:default;}
+.sv-todo-add button:disabled{background:var(--surface-muted);color:var(--ink-muted);cursor:default;}
 .sv-todo-list{display:flex;flex-direction:column;}
 .sv-todo-row{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 20px;border-top:1px solid var(--hairline);}
 .sv-todo-row:first-child{border-top:none;}
