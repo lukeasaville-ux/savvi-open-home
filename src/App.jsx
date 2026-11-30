@@ -5814,7 +5814,7 @@ const SV_MOBILE_CSS = `
 .svm-top .svm-ttl{min-width:0;flex:1;}
 .svm-top .svm-ttl .h{font-family:var(--font-display);font-weight:400;font-size:19px;line-height:1;}
 .svm-top .svm-ttl .s{font-size:11px;opacity:.72;margin-top:3px;}
-.svm-sync{background:rgba(255,244,213,.14);color:${CREAM};border:none;width:34px;height:34px;border-radius:50%;font-size:15px;cursor:pointer;flex-shrink:0;}
+.svm-sync{background:rgba(255,244,213,.14);color:${CREAM};border:none;width:34px;height:34px;border-radius:var(--radius-none);font-size:15px;cursor:pointer;flex-shrink:0;}
 .svm-screen{padding:16px;display:flex;flex-direction:column;gap:16px;}
 
 .crm.mob .sv-band{grid-template-columns:1fr 1fr;gap:1px;background:var(--hairline-on-brown);}
@@ -5865,7 +5865,7 @@ const SV_MOBILE_CSS = `
 .svm-tabbar button .lb{display:none;}
 .svm-tabbar button.on{opacity:1;background:color-mix(in srgb, ${CREAM} 14%, transparent);}
 
-.svm-gs-btn{background:rgba(255,244,213,.14);color:${CREAM};border:none;width:34px;height:34px;border-radius:50%;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center;}
+.svm-gs-btn{background:rgba(255,244,213,.14);color:${CREAM};border:none;width:34px;height:34px;border-radius:var(--radius-none);cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center;}
 .svm-crow .av.lst{background:var(--savvi-brown);color:var(--savvi-butter);font-size:17px;font-weight:400;}
 .svm-crow .chev{color:var(--ink-muted);font-size:19px;flex-shrink:0;padding-left:4px;}
 
@@ -5960,15 +5960,16 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
   const synced=indexing?"Syncing…":(index?("Synced "+crmAgo(new Date(indexAt).toISOString())):"Loading…");
   const titles={today:"Today",contacts:"Contacts",listings:"Listings",more:"More",targets:"Targets"};
   const subt={today:new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"}),contacts:contacts?`${contacts.length} people · ${hotCount} hot`:"loading…",listings:`${liveListings.length} on the market`,more:"Everything else",targets:"Pace against the 2026 plan"};
+  // ︎ forces text (monochrome) presentation: ✍ ✎ ⚒ otherwise render as colour emoji.
   const moreItems=[
-    {ic:"◉",l:"Contacts",s:"Browse every buyer",on:()=>setMtab("contacts")},
-    {ic:"◎",l:"Buyer match",s:"Find buyers for a property",on:()=>crm.setShowMatch(true)},
-    {ic:"✍",l:"Sign a contract",s:"Send a Contract of Sale",on:()=>crm.setShowContract(true)},
-    {ic:"✎",l:"New authority",s:"Listing authority",on:()=>crm.setShowAuthority(true)},
-    {ic:"◈",l:"New proposal",s:"Build a vendor proposal",on:()=>crm.setShowProposal(true)},
-    {ic:"✦",l:"General enquiry",s:"Log a new lead",on:()=>crm.setShowGeneral(true)},
+    {ic:"◉︎",l:"Contacts",s:"Browse every buyer",on:()=>setMtab("contacts")},
+    {ic:"◎︎",l:"Buyer match",s:"Find buyers for a property",on:()=>crm.setShowMatch(true)},
+    {ic:"✍︎",l:"Sign a contract",s:"Send a Contract of Sale",on:()=>crm.setShowContract(true)},
+    {ic:"✎︎",l:"New authority",s:"Listing authority",on:()=>crm.setShowAuthority(true)},
+    {ic:"◈︎",l:"New proposal",s:"Build a vendor proposal",on:()=>crm.setShowProposal(true)},
+    {ic:"✦︎",l:"General enquiry",s:"Log a new lead",on:()=>crm.setShowGeneral(true)},
     {ic:"+",l:"Add listing",s:"Add a new property",on:()=>crm.setShowAddListing(true)},
-    {ic:"⚒",l:"Tools",s:"Calendar, schedules, sign anything",on:()=>crm.setShowTools(true)},
+    {ic:"⚒︎",l:"Tools",s:"Calendar, schedules, sign anything",on:()=>crm.setShowTools(true)},
   ];
 
   return <div className="crm mob">
@@ -6016,7 +6017,7 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
           {!index&&<div className="sv-empty">Reading every buyer…</div>}
           {index&&feed.length===0&&<div className="sv-empty">Nothing in the last 48 hours. Contract opens, offers and bids show here as they happen.</div>}
           <div className="sv-feed">{index&&Object.keys(FEED_KINDS).filter(k=>feed.some(r=>r.k===k)).map(k=><div key={k} className="fg">
-            <div className="fgh">{FEED_KINDS[k].ic} {FEED_KINDS[k].t} <span className="why">· {FEED_KINDS[k].why}</span></div>
+            <div className="fgh">{FEED_KINDS[k].t} <span className="why">· {FEED_KINDS[k].why}</span></div>
             {feed.filter(r=>r.k===k).map((r,i)=><div key={r.c.contactId+r.i.id+i} className="fr" onClick={()=>onOpenContact(r.c.contactId,r.i.propertyRef)}>
               <div className="av" style={{background:crmColor(r.c.name)}}>{crmInitials(r.c.name)}</div>
               <div style={{minWidth:0}}><div className="nm">{r.c.name}</div><div className="dt">{r.i.address?streetLine(r.i.address,r.i.suburb)+" · ":""}{r.reason}</div></div>
@@ -6484,7 +6485,7 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
                 {!index&&<div className="sv-empty">Reading every buyer…</div>}
                 {index&&feedRows.length===0&&<div className="sv-empty">Nothing in the last 48 hours. Contract opens, offers and bids show here as they happen.</div>}
                 <div className="sv-feed">{index&&Object.keys(FEED_KINDS).filter(k=>feedRows.some(r=>r.k===k)).map(k=><div key={k} className="fg">
-                  <div className="fgh">{FEED_KINDS[k].ic} {FEED_KINDS[k].t} <span className="why">· {FEED_KINDS[k].why}</span></div>
+                  <div className="fgh">{FEED_KINDS[k].t} <span className="why">· {FEED_KINDS[k].why}</span></div>
                   {feedRows.filter(r=>r.k===k).map((r,i)=><div key={r.c.contactId+r.i.id+i} className="fr" onClick={()=>onOpenContact(r.c.contactId,r.i.propertyRef)}>
                     <div className="av" style={{background:crmColor(r.c.name)}}>{crmInitials(r.c.name)}</div>
                     <div style={{minWidth:0}}><div className="nm">{r.c.name}</div><div className="dt">{r.i.address?streetLine(r.i.address,r.i.suburb)+" · ":""}{r.reason}</div></div>
