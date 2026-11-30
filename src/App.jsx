@@ -1656,7 +1656,7 @@ function PinScreen({ onUnlock }) {
     .pdot.f{background:#FE5310;border-color:#FE5310;}
     .pdot.e{background:#E86A5C;border-color:#E86A5C;}
     .pg{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;width:100%;max-width:280px;}
-    .pb{background:rgba(255,244,213,.07);border:1px solid rgba(255,244,213,.16);border-radius:16px;padding:18px;font-family:var(--font-display);font-size:26px;font-weight:700;color:#FFF4D5;cursor:pointer;text-align:center;transition:transform .1s,background .1s;-webkit-tap-highlight-color:transparent;}
+    .pb{background:rgba(255,244,213,.07);border:1px solid rgba(255,244,213,.16);border-radius:var(--radius-none);padding:18px;font-family:var(--font-display);font-size:26px;font-weight:700;color:#FFF4D5;cursor:pointer;text-align:center;transition:transform .1s,background .1s;-webkit-tap-highlight-color:transparent;}
     .pb:active{transform:scale(.93);background:rgba(255,244,213,.16);}
     .pb.del{font-family:'Neue Haas Unica Pro',sans-serif;font-size:18px;font-weight:600;color:#C9B79A;}
     .pb.empty{background:transparent;border:none;box-shadow:none;cursor:default;}
@@ -1664,13 +1664,13 @@ function PinScreen({ onUnlock }) {
     @keyframes shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
     .shk{animation:shake .5s ease;}
     .otp-sub{font-size:13px;color:#8A7A5E;margin-bottom:30px;}
-    .otp-in{width:100%;max-width:280px;background:rgba(255,244,213,.07);border:1px solid rgba(255,244,213,.22);border-radius:16px;padding:16px;font-family:var(--font-display);font-size:30px;font-weight:700;letter-spacing:10px;color:#FFF4D5;text-align:center;caret-color:#FE5310;box-sizing:border-box;}
+    .otp-in{width:100%;max-width:280px;background:rgba(255,244,213,.07);border:1px solid rgba(255,244,213,.22);border-radius:var(--radius-sm);padding:16px;font-family:var(--font-display);font-size:30px;font-weight:700;letter-spacing:10px;color:#FFF4D5;text-align:center;caret-color:#FE5310;box-sizing:border-box;}
     .otp-in:focus{outline:none;border-color:#FE5310;}
     .otp-in::placeholder{color:rgba(201,183,154,.35);letter-spacing:8px;}
-    .otp-btn{width:100%;max-width:280px;margin-top:16px;background:#FE5310;border:none;border-radius:16px;padding:16px;font-family:'Neue Haas Unica Pro',sans-serif;font-size:16px;font-weight:700;color:#311E10;cursor:pointer;transition:opacity .15s;}
+    .otp-btn{width:100%;max-width:280px;margin-top:16px;background:#FE5310;border:none;border-radius:var(--radius-none);padding:16px;font-family:'Neue Haas Unica Pro',sans-serif;font-size:16px;font-weight:700;color:#311E10;cursor:pointer;transition:opacity .15s;}
     .otp-btn:disabled{opacity:.45;cursor:default;}
     .otp-rem{display:flex;align-items:center;gap:9px;margin-top:18px;color:#C9B79A;font-size:13.5px;cursor:pointer;user-select:none;}
-    .otp-rem .bx{width:20px;height:20px;border-radius:6px;border:1.5px solid rgba(255,244,213,.3);display:flex;align-items:center;justify-content:center;font-size:13px;color:#311E10;transition:all .12s;}
+    .otp-rem .bx{width:20px;height:20px;border-radius:var(--radius-sm);border:1.5px solid rgba(255,244,213,.3);display:flex;align-items:center;justify-content:center;font-size:13px;color:#311E10;transition:all .12s;}
     .otp-rem .bx.on{background:#FE5310;border-color:#FE5310;}
     .otp-msg{font-size:13px;color:#E86A5C;margin-top:14px;font-weight:500;min-height:18px;text-align:center;}
     .otp-links{display:flex;gap:20px;margin-top:20px;}
