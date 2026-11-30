@@ -5904,7 +5904,7 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
 
   const _per=svPeriod("CY"); const _tgtTeam=SV_TARGETS.team;
   const svModel=useMemo(()=>buildSvModel(tdata,_per.elapsedPct),[tdata,_per.elapsedPct]);
-  const activeCount=(allListings||[]).filter(p=>!["sold","withdrawn","off-market","under offer"].includes(String(p.statusText||"").toLowerCase())).length;
+  const activeCount=(allListings||[]).filter(p=>!isDeadListing(p.statusText)&&String(p.statusText||"").toLowerCase()!=="under offer").length;
 
   const auctionByProp=useMemo(()=>{ const m={}; [...(allListings||[]),...(opens||[])].forEach(o=>{ const pid=o.propertyId||o.id; if(o.auctionDate&&pid&&!m[pid]) m[pid]=o.auctionDate; }); return m; },[allListings,opens]);
   const isExchanged=useCallback((address,suburb)=>{ if(!exch||!exch.length) return null; const base=String(streetLine(address,suburb)||address||"").toLowerCase().replace(/[^a-z0-9]/g,""); if(base.length<6) return null; for(const e of exch){ const n=e&&e.norm; if(n&&n.length>=6&&(n===base||n.startsWith(base)||base.startsWith(n))) return e; } return null; },[exch]);
@@ -5959,7 +5959,12 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
 
   const synced=indexing?"Syncing…":(index?("Synced "+crmAgo(new Date(indexAt).toISOString())):"Loading…");
   const titles={today:"Today",contacts:"Contacts",listings:"Listings",more:"More",targets:"Targets"};
-  const subt={today:new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"}),contacts:contacts?`${contacts.length} people · ${hotCount} hot`:"loading…",listings:`${liveListings.length} on the market`,more:"Everything else",targets:"Pace against the 2026 plan"};
+  // Split live listings into on-market vs under-offer so this count reconciles with the
+  // Active-listings KPI instead of contradicting it (section 3.4 / check #7: mobile said
+  // "32 on the market", desktop "20 active" — same data, one counted under-offer, one did not).
+  const _uoCount=liveListings.filter(p=>String(p.statusText||"").toLowerCase()==="under offer").length;
+  const _onMarket=liveListings.length-_uoCount;
+  const subt={today:new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"}),contacts:contacts?`${contacts.length} people · ${hotCount} hot`:"loading…",listings:`${_onMarket} on the market${_uoCount>0?` · ${_uoCount} under offer`:""}`,more:"Everything else",targets:"Pace against the 2026 plan"};
   // ︎ forces text (monochrome) presentation: ✍ ✎ ⚒ otherwise render as colour emoji.
   const moreItems=[
     {ic:"◉︎",l:"Contacts",s:"Browse every buyer",on:()=>setMtab("contacts")},
@@ -6147,7 +6152,7 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
   const specOf=(o)=>[o.beds&&`${o.beds}b`,o.baths&&`${o.baths}ba`,o.car&&`${o.car}c`].filter(Boolean).join(" · ")||"Apartment";
   const select=(oh)=>{ setSel(oh); setTq(""); setTf("all"); setShowInfo(false); crm.enterOpenHome(oh); };
   const auctionByProp=useMemo(()=>{ const m={}; [...(allListings||[]),...(opens||[])].forEach(o=>{ const pid=o.propertyId||o.id; if(o.auctionDate&&pid&&!m[pid]) m[pid]=o.auctionDate; }); return m; },[allListings,opens]);
-  const activeCount=(allListings||[]).filter(p=>!["sold","withdrawn","off-market","under offer"].includes(String(p.statusText||"").toLowerCase())).length;
+  const activeCount=(allListings||[]).filter(p=>!isDeadListing(p.statusText)&&String(p.statusText||"").toLowerCase()!=="under offer").length;
   // Match an inspection's property to an exchanged Contract of Sale (normalised street address,
   // tolerant of a suburb being present on one side only).
   const isExchanged=useCallback((address,suburb)=>{
