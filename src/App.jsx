@@ -1443,7 +1443,7 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .ci{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0;}
 .ci-l{font-size:10px;color:${BROWN_L};font-weight:600;letter-spacing:.7px;margin-bottom:2px;}
 .ci-v{font-size:13px;color:${BROWN};font-weight:500;}
-.ci-cp{font-size:12px;color:${BLUE_D};font-weight:600;margin-left:auto;flex-shrink:0;}
+.ci-cp{font-size:12px;color:var(--ink-muted);font-weight:600;margin-left:auto;flex-shrink:0;}
 /* contract */
 .ctr-box{margin:0 16px 10px;border-radius:13px;padding:12px 13px;display:flex;align-items:center;gap:11px;}
 .ctr-box.sent{background:${GRN_BG};border:1px solid #A9DFBF;}.ctr-box.unsent{background:${LINEN};border:1px solid ${SAND_D};}
@@ -1454,9 +1454,10 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .ctr-btns{margin-left:auto;display:flex;gap:6px;flex:0 0 auto;}
 /* interest change */
 .cgr{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding:0 16px 13px;}
-.cb{border:1.5px solid ${SAND_D};background:${LINEN};border-radius:11px;padding:11px 6px;text-align:center;cursor:pointer;font-family:'Neue Haas Unica Pro',sans-serif;transition:all .13s;}
+.cb{border:1.5px solid ${SAND_D};background:${LINEN};border-radius:var(--radius-none);padding:11px 6px;text-align:center;cursor:pointer;font-family:var(--font-sans);transition:all .13s;}
 .cb:active{transform:scale(.96);}
-.cb.ah{border-color:#C0392B;background:#FDECEA;}.cb.aw{border-color:#D4860A;background:#FEF9E7;}.cb.ac{border-color:#8E9EAB;background:#F0F0F0;}
+.cb.ah{border-color:var(--savvi-orange);background:color-mix(in srgb,var(--savvi-orange) 12%,transparent);}.cb.aw{border-color:var(--savvi-brown);background:color-mix(in srgb,var(--savvi-brown) 9%,transparent);}.cb.ac{border-color:var(--ink-muted);background:var(--surface-muted);}
+.cb .e.hot{background:var(--savvi-orange);}.cb .e.watching{background:var(--savvi-brown);}.cb .e.cool{background:transparent;box-shadow:inset 0 0 0 1.5px var(--ink-muted);}
 /* notes */
 .notes-w{padding:0 16px 13px;}
 .note-feed{display:flex;flex-direction:column;gap:7px;margin-bottom:10px;}
@@ -1536,7 +1537,7 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .qa a.dis,.qa button.dis{opacity:.35;pointer-events:none;}
 .qa-meta{margin:0 16px 12px;font-size:12px;color:${BROWN_L};line-height:1.5;display:flex;justify-content:space-between;gap:10px;}
 .qa-meta span:first-child{min-width:0;overflow-wrap:anywhere;}
-.qa-edit{color:${BLUE_D};font-weight:700;cursor:pointer;flex-shrink:0;}
+.qa-edit{color:var(--ink-muted);font-weight:700;cursor:pointer;flex-shrink:0;}
 .send{margin:0 16px 12px;border:1px solid ${SAND_D};border-radius:13px;background:${WHITE};overflow:hidden;}
 .send-h{padding:9px 13px 7px;font-size:10px;font-weight:700;letter-spacing:1.8px;text-transform:uppercase;color:${BROWN_L};background:${LINEN};border-bottom:1px solid ${SAND_D};}
 .send-r{display:flex;align-items:center;gap:10px;padding:10px 13px;border-bottom:1px solid ${SAND};}
@@ -1578,8 +1579,8 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .dv2 .crow{padding:8px 12px;margin:0 16px 6px;}
 .dv2 .ci{width:28px;height:28px;font-size:14px;}
 .cgr.mini{gap:6px;padding:0 16px 10px;}
-.cgr.mini .cb{padding:9px 4px;display:flex;align-items:center;justify-content:center;gap:5px;font-size:12px;font-weight:700;border-radius:10px;}
-.cgr.mini .cb .e{font-size:15px;line-height:1;}
+.cgr.mini .cb{padding:9px 4px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;font-weight:700;border-radius:var(--radius-none);}
+.cgr.mini .cb .e{width:8px;height:8px;display:inline-block;flex-shrink:0;line-height:0;}
 .dv2 .send{margin:0 16px 10px;}
 .dv2 .send-r{padding:8px 12px;}
 .dv2 .sec-w{padding:4px 16px 0;}
@@ -2644,14 +2645,14 @@ function DetailSheet({open,onClose,buyer,openHome,propId,propIndex,opens,onUpdat
       ) : (<>
       {/* Contact rows — the original layout Luke prefers */}
       <div className="crow">
-        <div className="ci" style={{background:"#FFF4D5"}}>📱</div>
+        <div className="ci" style={{background:"var(--savvi-butter)",color:"var(--savvi-brown)"}}>{"☎︎"}</div>
         <div style={{flex:1}}><div className="ci-l">MOBILE</div><div className="ci-v">{buyer.mobile||"—"}</div></div>
         {buyer.mobile&&<span className="ci-cp" onClick={e=>{e.preventDefault();e.stopPropagation();navigator.clipboard?.writeText(buyer.mobile).catch(()=>{});setCopied(true);setTimeout(()=>setCopied(false),1500);}}>{copied?"Copied ✓":"Copy"}</span>}
-        {buyer.mobile&&<a href={`tel:${toE164AU(buyer.mobile)}`} onClick={()=>{setCallNote("");setCallOpen(true);}} style={{marginLeft:10,fontSize:12,fontWeight:700,color:"#1E8C50",textDecoration:"none"}}>Call</a>}
+        {buyer.mobile&&<a href={`tel:${toE164AU(buyer.mobile)}`} onClick={()=>{setCallNote("");setCallOpen(true);}} style={{marginLeft:10,fontSize:12,fontWeight:700,color:"var(--ink)",textDecoration:"none"}}>Call</a>}
         {buyer.mobile&&<a href={`sms:${toE164AU(buyer.mobile)}`} style={{marginLeft:10,fontSize:12,fontWeight:700,color:AMBER,textDecoration:"none"}}>Text ›</a>}
       </div>
       <a className="crow" href={buyer.email?`https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(buyer.email)}`:undefined} onClick={buyer.email?(e=>openEmail(e,buyer.email)):undefined} target="_blank" rel="noreferrer" style={{marginBottom:4,textDecoration:"none",color:"inherit",cursor:buyer.email?"pointer":"default"}}>
-        <div className="ci" style={{background:"#FFF4D5"}}>✉️</div>
+        <div className="ci" style={{background:"var(--savvi-butter)",color:"var(--savvi-brown)"}}>{"✉︎"}</div>
         <div style={{flex:1}}><div className="ci-l">EMAIL</div><div className="ci-v">{buyer.email||"—"}</div></div>
         {buyer.email&&<span className="ci-cp" onClick={e=>{e.preventDefault();e.stopPropagation();navigator.clipboard?.writeText(buyer.email).catch(()=>{});setCopiedEmail(true);setTimeout(()=>setCopiedEmail(false),1500);}}>{copiedEmail?"Copied ✓":"Copy"}</span>}
         {buyer.email&&<span style={{marginLeft:10,fontSize:12,fontWeight:700,color:AMBER}}>Email ›</span>}
@@ -2730,7 +2731,7 @@ function DetailSheet({open,onClose,buyer,openHome,propId,propIndex,opens,onUpdat
 
       {/* Interest: the three tiles (Luke's preferred picker), one line, above the send card */}
       <div className="cgr mini">{ISET.map(o=><div key={o.v} className={`cb ${buyer.interest===o.v?(o.v==="hot"?"ah":o.v==="watching"?"aw":"ac"):""}`} onClick={()=>onUpdateInterest(propId,buyer.id,o.v)}>
-        <span className="e">{o.e}</span>{o.l}
+        <span className={`e ${o.v}`}/>{o.l}
       </div>)}</div>
 
       {/* Contract / offer / bid only make sense for a specific listing. A general enquiry has no
@@ -5411,7 +5412,7 @@ function DesktopRecord({open,onClose,buyer,openHome,propId,propIndex,opens,onUpd
             {openHome&&<span style={{fontSize:12,color:BROWN_L}}>on {streetLine(openHome.address,openHome.suburb)||buyer._primAddr||"this listing"}</span>}
             {days!==null&&<span style={{fontSize:11,color:BROWN_L}}>· {days}d in system</span>}
           </div>
-          <div className="cgr mini" style={{padding:"10px 0 0",maxWidth:360}}>{ISET.map(o=><div key={o.v} className={`cb ${buyer.interest===o.v?(o.v==="hot"?"ah":o.v==="watching"?"aw":"ac"):""}`} onClick={()=>onUpdateInterest(propId,buyer.id,o.v)}><span className="e">{o.e}</span>{o.l}</div>)}</div>
+          <div className="cgr mini" style={{padding:"10px 0 0",maxWidth:360}}>{ISET.map(o=><div key={o.v} className={`cb ${buyer.interest===o.v?(o.v==="hot"?"ah":o.v==="watching"?"aw":"ac"):""}`} onClick={()=>onUpdateInterest(propId,buyer.id,o.v)}><span className={`e ${o.v}`}/>{o.l}</div>)}</div>
           {hasOffer&&onPrepareContract&&<button onClick={()=>onPrepareContract(buyer)} style={{marginTop:12,display:"inline-flex",alignItems:"center",gap:7,background:GRN,border:"none",color:"#fff",fontSize:13.5,fontWeight:800,cursor:"pointer",fontFamily:"inherit",borderRadius:10,padding:"11px 18px",boxShadow:"0 3px 10px rgba(45,138,94,.3)"}}><span style={{fontSize:15}}>📄</span> Prepare contract from offer →</button>}
         </div>
         <button className="x" aria-label="Close" onClick={onClose}>✕</button>
