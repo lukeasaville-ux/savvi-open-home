@@ -10,7 +10,7 @@ import wordmark from "./assets/savvi-wordmark.png";
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy — shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v205-mobile-tabs";
+const BUILD = "v206-mobile-tabs2";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -5856,6 +5856,18 @@ const SV_MOBILE_CSS = `
 .svm-tabbar button .lb{font-size:10.5px;font-weight:600;letter-spacing:.01em;}
 .svm-tabbar button.on{color:${CREAM};}
 
+.svm-gs-btn{background:rgba(255,244,213,.14);color:${CREAM};border:none;width:34px;height:34px;border-radius:50%;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center;}
+.svm-crow .av.lst{background:var(--savvi-brown);color:var(--savvi-butter);font-size:17px;font-weight:400;}
+.svm-crow .chev{color:var(--ink-muted);font-size:19px;flex-shrink:0;padding-left:4px;}
+
+.svm-gsearch{position:fixed;inset:0;z-index:80;background:${LINEN};display:flex;flex-direction:column;}
+.svm-gsearch .gbar{display:flex;align-items:center;gap:10px;padding:calc(11px + env(safe-area-inset-top,0px)) 16px 11px;background:${ESPRESSO};}
+.svm-gsearch .gbar input{flex:1;font-family:var(--font-sans);font-size:15px;padding:11px 13px;border:none;background:#fff;color:var(--ink);border-radius:0;}
+.svm-gsearch .gbar input:focus{outline:2px solid var(--savvi-sky);outline-offset:-2px;}
+.svm-gsearch .gbar button{background:none;border:none;color:${CREAM};font-weight:600;font-size:14px;cursor:pointer;font-family:var(--font-sans);flex-shrink:0;}
+.svm-gsearch .gres{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px 16px 24px;}
+.svm-gsearch .ghdr{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-muted);margin:16px 0 2px;}
+
 @media (max-width:999px){ .app .scr{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px));} }
 `;
 
@@ -5871,6 +5883,8 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
   const [exch,setExch]=useState([]);
   const [todayScope,setTodayScope]=useState(()=> (agentName && agentName!=="Luke" && SV_AGENT_CODE[agentName]) ? SV_AGENT_CODE[agentName] : "team");
   const [cq,setCq]=useState(""); const [cf,setCf]=useState("all");
+  const [lq,setLq]=useState("");                                           // Listings tab search
+  const [gq,setGq]=useState(""); const [gqOpen,setGqOpen]=useState(false);  // universal search overlay
 
   useEffect(()=>{ if(demoData) return; let on=true; (async()=>{ try{ const j=await call("getTargets"); if(on) setTdata(j&&j.ok?(j.data||null):null); }catch(e){ if(on) setTdata(null); } })(); return ()=>{on=false;}; },[]);
   useEffect(()=>{ if(demoData) return; let on=true; (async()=>{ try{ const j=await call("getExchangedContracts"); if(on&&j&&j.ok&&Array.isArray(j.data)) setExch(j.data); }catch(e){} })(); return ()=>{on=false;}; },[]);
@@ -5920,11 +5934,25 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
     return r.slice().sort((a,b)=>(new Date(b.lastActivity||0))-(new Date(a.lastActivity||0)));
   },[contacts,cq,cf]);
 
+  // ── Listings tab: current + under-offer properties (dead statuses excluded) ──
+  const liveListings=useMemo(()=>(allListings||[]).filter(p=>!isDeadListing(p.statusText)),[allListings]);
+  const lRows=useMemo(()=>{ const q=lq.trim().toLowerCase(); let r=liveListings; if(q) r=r.filter(p=>((p.address||"")+" "+(p.suburb||"")).toLowerCase().includes(q)); return r.slice().sort((a,b)=>String(a.address||"").localeCompare(String(b.address||""))); },[liveListings,lq]);
+  const lMeta=(p)=>[p.beds!=null&&p.beds!==""?`${p.beds} bed`:"",p.baths!=null&&p.baths!==""?`${p.baths} bath`:"",p.car!=null&&p.car!==""?`${p.car} car`:""].filter(Boolean).join(" · ");
+  // Open a listing's buyer screen (the field-tool open view). Setting mtab to "listings"
+  // keeps us in the Listings context so Back returns here (gate: listings + screen==="open").
+  const enterListing=(p)=>{ const pid=p.propertyId||p.id; const synthOh={id:`listing_${pid}`,propertyId:pid,address:p.address,suburb:p.suburb,beds:p.beds,baths:p.baths,car:p.car,price:p.price||"",igUrl:p.igUrl||"",contractUrl:p.contractUrl||"",listingNotes:p.listingNotes||"",settlementDate:p.settlementDate||"",soldPrice:p.soldPrice||null,statusText:p.statusText||"",auctionDate:p.auctionDate||"",time:"",date:"",agent:agentName,_listing:true}; crm.enterOpenHome(synthOh); setMtab("listings"); };
+
+  // ── Universal search (people + listings) ──
+  const gres=useMemo(()=>{ const q=gq.trim().toLowerCase(); if(q.length<2) return {people:[],props:[]}; const pk=phoneKey(gq); const people=(contacts||[]).filter(c=>(c.name||"").toLowerCase().includes(q)||(c.email||"").toLowerCase().includes(q)||(pk.length>=3&&phoneKey(c.mobile||"").includes(pk))).slice(0,14); const props=(allListings||[]).filter(p=>((p.address||"")+" "+(p.suburb||"")).toLowerCase().includes(q)).slice(0,8); return {people,props}; },[gq,contacts,allListings]);
+  const closeSearch=()=>{ setGqOpen(false); setGq(""); };
+  const gopenPerson=(c)=>{ closeSearch(); onOpenContact(c.contactId,(c.insps&&c.insps[0])?c.insps[0].propertyRef:null); };
+  const gopenProp=(p)=>{ closeSearch(); enterListing(p); };
+
   const synced=indexing?"Syncing…":(index?("Synced "+crmAgo(new Date(indexAt).toISOString())):"Loading…");
-  const titles={today:"Today",todo:"To-do",contacts:"Contacts",more:"More",targets:"Targets"};
-  const subt={today:new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"}),todo:"Your follow-ups for today",contacts:contacts?`${contacts.length} people · ${hotCount} hot`:"loading…",more:"Everything else",targets:"Pace against the 2026 plan"};
+  const titles={today:"Today",contacts:"Contacts",listings:"Listings",more:"More",targets:"Targets"};
+  const subt={today:new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"}),contacts:contacts?`${contacts.length} people · ${hotCount} hot`:"loading…",listings:`${liveListings.length} on the market`,more:"Everything else",targets:"Pace against the 2026 plan"};
   const moreItems=[
-    {ic:"◪",l:"Targets",s:"Pace against the 2026 plan",on:()=>setMtab("targets")},
+    {ic:"◉",l:"Contacts",s:"Browse every buyer",on:()=>setMtab("contacts")},
     {ic:"◎",l:"Buyer match",s:"Find buyers for a property",on:()=>crm.setShowMatch(true)},
     {ic:"✍",l:"Sign a contract",s:"Send a Contract of Sale",on:()=>crm.setShowContract(true)},
     {ic:"✎",l:"New authority",s:"Listing authority",on:()=>crm.setShowAuthority(true)},
@@ -5935,9 +5963,32 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
   ];
 
   return <div className="crm mob">
+    {gqOpen&&<div className="svm-gsearch">
+      <div className="gbar">
+        <input autoFocus value={gq} onChange={e=>setGq(e.target.value)} placeholder="Search people, listings…"/>
+        <button onClick={closeSearch}>Cancel</button>
+      </div>
+      <div className="gres">
+        {gq.trim().length<2&&<div className="sv-empty">Search by name, mobile, email or address.</div>}
+        {gq.trim().length>=2&&!gres.people.length&&!gres.props.length&&<div className="sv-empty">No matches{!contacts?" — people are still loading":""}.</div>}
+        {gres.people.length>0&&<div className="ghdr">People</div>}
+        {gres.people.map(c=><button key={c.contactId} className="svm-crow" onClick={()=>gopenPerson(c)}>
+          <div className="av" style={{background:crmColor(c.name)}}>{crmInitials(c.name)}</div>
+          <div className="mid"><div className="nm">{c.name}</div><div className="sub">{(c.insps||[]).map(i=>i.address?streetLine(i.address,i.suburb):"").filter(Boolean)[0]||c.mobile||c.email||"—"}</div></div>
+          <IBadge v={c.interest} dash/>
+        </button>)}
+        {gres.props.length>0&&<div className="ghdr">Listings</div>}
+        {gres.props.map(p=>{ const pid=p.propertyId||p.id; return <button key={pid} className="svm-crow" onClick={()=>gopenProp(p)}>
+          <div className="av lst">⌂</div>
+          <div className="mid"><div className="nm">{streetLine(p.address,p.suburb)}</div><div className="sub">{[p.suburb||"",p.price||""].filter(Boolean).join(" · ")||"—"}</div></div>
+          <span className="chev">›</span>
+        </button>; })}
+      </div>
+    </div>}
     <div className="svm-top">
       <img src={wordmark} alt="Savvi"/>
       <div className="svm-ttl"><div className="h">{titles[mtab]||"Savvi"}</div><div className="s">{subt[mtab]||""}</div></div>
+      <button className="svm-gs-btn" onClick={()=>setGqOpen(true)} aria-label="Search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg></button>
       <button className="svm-sync" onClick={()=>loadIndex(true)} aria-label="Sync now">↻</button>
     </div>
     <div className="svm-screen">
@@ -5951,6 +6002,7 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
           </select>
         </div>
         <SvBand cells={bandCells}/>
+        <SvTodo agent={agentName} index={index} indexing={indexing} suggestions={todoSuggestions} onOpenContact={onOpenContact}/>
         <SvPanel title="Action feed" badge={feed.length} actions={<span className="t-label" style={{color:index&&!indexing?"#1E8C50":"var(--ink-muted)"}}>{!index?(indexing?"Reading…":""):(indexing?"Updating…":"● Live")}</span>}>
           {!index&&<div className="sv-empty">Reading every buyer…</div>}
           {index&&feed.length===0&&<div className="sv-empty">Nothing in the last 48 hours. Contract opens, offers and bids show here as they happen.</div>}
@@ -5964,8 +6016,6 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
           </div>)}</div>
         </SvPanel>
       </>}
-
-      {mtab==="todo"&&<SvTodo agent={agentName} index={index} indexing={indexing} suggestions={todoSuggestions} onOpenContact={onOpenContact}/>}
 
       {mtab==="contacts"&&<>
         <div className="svm-filters">
@@ -5981,6 +6031,19 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
           </button>)}
           {cRows.length>300&&<div className="sv-empty">Showing the first 300 of {cRows.length}. Narrow it with search.</div>}
           {cRows.length===0&&contacts&&<div className="sv-empty">No one matches.</div>}
+        </div>}
+      </>}
+
+      {mtab==="listings"&&<>
+        <input className="svm-search" value={lq} onChange={e=>setLq(e.target.value)} placeholder="Search address or suburb…"/>
+        {!liveListings.length&&<div className="sv-empty" style={{textAlign:"center",padding:40}}>No listings on the market right now.</div>}
+        {liveListings.length>0&&<div className="svm-clist">
+          {lRows.map(p=>{ const pid=p.propertyId||p.id; const uo=String(p.statusText||"").toLowerCase()==="under offer"; const meta=lMeta(p); return <button key={pid} className="svm-crow" onClick={()=>enterListing(p)}>
+            <div className="av lst">⌂</div>
+            <div className="mid"><div className="nm">{streetLine(p.address,p.suburb)}</div><div className="sub">{[p.suburb||"",meta,p.price||""].filter(Boolean).join(" · ")||"—"}{uo?" · Under offer":""}</div></div>
+            <span className="chev">›</span>
+          </button>; })}
+          {lRows.length===0&&<div className="sv-empty">No listings match.</div>}
         </div>}
       </>}
 
@@ -6011,8 +6074,8 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
 }
 
 function MobileTabBar({ mtab, setMtab }){
-  const tabs=[{k:"today",l:"Today",ic:"☀"},{k:"opens",l:"Opens",ic:"⌂"},{k:"todo",l:"To-do",ic:"✓"},{k:"contacts",l:"Contacts",ic:"◉"},{k:"more",l:"More",ic:"⋯"}];
-  const on=(k)=> k==="more" ? (mtab==="more"||mtab==="targets") : mtab===k;
+  const tabs=[{k:"today",l:"Today",ic:"☀"},{k:"opens",l:"Opens",ic:"⌂"},{k:"targets",l:"Targets",ic:"◎"},{k:"listings",l:"Listings",ic:"▤"},{k:"more",l:"More",ic:"⋯"}];
+  const on=(k)=> k==="more" ? (mtab==="more"||mtab==="contacts") : mtab===k;
   return <nav className="svm-tabbar">{tabs.map(t=><button key={t.k} className={on(t.k)?"on":""} onClick={()=>setMtab(t.k)}>
     <span className="ic">{t.ic}</span><span className="lb">{t.l}</span>
   </button>)}</nav>;
@@ -9274,7 +9337,7 @@ export default function App(){
   },[isDesktop,agentName]);
   // Mobile CRM shell: a bottom tab bar brings the branded Today/To-do/Contacts/More screens to
   // phone width. "Opens" stays the fast field flow (the phone app) below. Remembered per device.
-  const[mtab,setMtabRaw]=useState(()=>{ try{ return localStorage.getItem("savvi_mtab")||"today"; }catch(e){ return "today"; } });
+  const[mtab,setMtabRaw]=useState(()=>{ try{ const s=localStorage.getItem("savvi_mtab"); return ["today","opens","targets","listings","more","contacts"].includes(s)?s:"today"; }catch(e){ return "today"; } });
   const setMtab=useCallback((t)=>{ setMtabRaw(t); try{ localStorage.setItem("savvi_mtab",t); }catch(e){} },[]);
   // Mount the mobile CRM shell lazily (its first getCrmIndex is heavy) — only once the agent opens
   // a CRM tab; keep it mounted thereafter (hidden on Opens) so switching back is instant.
@@ -10125,12 +10188,12 @@ export default function App(){
     {isDesktop&&<DesktopCRM agentName={agentName} opens={visibleOpens} openDays={openDays} opensByDay={opensByDay} opensStale={opensStale} allListings={allListings} listingsOnly={listingsOnly} propIndex={propIndex} onOpenContact={openContact} onLogout={()=>{logout();setAgentName("");}} searchLoadingId={searchLoadingId} crm={crm}/>}
 
     {/* Mobile CRM shell (Today/To-do/Contacts/More/Targets) — hidden while Opens (the field flow) is active */}
-    {!isDesktop&&mcrmMounted&&<div className="svm-host" style={{display:mtab==="opens"?"none":"block"}}>
+    {!isDesktop&&mcrmMounted&&<div className="svm-host" style={{display:(mtab==="opens"||(mtab==="listings"&&screen==="open"))?"none":"block"}}>
       <MobileShell agentName={agentName} opens={visibleOpens} allListings={allListings} propIndex={propIndex} onOpenContact={openContact} onLogout={()=>{logout();setAgentName("");}} crm={crm} mtab={mtab} setMtab={setMtab} searchLoadingId={searchLoadingId}/>
     </div>}
-    {!isDesktop&&<MobileTabBar mtab={mtab} setMtab={setMtab}/>}
+    {!isDesktop&&<MobileTabBar mtab={mtab} setMtab={(k)=>{ setScreen("home"); setMtab(k); }}/>}
 
-    {!isDesktop&&mtab==="opens"&&<>
+    {!isDesktop&&(mtab==="opens"||(mtab==="listings"&&screen==="open"))&&<>
     {/* ── HOME ── */}
     <div className={`scr ${screen==="home"?"on":"ol"}`} onTouchStart={onHomeTouchStart} onTouchEnd={onHomeTouchEnd}>
       <SBar/>
@@ -10408,7 +10471,7 @@ export default function App(){
 
     {/* ── SHEETS ── */}
     {/* Thumb-reachable Add buyer — pinned to the frame on the open screen */}
-    {!isDesktop&&mtab==="opens"&&screen==="open"&&<button onClick={()=>setShowAdd(true)} aria-label="Add buyer" style={{position:"absolute",right:18,bottom:`calc(84px + env(safe-area-inset-bottom,0px))`,zIndex:45,width:58,height:58,borderRadius:"50%",border:"none",background:BLUE_D,color:"#fff",boxShadow:"0 6px 18px rgba(49,30,16,.30)",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>
+    {!isDesktop&&(mtab==="opens"||mtab==="listings")&&screen==="open"&&<button onClick={()=>setShowAdd(true)} aria-label="Add buyer" style={{position:"absolute",right:18,bottom:`calc(84px + env(safe-area-inset-bottom,0px))`,zIndex:45,width:58,height:58,borderRadius:"50%",border:"none",background:BLUE_D,color:"#fff",boxShadow:"0 6px 18px rgba(49,30,16,.30)",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>
       <svg width="26" height="26" viewBox="0 0 24 24" fill="white"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
     </button>}
     <AddSheet open={showAdd} onClose={()=>{setShowAdd(false);setAiPrefill(null);}} openHome={openHome} onSave={handleSave} onReconcile={reconcileBuyer} agentName={agentName} propContactIds={propAll.map(b=>b.contactId).filter(Boolean)} prefill={aiPrefill}/>
