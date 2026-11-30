@@ -1272,16 +1272,16 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .sbar-t{color:${CREAM};font-weight:600;font-size:14px;}
 .sbar-i{display:flex;gap:6px;}.sbar-i svg{width:15px;height:15px;fill:${CREAM};}
 /* home */
-.home-hdr{background:${ESPRESSO};padding:16px 20px 22px;border-radius:0 0 22px 22px;box-shadow:0 8px 24px rgba(49,30,16,.20);}
+.home-hdr{background:${ESPRESSO};padding:16px 20px 22px;border-radius:var(--radius-none);box-shadow:0 8px 24px rgba(49,30,16,.20);}
 .logo{font-family:var(--font-display);font-size:36px;font-weight:900;color:${CREAM};letter-spacing:-1px;margin-bottom:16px;}
 .logo-img{height:28px;width:auto;display:block;}
 .hdr-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:18px;}
 .logout-btn{background:transparent;border:1px solid rgba(255,244,213,.3);border-radius:100px;padding:6px 14px;font-size:11px;font-weight:600;color:${CREAM};cursor:pointer;font-family:'Neue Haas Unica Pro',sans-serif;white-space:nowrap;flex:0 0 auto;}
-.greeting{font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${AMBER};margin-bottom:3px;white-space:nowrap;}
+.greeting{font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${CREAM};opacity:.72;margin-bottom:3px;white-space:nowrap;}
 .hdate{font-family:var(--font-display);font-size:22px;font-weight:700;color:${CREAM};white-space:nowrap;}
 .hdr-chips{display:flex;align-items:center;gap:8px;margin-top:15px;flex-wrap:wrap;}
-.opens-chip{background:rgba(255,244,213,.12);border:1px solid rgba(255,244,213,.24);border-radius:100px;padding:7px 14px;font-size:12px;font-weight:600;color:${CREAM};white-space:nowrap;}
-.add-listing-btn{background:${AMBER};border:none;border-radius:100px;padding:7px 15px;font-size:12px;font-weight:700;color:${ESPRESSO};cursor:pointer;font-family:'Neue Haas Unica Pro',sans-serif;white-space:nowrap;}
+.opens-chip{background:rgba(255,244,213,.12);border:1px solid rgba(255,244,213,.24);border-radius:var(--radius-none);padding:7px 14px;font-size:12px;font-weight:600;color:${CREAM};white-space:nowrap;}
+.add-listing-btn{background:${CREAM};border:none;border-radius:var(--radius-none);padding:7px 15px;font-size:12px;font-weight:700;color:${ESPRESSO};cursor:pointer;font-family:'Neue Haas Unica Pro',sans-serif;white-space:nowrap;}
 .sec-lbl{font-size:10px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:${BROWN_L};padding:18px 20px 10px;}
 /* loading/error states */
 .state-box{text-align:center;padding:48px 24px;}
@@ -1292,19 +1292,23 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .demo-banner{background:${CREAM};border:1px solid ${SAND_D};border-radius:11px;margin:0 14px 10px;padding:10px 14px;font-size:12px;color:${BROWN_M};line-height:1.5;}
 .demo-banner strong{color:${BROWN};font-weight:600;}
 /* property card */
-.pc{margin:0 14px 10px;background:${WHITE};border-radius:16px;overflow:hidden;cursor:pointer;border:1px solid ${SAND_D};box-shadow:0 2px 8px rgba(44,26,14,.06);transition:transform .13s;}
-.pc:active{transform:scale(.985);}
-.pc-bar{height:5px;background:${BLUE};}
-.pc-body{padding:14px 16px 13px;}
-.pc-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px;}
+/* Opens read as a divided list, not a stack of cards (section 8): no gap, a single hairline
+   between rows, so more opens fit on one Saturday screen. */
+.pc{margin:0;background:${WHITE};border-radius:var(--radius-none);overflow:hidden;cursor:pointer;border-bottom:1px solid ${SAND_D};transition:background .13s;}
+.pc:active{background:${LINEN};}
+.pc-bar{display:none;}
+.pc-body{padding:12px 15px 12px;}
+.pc-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:8px;}
+/* Time leads the card in PP Editorial (section 3.1): it is what an agent scans for. */
+.pc-time{font-family:var(--font-display);font-size:19px;font-weight:400;font-synthesis:none;letter-spacing:-.01em;color:${BROWN};line-height:1;}
 .pc-addr{font-family:var(--font-display);font-size:16px;font-weight:700;color:${BROWN};line-height:1.25;margin-bottom:1px;}
 .pc-suburb{font-size:12px;color:${BROWN_L};}
-.pc-chip{background:${LINEN};border:1px solid ${SAND_D};border-radius:8px;padding:5px 10px;font-size:11px;font-weight:600;color:${BROWN};white-space:nowrap;flex-shrink:0;}
+.pc-chip{background:${LINEN};border:1px solid ${SAND_D};border-radius:var(--radius-sm);padding:5px 10px;font-size:11px;font-weight:600;color:${BROWN};white-space:nowrap;flex-shrink:0;}
 .pc-bot{display:flex;align-items:center;justify-content:space-between;padding-top:10px;border-top:1px solid ${SAND_D};}
 .pc-type{font-size:12px;color:${BROWN_M};}
-.pc-price{font-size:13px;font-weight:700;color:${BLUE_D};}
+.pc-price{font-size:13.5px;font-weight:700;color:${BROWN};}
 .pc-buyers{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:600;color:${BROWN_M};}
-.pc-dot{width:5px;height:5px;border-radius:50%;background:${BLUE};}
+.pc-dot{width:5px;height:5px;border-radius:var(--radius-pill);background:${BROWN_M};}
 /* spinner */
 .sp{display:inline-block;width:20px;height:20px;border:2.5px solid ${SAND_D};border-top-color:${BLUE};border-radius:50%;animation:spin .8s linear infinite;}
 .sp-sm{display:inline-block;width:14px;height:14px;border:2px solid ${SAND_D};border-top-color:${BLUE};border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;margin-right:6px;}
@@ -1487,9 +1491,9 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .ssub{font-size:13px;color:${BROWN_L};line-height:1.5;margin-bottom:18px;}
 .sflex{display:flex;flex-direction:column;gap:8px;}
 /* segmented tabs (Opens | Buyer Match) */
-.seg{display:flex;gap:4px;background:${ESPRESSO_2};margin:0 14px;border-radius:100px;padding:4px;}
-.seg-b{flex:1;border:none;background:transparent;color:${CREAM};opacity:.6;border-radius:100px;padding:9px 8px;font-family:'Neue Haas Unica Pro',sans-serif;font-size:13px;font-weight:700;cursor:pointer;transition:all .16s;display:flex;align-items:center;justify-content:center;gap:6px;}
-.seg-b.on{background:${CREAM};color:${ESPRESSO};opacity:1;box-shadow:0 2px 8px rgba(0,0,0,.18);}
+.seg{display:flex;gap:0;background:${ESPRESSO_2};margin:0 14px;border-radius:var(--radius-none);padding:3px;}
+.seg-b{flex:1;border:none;background:transparent;color:${CREAM};opacity:.6;border-radius:var(--radius-none);padding:9px 8px;font-family:'Neue Haas Unica Pro',sans-serif;font-size:13px;font-weight:700;cursor:pointer;transition:all .16s;display:flex;align-items:center;justify-content:center;gap:6px;}
+.seg-b.on{background:${CREAM};color:${ESPRESSO};opacity:1;}
 /* buyer match */
 .bm-wrap{padding:14px 14px 40px;}
 .bm-intro{font-size:13px;color:${BROWN_M};line-height:1.5;margin:2px 4px 12px;}
@@ -9321,7 +9325,11 @@ export default function App(){
   // Only treat a STILL-LIVE signed token as "logged in" on mount. An expired/stale stored token must
   // go straight to the PIN screen, not flash the app for a split second and then fire a doomed data
   // burst whose "unauthorized" bounces us back to PIN — that flash + bounce is the logout complaint.
-  const[agentName,setAgentName]=useState(()=> _tokLiveLocally(SESSION_TOKEN) ? (_storeGet("savvi_who")||_whoFromTok(SESSION_TOKEN)||"") : "");
+  // DEV-only visual-preview bypass: open the app at #mob with demo data and no PIN, so the
+  // phone screens can be design-reviewed without a login. import.meta.env.DEV is statically
+  // false in the production bundle, so this whole branch is dead-code-eliminated at build.
+  const _devPreview = import.meta.env.DEV && typeof window!=="undefined" && (window.location.hash||"").startsWith("#mob");
+  const[agentName,setAgentName]=useState(()=> _devPreview ? "Luke" : (_tokLiveLocally(SESSION_TOKEN) ? (_storeGet("savvi_who")||_whoFromTok(SESSION_TOKEN)||"") : ""));
   const[screen,setScreen]=useState("home");
   // Desktop CRM: on a genuinely wide screen (computer), show a HubSpot-style CRM shell
   // instead of the phone layout. A phone in portrait is ≤460px — well under this — so the
@@ -9544,6 +9552,7 @@ export default function App(){
   // or n8n restarted and dropped its session store), drop straight to the PIN
   // screen so the agent knows to log back in — never a silent, empty app.
   useEffect(()=>{
+    if(_devPreview) return; // DEV preview: keep the demo session alive even when backend calls 401
     onUnauthorized = ()=>{ logout(); setAgentName(""); setScreen("home"); };
     return ()=>{ onUnauthorized = null; };
   },[]);
@@ -10212,13 +10221,12 @@ export default function App(){
       <div className="home-hdr">
         <div className="hdr-top">
           <img className="logo-img" src={wordmark} alt="Savvi"/>
-          {!loading&&<button className="logout-btn" onClick={()=>{logout();setAgentName("");}}>Log out</button>}
         </div>
         <div className="greeting">{melbGreeting()}, {agentName}</div>
         <div className="hdate" data-build={BUILD}>{today}</div>
         {!loading&&<div className="hdr-chips">
           <div className="opens-chip">{`${visibleOpens.length} open${visibleOpens.length!==1?"s":""}${opensStale?"":" this week"}`}</div>
-          <button className="add-listing-btn" onClick={()=>setShowGeneral(true)}>✦ General enquiry</button>
+          <button className="add-listing-btn" onClick={()=>setShowGeneral(true)}>General enquiry</button>
         </div>}
       </div>
 
@@ -10247,15 +10255,13 @@ export default function App(){
         {openDays.filter(d=>opensByDay[d].some(_oMatch)).length>0&&<div className="sec-lbl">{opensStale?"Last Week's Open Homes":"This Week's Open Homes"}</div>}
         {openDays.filter(d=>opensByDay[d].some(_oMatch)).map(day => (
           <div key={day}>
-            <div style={{padding:"6px 20px 4px",fontSize:11,fontWeight:700,color:BLUE_D,textTransform:"uppercase",letterSpacing:.8}}>
+            <div style={{padding:"6px 20px 4px",fontSize:11,fontWeight:700,color:BROWN_M,textTransform:"uppercase",letterSpacing:.8}}>
               {fmtDay(day)}
             </div>
             {opensByDay[day].filter(_oMatch).map(oh=><div key={oh.id} className="pc" onClick={()=>enterOpenHome(oh)}>
-              <div className="pc-bar"/>
               <div className="pc-body">
                 <div className="pc-top">
-                  <div><div className="pc-addr">{streetLine(oh.address,oh.suburb)}</div><div className="pc-suburb">{oh.suburb}</div>{oh.auctionDate&&<div className="pc-suburb" style={{color:"#FE5310",fontWeight:700,marginTop:1}}>Auction {fmtAuction(oh.auctionDate)}</div>}</div>
-                  <div className="pc-chip">{oh.time}</div>
+                  <div><div className="pc-time">{oh.time}</div><div className="pc-addr" style={{marginTop:5}}>{streetLine(oh.address,oh.suburb)}</div><div className="pc-suburb">{oh.suburb}</div>{oh.auctionDate&&<div className="pc-suburb" style={{color:AMBER,fontWeight:700,marginTop:1}}>Auction {fmtAuction(oh.auctionDate)}</div>}</div>
                 </div>
                 <div className="pc-bot">
                   <span className="pc-type">{[oh.beds&&`${oh.beds}b`,oh.baths&&`${oh.baths}ba`,oh.car&&`${oh.car}c`].filter(Boolean).join(" · ")||"Apartment"}</span>
