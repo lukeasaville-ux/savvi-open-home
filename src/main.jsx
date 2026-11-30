@@ -5,8 +5,9 @@ import App from "./App.jsx";
 createRoot(document.getElementById("root")).render(<App />);
 
 // Register the service worker so the app installs (Add to Home Screen) and
-// loads instantly from cache on repeat opens.
-if ("serviceWorker" in navigator) {
+// loads instantly from cache on repeat opens. Skip in local dev: the SW caches
+// Vite's dev module graph cache-first and then serves stale source on reload.
+if (!import.meta.env.DEV && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   });

@@ -10,7 +10,7 @@ import wordmark from "./assets/savvi-wordmark.png";
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy — shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v204-force-2fa-logout";
+const BUILD = "v205-mobile-tabs";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -5543,6 +5543,21 @@ function svPeriod(key){
     label, yg:elapsedPct.toFixed(1)+"% of the year gone", year:start.getFullYear() };
 }
 
+// Shape the live getTargets snapshot into the team + per-agent model the Today/Targets
+// screens render. Shared by the desktop CRM and the mobile shell so they never drift.
+function buildSvModel(tdata, elapsedPct){
+  if(!tdata||!tdata.team) return null;
+  const totSales=Math.max(1,tdata.team.sales||0);
+  const team={ netGci:tdata.team.netComm, sales:tdata.team.sales, soldValue:tdata.team.totalValue,
+    listingsWon:(tdata.agents||[]).reduce((s,a)=>s+(a.listingsWon||0),0),
+    offMarketPct:Math.round((tdata.agents||[]).reduce((s,a)=>s+(a.offMktPct||0)*(a.sales||0),0)/totSales),
+    elapsedPct };
+  const agents=(tdata.agents||[]).map(a=>({ code:a.code, name:a.name, netGci:a.netComm, sales:a.sales,
+    soldValue:a.totalValue, listingsWon:a.listingsWon, avgGci:a.avgNet, avgPrice:a.avgPrice,
+    activeListings:a.activeListings, offMarketPct:a.offMktPct, elapsedPct }));
+  return { team, agents };
+}
+
 function ProgressRule({pct,elapsedPct,tone}){
   const f=Math.max(0,Math.min(100,pct||0));
   return <div className={"sv-rule "+(tone||"onWhite")}>
@@ -5776,6 +5791,231 @@ function GciPanel(){
     <div style={{display:"flex",gap:16,flexWrap:"wrap",marginTop:16}}>{fc.map((f,i)=>dealTable(f,i))}</div>
     <div style={{fontSize:11,color:BROWN_L,marginTop:16,lineHeight:1.5}}>Source: Stocklist → Sold 2026 CY (sold price, fee, gross &amp; net commission, settlement date). Forecast months use the contracted settlement date on exchanged deals.{upd?" Refreshed "+new Date(upd).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})+".":""}</div>
   </div>);
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   MOBILE SHELL — brings the desktop CRM's branded screens to phone width
+   under a bottom tab bar (Today · Opens · To-do · Contacts · More).
+   Opens stays the fast field flow (the phone app); this renders the rest.
+   Reuses the module primitives + buildSvModel so it never drifts from desktop.
+════════════════════════════════════════════════════════════════════ */
+const SV_MOBILE_CSS = `
+.svm-host{position:fixed;inset:0;z-index:20;overflow-y:auto;-webkit-overflow-scrolling:touch;background:${LINEN};padding-bottom:calc(66px + env(safe-area-inset-bottom,0px));}
+.crm.mob{position:static;inset:auto;display:block;height:auto;min-height:100%;background:${LINEN};z-index:auto;}
+.svm-top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:calc(11px + env(safe-area-inset-top,0px)) 16px 11px;background:${ESPRESSO};color:${CREAM};}
+.svm-top img{height:19px;width:auto;}
+.svm-top .svm-ttl{min-width:0;flex:1;}
+.svm-top .svm-ttl .h{font-family:var(--font-display);font-weight:400;font-size:19px;line-height:1;}
+.svm-top .svm-ttl .s{font-size:11px;opacity:.72;margin-top:3px;}
+.svm-sync{background:rgba(255,244,213,.14);color:${CREAM};border:none;width:34px;height:34px;border-radius:50%;font-size:15px;cursor:pointer;flex-shrink:0;}
+.svm-screen{padding:16px;display:flex;flex-direction:column;gap:16px;}
+
+.crm.mob .sv-band{grid-template-columns:1fr 1fr;gap:1px;background:var(--hairline-on-brown);}
+.crm.mob .sv-band .vr{display:none;}
+.crm.mob .sv-cell{background:var(--savvi-brown);padding:15px 15px 16px;}
+.crm.mob .sv-cell .val{font-size:29px;margin-top:9px;}
+.crm.mob .sv-cell.lead .val{font-size:33px;}
+.crm.mob .sv-cell .sub{font-size:11px;margin-top:5px;}
+
+.svm-scopebar{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+.crm.mob .sv-scope{font-family:var(--font-sans);font-size:12px;font-weight:600;color:var(--ink);background:#fff;border:1px solid var(--hairline);border-radius:0;padding:6px 8px;}
+
+.crm.mob .sv-panel{width:100%;}
+.svm-mtwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;}
+.crm.mob .sv-mt{min-width:520px;}
+.svm-agentpanels{display:flex;flex-direction:column;gap:14px;}
+
+.svm-filters{display:flex;gap:7px;flex-wrap:wrap;}
+.crm.mob .fchip{font-family:var(--font-sans);font-size:12px;font-weight:600;padding:7px 13px;border:1px solid var(--hairline);background:#fff;color:var(--ink);cursor:pointer;border-radius:0;}
+.crm.mob .fchip.on{background:var(--savvi-brown);color:var(--savvi-butter);border-color:var(--savvi-brown);}
+.svm-search{width:100%;font-family:var(--font-sans);font-size:14px;padding:11px 13px;border:1px solid var(--hairline);background:#fff;color:var(--ink);border-radius:0;}
+.svm-clist{display:flex;flex-direction:column;}
+.svm-crow{display:flex;align-items:center;gap:12px;padding:12px 4px;border:none;border-bottom:1px solid var(--hairline);background:none;text-align:left;cursor:pointer;width:100%;}
+.svm-crow .av{width:38px;height:38px;border-radius:50%;flex-shrink:0;color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;}
+.svm-crow .mid{min-width:0;flex:1;}
+.svm-crow .mid .nm{font-weight:600;font-size:14.5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.svm-crow .mid .sub{font-size:12px;color:var(--ink-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;}
+
+.svm-agentcard{display:flex;align-items:center;gap:12px;background:var(--savvi-butter);padding:16px;}
+.svm-agentcard .av{width:42px;height:42px;border-radius:50%;flex-shrink:0;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;}
+.svm-agentcard .nm{font-weight:700;font-size:15px;color:var(--ink);}
+.svm-agentcard .sub{font-size:12px;color:var(--ink-muted);margin-top:2px;}
+.svm-more{display:flex;flex-direction:column;background:#fff;border:1px solid var(--hairline);}
+.svm-mrow{display:flex;align-items:center;gap:13px;padding:14px 15px;background:none;border:none;border-bottom:1px solid var(--hairline);text-align:left;cursor:pointer;width:100%;}
+.svm-mrow:last-child{border-bottom:none;}
+.svm-mrow .ic{width:22px;text-align:center;font-size:16px;color:var(--savvi-brown);flex-shrink:0;}
+.svm-mrow .tx{flex:1;min-width:0;display:flex;flex-direction:column;}
+.svm-mrow .tx .l{font-weight:600;font-size:14.5px;color:var(--ink);}
+.svm-mrow .tx .s{font-size:12px;color:var(--ink-muted);margin-top:1px;}
+.svm-mrow .ch{color:var(--ink-muted);font-size:18px;}
+.svm-logout{width:100%;padding:13px;background:none;border:1px solid var(--hairline);color:var(--savvi-brown);font-weight:600;font-size:14px;font-family:var(--font-sans);cursor:pointer;}
+
+.svm-tabbar{position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;background:${ESPRESSO};padding-bottom:env(safe-area-inset-bottom,0px);box-shadow:0 -1px 0 rgba(255,244,213,.13);}
+.svm-tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 0 8px;background:none;border:none;color:rgba(255,244,213,.58);cursor:pointer;font-family:'Neue Haas Unica Pro',sans-serif;}
+.svm-tabbar button .ic{font-size:17px;line-height:1;}
+.svm-tabbar button .lb{font-size:10.5px;font-weight:600;letter-spacing:.01em;}
+.svm-tabbar button.on{color:${CREAM};}
+
+@media (max-width:999px){ .app .scr{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px));} }
+`;
+
+// DEV-ONLY visual-preview bypass (?demo=mob). Stripped from production by import.meta.env.DEV.
+// MobileShell accepts an optional `demoData` ({tdata, index}) so the phone CRM
+// can be previewed without a live backend/login during local dev. It is never
+// passed in the shipped app (every call site below omits it), so the shell
+// always fetches real data in production.
+function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, onLogout, crm, mtab, setMtab, searchLoadingId, demoData }){
+  const [tdata,setTdata]=useState(demoData?demoData.tdata:undefined);
+  const [index,setIndex]=useState(demoData?(demoData.index||null):null);
+  const [indexAt,setIndexAt]=useState(demoData?Date.now():0); const [indexing,setIndexing]=useState(false);
+  const [exch,setExch]=useState([]);
+  const [todayScope,setTodayScope]=useState(()=> (agentName && agentName!=="Luke" && SV_AGENT_CODE[agentName]) ? SV_AGENT_CODE[agentName] : "team");
+  const [cq,setCq]=useState(""); const [cf,setCf]=useState("all");
+
+  useEffect(()=>{ if(demoData) return; let on=true; (async()=>{ try{ const j=await call("getTargets"); if(on) setTdata(j&&j.ok?(j.data||null):null); }catch(e){ if(on) setTdata(null); } })(); return ()=>{on=false;}; },[]);
+  useEffect(()=>{ if(demoData) return; let on=true; (async()=>{ try{ const j=await call("getExchangedContracts"); if(on&&j&&j.ok&&Array.isArray(j.data)) setExch(j.data); }catch(e){} })(); return ()=>{on=false;}; },[]);
+  const loadIndex=useCallback(async(force)=>{ if(demoData||indexing) return; if(!force&&index&&Date.now()-indexAt<60*1000) return; setIndexing(true); try{ const ix=await Attio.getCrmIndex(); if(ix){ setIndex(ix); setIndexAt(Date.now()); } }catch(e){} setIndexing(false); },[index,indexAt,indexing,demoData]);
+  useEffect(()=>{ loadIndex(false); },[]);
+  useEffect(()=>{ const t=setInterval(()=>loadIndex(true),90000); return ()=>clearInterval(t); },[loadIndex]);
+  useEffect(()=>{ const vis=()=>{ if(document.visibilityState==="visible") loadIndex(true); }; document.addEventListener("visibilitychange",vis); window.addEventListener("focus",vis); return ()=>{ document.removeEventListener("visibilitychange",vis); window.removeEventListener("focus",vis); }; },[loadIndex]);
+
+  const _per=svPeriod("CY"); const _tgtTeam=SV_TARGETS.team;
+  const svModel=useMemo(()=>buildSvModel(tdata,_per.elapsedPct),[tdata,_per.elapsedPct]);
+  const activeCount=(allListings||[]).filter(p=>!["sold","withdrawn","off-market","under offer"].includes(String(p.statusText||"").toLowerCase())).length;
+
+  const auctionByProp=useMemo(()=>{ const m={}; [...(allListings||[]),...(opens||[])].forEach(o=>{ const pid=o.propertyId||o.id; if(o.auctionDate&&pid&&!m[pid]) m[pid]=o.auctionDate; }); return m; },[allListings,opens]);
+  const isExchanged=useCallback((address,suburb)=>{ if(!exch||!exch.length) return null; const base=String(streetLine(address,suburb)||address||"").toLowerCase().replace(/[^a-z0-9]/g,""); if(base.length<6) return null; for(const e of exch){ const n=e&&e.norm; if(n&&n.length>=6&&(n===base||n.startsWith(base)||base.startsWith(n))) return e; } return null; },[exch]);
+  const feed=useMemo(()=>crmBuildFeed(index,auctionByProp,isExchanged),[index,auctionByProp,isExchanged]);
+  const todoSuggestions=useMemo(()=>crmBuildTodos(index,isExchanged),[index,isExchanged]);
+  const contacts=index?index.contacts:null;
+  const hotCount=(contacts||[]).filter(c=>c.liveInterest==="hot").length;
+
+  const _tAgent=(todayScope!=="team"&&svModel)?svModel.agents.find(a=>a.code===todayScope):null;
+  const _tM=svModel?(todayScope==="team"?svModel.team:(_tAgent||svModel.team)):null;
+  const _tTgt=(todayScope==="team"||!_tAgent)?_tgtTeam:(SV_TARGETS[String(_tAgent.name).toLowerCase()]||_tgtTeam);
+  const _tIsTeam=todayScope==="team"||!_tAgent;
+  const _tAvgPrice=_tM?(_tIsTeam?_tM.soldValue/Math.max(1,_tM.sales):(_tM.avgPrice||0)):0;
+  const bandCells=(svModel&&_tM)?[
+    {label:"Net GCI",lead:true,value:svK(_tM.netGci),sub:"of "+svK(_tTgt.netGci)+" target",pct:_tM.netGci/_tTgt.netGci*100,elapsedPct:_per.elapsedPct},
+    {label:_tIsTeam?"Team sales":"Sales",value:svNum(_tM.sales),sub:"of "+_tTgt.sales+" target",pct:_tM.sales/_tTgt.sales*100,elapsedPct:_per.elapsedPct},
+    {label:"Avg price",value:svK(_tAvgPrice),sub:"of "+svK(_tTgt.avgPrice)+" target",pct:_tTgt.avgPrice?_tAvgPrice/_tTgt.avgPrice*100:null},
+    {label:"Active listings",value:(_tIsTeam?activeCount:(_tAgent&&_tAgent.activeListings!=null?_tAgent.activeListings:0)),sub:"on the market now"},
+  ]:[{label:"Net GCI",lead:true,value:"—",sub:"loading…"},{label:_tIsTeam?"Team sales":"Sales",value:"—",sub:""},{label:"Avg price",value:"—",sub:""},{label:"Active listings",value:activeCount,sub:"on the market now"}];
+
+  const targetsBandCells=svModel?[
+    {label:"Net GCI",lead:true,value:svK(svModel.team.netGci),sub:"of "+svK(_tgtTeam.netGci)+" target",pct:svModel.team.netGci/_tgtTeam.netGci*100,elapsedPct:_per.elapsedPct},
+    {label:"Team sales",value:svNum(svModel.team.sales),sub:"of "+_tgtTeam.sales+" target",pct:svModel.team.sales/_tgtTeam.sales*100,elapsedPct:_per.elapsedPct},
+    {label:"Avg price",value:svK(svModel.team.soldValue/Math.max(1,svModel.team.sales)),sub:"of "+svK(_tgtTeam.avgPrice)+" target",pct:(svModel.team.soldValue/Math.max(1,svModel.team.sales))/_tgtTeam.avgPrice*100},
+    {label:"Listings won",value:svNum(svModel.team.listingsWon),sub:"of "+_tgtTeam.listingsWon+" target",pct:svModel.team.listingsWon/_tgtTeam.listingsWon*100,elapsedPct:_per.elapsedPct},
+  ]:[];
+  const agentPanels=(svModel?svModel.agents:[]).map(a=>{ const t=SV_TARGETS[String(a.name||"").toLowerCase()]||{}; const full=AGENT_FULL[a.name]||a.name;
+    return <AgentPanel key={a.code||a.name} name={full} role={a.name==="Luke"?"Director":"Sales executive"} period={_per.year+" CY"} color={crmColor(a.name)} init={crmInitials(full)} heroVal={svK(a.netGci)} heroSub={t.netGci?("of "+svK(t.netGci)+" target"):"net to the business"} pct={t.netGci?a.netGci/t.netGci*100:0} elapsedPct={_per.elapsedPct} stats={[{l:"Listings",v:svNum(a.listingsWon)},{l:"Sales",v:svNum(a.sales)},{l:"Avg GCI",v:svK(a.avgGci)},{l:"Avg price",v:svK(a.avgPrice)},{l:"Off-market",v:(a.offMarketPct||0)+"%"}]}/>;
+  });
+  const teamRows=svModel?svMetricRows(svModel.team,_tgtTeam):[];
+  const byAgentGroups=svModel?svModel.agents.map(a=>({header:(AGENT_FULL[a.name]||a.name),rows:svMetricRows(a,SV_TARGETS[String(a.name).toLowerCase()]||null)})):[];
+
+  const cRows=useMemo(()=>{ let r=contacts||[]; const q=cq.trim().toLowerCase();
+    if(cf==="hot") r=r.filter(c=>c.liveInterest==="hot"); else if(cf==="watching") r=r.filter(c=>c.liveInterest==="watching"); else if(cf==="cool") r=r.filter(c=>c.liveInterest==="cool");
+    if(q) r=r.filter(c=>(((c.name||"")+" "+(c.mobile||"")+" "+(c.email||"")+" "+(c.insps||[]).map(i=>(i.address||"")+" "+(i.suburb||"")).join(" ")).toLowerCase().includes(q)));
+    return r.slice().sort((a,b)=>(new Date(b.lastActivity||0))-(new Date(a.lastActivity||0)));
+  },[contacts,cq,cf]);
+
+  const synced=indexing?"Syncing…":(index?("Synced "+crmAgo(new Date(indexAt).toISOString())):"Loading…");
+  const titles={today:"Today",todo:"To-do",contacts:"Contacts",more:"More",targets:"Targets"};
+  const subt={today:new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"}),todo:"Your follow-ups for today",contacts:contacts?`${contacts.length} people · ${hotCount} hot`:"loading…",more:"Everything else",targets:"Pace against the 2026 plan"};
+  const moreItems=[
+    {ic:"◪",l:"Targets",s:"Pace against the 2026 plan",on:()=>setMtab("targets")},
+    {ic:"◎",l:"Buyer match",s:"Find buyers for a property",on:()=>crm.setShowMatch(true)},
+    {ic:"✍",l:"Sign a contract",s:"Send a Contract of Sale",on:()=>crm.setShowContract(true)},
+    {ic:"✎",l:"New authority",s:"Listing authority",on:()=>crm.setShowAuthority(true)},
+    {ic:"◈",l:"New proposal",s:"Build a vendor proposal",on:()=>crm.setShowProposal(true)},
+    {ic:"✦",l:"General enquiry",s:"Log a new lead",on:()=>crm.setShowGeneral(true)},
+    {ic:"+",l:"Add listing",s:"Add a new property",on:()=>crm.setShowAddListing(true)},
+    {ic:"⚒",l:"Tools",s:"Calendar, schedules, sign anything",on:()=>crm.setShowTools(true)},
+  ];
+
+  return <div className="crm mob">
+    <div className="svm-top">
+      <img src={wordmark} alt="Savvi"/>
+      <div className="svm-ttl"><div className="h">{titles[mtab]||"Savvi"}</div><div className="s">{subt[mtab]||""}</div></div>
+      <button className="svm-sync" onClick={()=>loadIndex(true)} aria-label="Sync now">↻</button>
+    </div>
+    <div className="svm-screen">
+
+      {mtab==="today"&&<>
+        <div className="svm-scopebar">
+          <span className="t-label">{_tIsTeam?"Whole team":(_tAgent?_tAgent.name:"")} · {_per.year} CY</span>
+          <select className="sv-scope" value={todayScope} onChange={e=>setTodayScope(e.target.value)}>
+            <option value="team">Team</option>
+            {(svModel?svModel.agents:[]).map(a=><option key={a.code} value={a.code}>{a.name}</option>)}
+          </select>
+        </div>
+        <SvBand cells={bandCells}/>
+        <SvPanel title="Action feed" badge={feed.length} actions={<span className="t-label" style={{color:index&&!indexing?"#1E8C50":"var(--ink-muted)"}}>{!index?(indexing?"Reading…":""):(indexing?"Updating…":"● Live")}</span>}>
+          {!index&&<div className="sv-empty">Reading every buyer…</div>}
+          {index&&feed.length===0&&<div className="sv-empty">Nothing in the last 48 hours. Contract opens, offers and bids show here as they happen.</div>}
+          <div className="sv-feed">{index&&Object.keys(FEED_KINDS).filter(k=>feed.some(r=>r.k===k)).map(k=><div key={k} className="fg">
+            <div className="fgh">{FEED_KINDS[k].ic} {FEED_KINDS[k].t} <span className="why">· {FEED_KINDS[k].why}</span></div>
+            {feed.filter(r=>r.k===k).map((r,i)=><div key={r.c.contactId+r.i.id+i} className="fr" onClick={()=>onOpenContact(r.c.contactId,r.i.propertyRef)}>
+              <div className="av" style={{background:crmColor(r.c.name)}}>{crmInitials(r.c.name)}</div>
+              <div style={{minWidth:0}}><div className="nm">{r.c.name}</div><div className="dt">{r.i.address?streetLine(r.i.address,r.i.suburb)+" · ":""}{r.reason}</div></div>
+              <div className="when">{crmAgo(r.when)}</div>
+            </div>)}
+          </div>)}</div>
+        </SvPanel>
+      </>}
+
+      {mtab==="todo"&&<SvTodo agent={agentName} index={index} indexing={indexing} suggestions={todoSuggestions} onOpenContact={onOpenContact}/>}
+
+      {mtab==="contacts"&&<>
+        <div className="svm-filters">
+          {[["all","All"],["hot","Hot"],["watching","Watching"],["cool","Cool"]].map(([k,l])=><button key={k} className={`fchip${cf===k?" on":""}`} onClick={()=>setCf(k)}>{l}</button>)}
+        </div>
+        <input className="svm-search" value={cq} onChange={e=>setCq(e.target.value)} placeholder="Search name, mobile, email or property…"/>
+        {!contacts&&<div style={{textAlign:"center",padding:40}}><div className="sp"/></div>}
+        {contacts&&<div className="svm-clist">
+          {cRows.slice(0,300).map(c=><button key={c.contactId} className="svm-crow" onClick={()=>onOpenContact(c.contactId,c.insps&&c.insps[0]?c.insps[0].propertyRef:null)}>
+            <div className="av" style={{background:crmColor(c.name)}}>{crmInitials(c.name)}</div>
+            <div className="mid"><div className="nm">{c.name}{searchLoadingId===c.contactId?<span className="mut"> · opening…</span>:null}</div><div className="sub">{(c.insps||[]).map(i=>i.address?streetLine(i.address,i.suburb):"").filter(Boolean).filter((v,j,a)=>a.indexOf(v)===j).slice(0,2).join(" · ")||c.email||c.mobile||"—"}</div></div>
+            <IBadge v={c.interest} dash/>
+          </button>)}
+          {cRows.length>300&&<div className="sv-empty">Showing the first 300 of {cRows.length}. Narrow it with search.</div>}
+          {cRows.length===0&&contacts&&<div className="sv-empty">No one matches.</div>}
+        </div>}
+      </>}
+
+      {mtab==="more"&&<>
+        <div className="svm-agentcard">
+          <div className="av" style={{background:crmColor(agentName)}}>{crmInitials(agentName)}</div>
+          <div><div className="nm">{AGENT_FULL[agentName]||agentName}</div><div className="sub">{synced}</div></div>
+        </div>
+        <div className="svm-more">
+          {moreItems.map((m,i)=><button key={i} className="svm-mrow" onClick={m.on}><span className="ic">{m.ic}</span><span className="tx"><span className="l">{m.l}</span><span className="s">{m.s}</span></span><span className="ch">›</span></button>)}
+        </div>
+        <button className="svm-logout" onClick={onLogout}>Log out</button>
+      </>}
+
+      {mtab==="targets"&&<>
+        {!svModel&&<div className="sv-empty" style={{padding:40,textAlign:"center"}}>{tdata===undefined?"Loading targets…":"Targets data isn't available right now. It refreshes each night from the Stocklist."}</div>}
+        {svModel&&<>
+          <SvBand cells={targetsBandCells}/>
+          <div className="svm-agentpanels">{agentPanels}</div>
+          <SvPanel title={"Team · "+_per.year}><div className="svm-mtwrap"><MetricTable groups={[{rows:teamRows}]}/></div></SvPanel>
+          <SvPanel title="By agent"><div className="svm-mtwrap"><MetricTable groups={byAgentGroups}/></div></SvPanel>
+          <div className="sv-note">Actuals refresh nightly from the Stocklist · Sold {_per.year} CY.</div>
+        </>}
+      </>}
+
+    </div>
+  </div>;
+}
+
+function MobileTabBar({ mtab, setMtab }){
+  const tabs=[{k:"today",l:"Today",ic:"☀"},{k:"opens",l:"Opens",ic:"⌂"},{k:"todo",l:"To-do",ic:"✓"},{k:"contacts",l:"Contacts",ic:"◉"},{k:"more",l:"More",ic:"⋯"}];
+  const on=(k)=> k==="more" ? (mtab==="more"||mtab==="targets") : mtab===k;
+  return <nav className="svm-tabbar">{tabs.map(t=><button key={t.k} className={on(t.k)?"on":""} onClick={()=>setMtab(t.k)}>
+    <span className="ic">{t.ic}</span><span className="lb">{t.l}</span>
+  </button>)}</nav>;
 }
 
 /* ── The desktop shell ── */
@@ -6045,18 +6285,7 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
   /* ── Savvi Today + Targets model (derived from the live getTargets snapshot) ── */
   const _per=svPeriod(tperiod);
   const _tgtTeam=SV_TARGETS.team;
-  const svModel=useMemo(()=>{
-    if(!tdata||!tdata.team) return null;
-    const totSales=Math.max(1,tdata.team.sales||0);
-    const team={ netGci:tdata.team.netComm, sales:tdata.team.sales, soldValue:tdata.team.totalValue,
-      listingsWon:(tdata.agents||[]).reduce((s,a)=>s+(a.listingsWon||0),0),
-      offMarketPct:Math.round((tdata.agents||[]).reduce((s,a)=>s+(a.offMktPct||0)*(a.sales||0),0)/totSales),
-      elapsedPct:_per.elapsedPct };
-    const agents=(tdata.agents||[]).map(a=>({ code:a.code, name:a.name, netGci:a.netComm, sales:a.sales,
-      soldValue:a.totalValue, listingsWon:a.listingsWon, avgGci:a.avgNet, avgPrice:a.avgPrice,
-      activeListings:a.activeListings, offMarketPct:a.offMktPct, elapsedPct:_per.elapsedPct }));
-    return { team, agents };
-  },[tdata,_per.elapsedPct]);
+  const svModel=useMemo(()=>buildSvModel(tdata,_per.elapsedPct),[tdata,_per.elapsedPct]);
 
   const teamPct = svModel? svModel.team.netGci/_tgtTeam.netGci*100 : null;
   // By-month chart: resolve the selected scope to its monthly array + monthly target line.
@@ -9043,6 +9272,14 @@ export default function App(){
     if(isDesktop && agentName){ root.style.maxWidth="none"; root.style.boxShadow="none"; root.style.background=LINEN; }
     else { root.style.maxWidth=""; root.style.boxShadow=""; root.style.background=""; }
   },[isDesktop,agentName]);
+  // Mobile CRM shell: a bottom tab bar brings the branded Today/To-do/Contacts/More screens to
+  // phone width. "Opens" stays the fast field flow (the phone app) below. Remembered per device.
+  const[mtab,setMtabRaw]=useState(()=>{ try{ return localStorage.getItem("savvi_mtab")||"today"; }catch(e){ return "today"; } });
+  const setMtab=useCallback((t)=>{ setMtabRaw(t); try{ localStorage.setItem("savvi_mtab",t); }catch(e){} },[]);
+  // Mount the mobile CRM shell lazily (its first getCrmIndex is heavy) — only once the agent opens
+  // a CRM tab; keep it mounted thereafter (hidden on Opens) so switching back is instant.
+  const[mcrmMounted,setMcrmMounted]=useState(false);
+  useEffect(()=>{ if(!isDesktop && mtab!=="opens") setMcrmMounted(true); },[isDesktop,mtab]);
   const[homeTab,setHomeTab]=useState("opens"); // opens | match — swipeable tabs on the home screen
   // Active listings under the opens collapse by default (Luke: they're rarely needed and push the
   // authority/contract buttons far down). Choice persists per device; a search force-expands them.
@@ -9880,10 +10117,20 @@ export default function App(){
     {isDesktop&&<style>{CRM_CSS}</style>}
     {isDesktop&&<style>{SV_CSS}</style>}
     {isDesktop&&<style>{SV_CRM_SKIN}</style>}
+    {!isDesktop&&<style>{SV_MOBILE_CSS}</style>}
+    {!isDesktop&&mcrmMounted&&<style>{CRM_CSS}</style>}
+    {!isDesktop&&mcrmMounted&&<style>{SV_CSS}</style>}
+    {!isDesktop&&mcrmMounted&&<style>{SV_CRM_SKIN}</style>}
 
     {isDesktop&&<DesktopCRM agentName={agentName} opens={visibleOpens} openDays={openDays} opensByDay={opensByDay} opensStale={opensStale} allListings={allListings} listingsOnly={listingsOnly} propIndex={propIndex} onOpenContact={openContact} onLogout={()=>{logout();setAgentName("");}} searchLoadingId={searchLoadingId} crm={crm}/>}
 
-    {!isDesktop&&<>
+    {/* Mobile CRM shell (Today/To-do/Contacts/More/Targets) — hidden while Opens (the field flow) is active */}
+    {!isDesktop&&mcrmMounted&&<div className="svm-host" style={{display:mtab==="opens"?"none":"block"}}>
+      <MobileShell agentName={agentName} opens={visibleOpens} allListings={allListings} propIndex={propIndex} onOpenContact={openContact} onLogout={()=>{logout();setAgentName("");}} crm={crm} mtab={mtab} setMtab={setMtab} searchLoadingId={searchLoadingId}/>
+    </div>}
+    {!isDesktop&&<MobileTabBar mtab={mtab} setMtab={setMtab}/>}
+
+    {!isDesktop&&mtab==="opens"&&<>
     {/* ── HOME ── */}
     <div className={`scr ${screen==="home"?"on":"ol"}`} onTouchStart={onHomeTouchStart} onTouchEnd={onHomeTouchEnd}>
       <SBar/>
@@ -10161,7 +10408,7 @@ export default function App(){
 
     {/* ── SHEETS ── */}
     {/* Thumb-reachable Add buyer — pinned to the frame on the open screen */}
-    {!isDesktop&&screen==="open"&&<button onClick={()=>setShowAdd(true)} aria-label="Add buyer" style={{position:"absolute",right:18,bottom:`calc(18px + env(safe-area-inset-bottom,0px))`,zIndex:45,width:58,height:58,borderRadius:"50%",border:"none",background:BLUE_D,color:"#fff",boxShadow:"0 6px 18px rgba(49,30,16,.30)",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>
+    {!isDesktop&&mtab==="opens"&&screen==="open"&&<button onClick={()=>setShowAdd(true)} aria-label="Add buyer" style={{position:"absolute",right:18,bottom:`calc(84px + env(safe-area-inset-bottom,0px))`,zIndex:45,width:58,height:58,borderRadius:"50%",border:"none",background:BLUE_D,color:"#fff",boxShadow:"0 6px 18px rgba(49,30,16,.30)",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>
       <svg width="26" height="26" viewBox="0 0 24 24" fill="white"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
     </button>}
     <AddSheet open={showAdd} onClose={()=>{setShowAdd(false);setAiPrefill(null);}} openHome={openHome} onSave={handleSave} onReconcile={reconcileBuyer} agentName={agentName} propContactIds={propAll.map(b=>b.contactId).filter(Boolean)} prefill={aiPrefill}/>
