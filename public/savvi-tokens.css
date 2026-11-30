@@ -1,0 +1,89 @@
+/* Savvi design tokens — generated from the Savvi design system (tokens.json).
+   Drop this in once and reference the variables everywhere. Do not hardcode hex
+   values anywhere else in the app. */
+
+@font-face {
+  font-family: 'PP Editorial New';
+  src: url('/fonts/PPEditorialNew-Regular.woff2') format('woff2');
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: 'Neue Haas Unica Pro';
+  src: url('/fonts/NeueHaasUnicaPro-Regular.woff2') format('woff2');
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: 'Neue Haas Unica Pro';
+  src: url('/fonts/NeueHaasUnicaPro-Medium.woff2') format('woff2');
+  font-weight: 500; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: 'Neue Haas Unica Pro';
+  src: url('/fonts/NeueHaasUnicaPro-Bold.woff2') format('woff2');
+  font-weight: 700; font-style: normal; font-display: swap;
+}
+
+:root {
+  /* ---- brand colour. Four colours. Never a fifth, never a tint, never a gradient ---- */
+  --savvi-brown:  #311E10;
+  --savvi-butter: #FFF4D5;
+  --savvi-sky:    #8AACE3;
+  --savvi-orange: #FE5310;
+
+  /* ---- surfaces ---- */
+  --surface:        #FFFFFF;
+  --surface-butter: var(--savvi-butter);
+  --surface-sky:    var(--savvi-sky);
+  --surface-muted:  #F4F2F0;
+
+  /* ---- ink ---- */
+  --ink:        var(--savvi-brown);
+  --ink-muted:  #75685F;   /* light grounds only. Never on sky or orange */
+  --on-brown:   var(--savvi-butter);
+  --on-sky:     var(--savvi-brown);
+  --on-orange:  var(--savvi-brown);
+  --hairline:   #E2DFDE;   /* dividers only, too light to carry meaning */
+  --focus-ring: #1D4FD8;
+
+  /* hairline on a butter ground. The grey hairline disappears on butter */
+  --hairline-on-butter: rgba(49, 30, 16, .17);
+  /* hairline on a brown ground */
+  --hairline-on-brown:  rgba(255, 244, 213, .22);
+
+  /* ---- type ---- */
+  --font-display: 'PP Editorial New', Georgia, 'Times New Roman', serif;
+  --font-sans:    'Neue Haas Unica Pro', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+
+  /* ---- spacing, 4px base ---- */
+  --space-1: 4px;   --space-2: 8px;   --space-3: 12px;  --space-4: 16px;
+  --space-6: 24px;  --space-8: 32px;  --space-12: 48px; --space-16: 64px;
+
+  /* ---- radius. radius-none is the DEFAULT ---- */
+  --radius-none: 0;       /* cards, panels, buttons, colour blocks, tables, nav items */
+  --radius-sm:   4px;     /* inputs and small controls only */
+  --radius-md:   12px;    /* photographs only */
+  --radius-pill: 9999px;  /* stickers and avatars only */
+}
+
+/* Every surface that shows numbers gets tabular figures so columns line up. */
+body {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  color: var(--ink);
+  background: var(--surface);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* ---- type roles. Use these, do not invent sizes ---- */
+.t-display-l { font-family: var(--font-display); font-size: 56px; line-height: .95; font-weight: 400; letter-spacing: -.01em; }
+.t-display-m { font-family: var(--font-display); font-size: 36px; line-height: 1.05; font-weight: 400; }
+.t-subheading{ font-size: 18px; line-height: 1.35; font-weight: 500; }
+.t-body-l    { font-size: 17px; line-height: 1.55; font-weight: 500; }
+.t-body      { font-size: 15px; line-height: 1.6;  font-weight: 500; }
+.t-caption   { font-size: 13px; line-height: 1.4;  font-weight: 500; color: var(--ink-muted); }
+.t-label     { font-size: 11px; line-height: 1.2;  font-weight: 500; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-muted); }
+
+:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }

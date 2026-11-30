@@ -1208,10 +1208,18 @@ const DEMO_HISTORY={c1:[{addr:"34/2 Power Street",suburb:"Hawthorn East",date:"5
 /* ════════════════════════════════════════════
    CSS
 ════════════════════════════════════════════ */
-const BLUE="#8AACE3",BLUE_D="#5A7FBF",BROWN="#311E10",BROWN_M="#7A5C48",BROWN_L="#A89070",
-      ESPRESSO="#311E10",ESPRESSO_2="#3F2817",AMBER="#FE5310",AMBER_D="#D8410A",
-      WHITE="#FFFFFF",LINEN="#F4F0E8",SAND="#EAE4D8",SAND_D="#DDD6C6",
-      GRN="#2D8A5E",GRN_BG="#E8F7EE",CREAM="#FFF4D5";
+/* Colour now resolves through the design tokens in savvi-tokens.css (section 1 of the
+   redesign brief). The brand + neutral palette maps 1:1 to tokens below. The darker blue
+   (BLUE_D), the secondary espresso/orange (ESPRESSO_2/AMBER_D) and the semantic status
+   colours (GRN/GRN_BG and the hot/warm/cool literals in the CSS) have no 1:1 token and are
+   decided per screen in later sections of the brief (2.1, 3, 8); they stay literal for now. */
+const BLUE="var(--savvi-sky)",BLUE_D="#5A7FBF",BROWN="var(--ink)",BROWN_M="var(--ink-muted)",BROWN_L="var(--ink-muted)",
+      ESPRESSO="var(--savvi-brown)",ESPRESSO_2="#3F2817",AMBER="var(--savvi-orange)",AMBER_D="#D8410A",
+      WHITE="var(--surface)",LINEN="var(--surface-muted)",SAND="var(--surface-muted)",SAND_D="var(--hairline)",
+      GRN="#2D8A5E",GRN_BG="#E8F7EE",CREAM="var(--savvi-butter)";
+/* Sky used as a translucent tint (shadows, hairlines). var() can't take a hex-alpha suffix,
+   so these use color-mix instead of the old `${SKY_A(27)}` form. Same colour, same alpha. */
+const SKY_A=(pct)=>`color-mix(in srgb, var(--savvi-sky) ${pct}%, transparent)`;
 
 // Pull-down-to-dismiss for bottom sheets. Attach `handlers` to the sheet's grab
 // zone (handle + header) and spread `style` onto the `.sh` element. Drag the sheet
@@ -1251,7 +1259,6 @@ function useSheetDrag(onClose){
 }
 
 const CSS=`
-@import url('https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700;6..72,800&display=swap');
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
 html,body{overscroll-behavior:none;}
 body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BROWN};}
@@ -1266,12 +1273,12 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .sbar-i{display:flex;gap:6px;}.sbar-i svg{width:15px;height:15px;fill:${CREAM};}
 /* home */
 .home-hdr{background:${ESPRESSO};padding:16px 20px 22px;border-radius:0 0 22px 22px;box-shadow:0 8px 24px rgba(49,30,16,.20);}
-.logo{font-family:'Newsreader',serif;font-size:36px;font-weight:900;color:${CREAM};letter-spacing:-1px;margin-bottom:16px;}
+.logo{font-family:var(--font-display);font-size:36px;font-weight:900;color:${CREAM};letter-spacing:-1px;margin-bottom:16px;}
 .logo-img{height:28px;width:auto;display:block;}
 .hdr-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:18px;}
 .logout-btn{background:transparent;border:1px solid rgba(255,244,213,.3);border-radius:100px;padding:6px 14px;font-size:11px;font-weight:600;color:${CREAM};cursor:pointer;font-family:'Neue Haas Unica Pro',sans-serif;white-space:nowrap;flex:0 0 auto;}
 .greeting{font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${AMBER};margin-bottom:3px;white-space:nowrap;}
-.hdate{font-family:'Newsreader',serif;font-size:22px;font-weight:700;color:${CREAM};white-space:nowrap;}
+.hdate{font-family:var(--font-display);font-size:22px;font-weight:700;color:${CREAM};white-space:nowrap;}
 .hdr-chips{display:flex;align-items:center;gap:8px;margin-top:15px;flex-wrap:wrap;}
 .opens-chip{background:rgba(255,244,213,.12);border:1px solid rgba(255,244,213,.24);border-radius:100px;padding:7px 14px;font-size:12px;font-weight:600;color:${CREAM};white-space:nowrap;}
 .add-listing-btn{background:${AMBER};border:none;border-radius:100px;padding:7px 15px;font-size:12px;font-weight:700;color:${ESPRESSO};cursor:pointer;font-family:'Neue Haas Unica Pro',sans-serif;white-space:nowrap;}
@@ -1279,7 +1286,7 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 /* loading/error states */
 .state-box{text-align:center;padding:48px 24px;}
 .state-ic{font-size:40px;margin-bottom:12px;}
-.state-ttl{font-family:'Newsreader',serif;font-size:20px;font-weight:700;color:${BROWN};margin-bottom:6px;}
+.state-ttl{font-family:var(--font-display);font-size:20px;font-weight:700;color:${BROWN};margin-bottom:6px;}
 .state-sub{font-size:14px;color:${BROWN_L};line-height:1.6;margin-bottom:20px;}
 .state-btn{background:${BLUE};color:${WHITE};border:none;border-radius:12px;padding:13px 22px;font-family:'Neue Haas Unica Pro',sans-serif;font-size:14px;font-weight:600;cursor:pointer;}
 .demo-banner{background:${CREAM};border:1px solid ${SAND_D};border-radius:11px;margin:0 14px 10px;padding:10px 14px;font-size:12px;color:${BROWN_M};line-height:1.5;}
@@ -1290,7 +1297,7 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .pc-bar{height:5px;background:${BLUE};}
 .pc-body{padding:14px 16px 13px;}
 .pc-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px;}
-.pc-addr{font-family:'Newsreader',serif;font-size:16px;font-weight:700;color:${BROWN};line-height:1.25;margin-bottom:1px;}
+.pc-addr{font-family:var(--font-display);font-size:16px;font-weight:700;color:${BROWN};line-height:1.25;margin-bottom:1px;}
 .pc-suburb{font-size:12px;color:${BROWN_L};}
 .pc-chip{background:${LINEN};border:1px solid ${SAND_D};border-radius:8px;padding:5px 10px;font-size:11px;font-weight:600;color:${BROWN};white-space:nowrap;flex-shrink:0;}
 .pc-bot{display:flex;align-items:center;justify-content:space-between;padding-top:10px;border-top:1px solid ${SAND_D};}
@@ -1312,17 +1319,17 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .ldot{width:7px;height:7px;border-radius:50%;background:#E74C3C;animation:pp 1.5s infinite;}
 @keyframes pp{0%,100%{opacity:1;}50%{opacity:.2;}}
 .live-lbl{font-size:11px;font-weight:700;color:#E74C3C;letter-spacing:1px;text-transform:uppercase;}
-.prop-addr{font-family:'Newsreader',serif;font-size:21px;font-weight:700;color:${BROWN};line-height:1.2;margin-bottom:3px;}
+.prop-addr{font-family:var(--font-display);font-size:21px;font-weight:700;color:${BROWN};line-height:1.2;margin-bottom:3px;}
 .prop-sub{font-size:13px;color:${BROWN_M};}
 /* stats */
 .stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1px;background:${SAND_D};}
 .st{background:${WHITE};padding:15px 10px;text-align:center;}
-.sn{font-family:'Newsreader',serif;font-size:28px;font-weight:700;color:${BROWN};line-height:1;margin-bottom:2px;}
+.sn{font-family:var(--font-display);font-size:28px;font-weight:700;color:${BROWN};line-height:1;margin-bottom:2px;}
 .sn.h{color:#C0392B;}.sn.w{color:#B7770D;}
 .sl{font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:${BROWN_L};}
 /* actions */
 .acts{display:flex;gap:8px;padding:14px 14px 0;}
-.btn-blue{background:${BLUE};color:${WHITE};border:none;border-radius:12px;padding:14px 16px;font-family:'Neue Haas Unica Pro',sans-serif;font-size:14px;font-weight:600;cursor:pointer;flex:1;display:flex;align-items:center;justify-content:center;gap:7px;box-shadow:0 3px 12px ${BLUE}45;transition:transform .12s;}
+.btn-blue{background:${BLUE};color:${WHITE};border:none;border-radius:12px;padding:14px 16px;font-family:'Neue Haas Unica Pro',sans-serif;font-size:14px;font-weight:600;cursor:pointer;flex:1;display:flex;align-items:center;justify-content:center;gap:7px;box-shadow:0 3px 12px ${SKY_A(27)};transition:transform .12s;}
 .btn-blue:active{transform:scale(.97);}
 .btn-outline{background:${WHITE};color:${BLUE_D};border:1.5px solid ${BLUE};border-radius:12px;padding:14px 16px;font-family:'Neue Haas Unica Pro',sans-serif;font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;transition:transform .12s;}
 .btn-outline:active{transform:scale(.97);}
@@ -1331,7 +1338,7 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .brow{background:${WHITE};border-radius:14px;padding:12px 13px;margin-bottom:8px;cursor:pointer;border:1px solid ${SAND_D};box-shadow:0 1px 4px rgba(44,26,14,.05);transition:transform .12s,border-color .12s;}
 .brow:active{transform:scale(.99);border-color:${BLUE};}
 .brow-top{display:flex;align-items:flex-start;gap:11px;}
-.av{border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Newsreader',serif;font-weight:700;color:${WHITE};flex-shrink:0;}
+.av{border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-weight:700;color:${WHITE};flex-shrink:0;}
 .bn{font-size:14px;font-weight:600;color:${BROWN};margin-bottom:2px;}
 .bs{font-size:11px;color:${BROWN_L};}
 .bi{flex:1;min-width:0;}
@@ -1339,14 +1346,14 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .i-hot{background:#FDECEA;color:#C0392B;}.i-wat{background:#FEF9E7;color:#B7770D;}.i-cool{background:#F0F0F0;color:#5D6D7E;}
 .ctr-badge{display:inline-flex;align-items:center;gap:4px;background:${GRN_BG};color:${GRN};border-radius:100px;padding:2px 8px;font-size:10px;font-weight:700;margin-top:4px;}
 .sms-badge{display:inline-flex;align-items:center;gap:4px;background:#EEF2FF;color:${BLUE_D};border-radius:100px;padding:2px 8px;font-size:10px;font-weight:700;margin-top:4px;margin-left:4px;}
-.row-note{margin-top:7px;background:${LINEN};border-radius:8px;padding:7px 10px;font-size:12px;color:${BROWN_M};line-height:1.45;border-left:2.5px solid ${BLUE}35;}
+.row-note{margin-top:7px;background:${LINEN};border-radius:8px;padding:7px 10px;font-size:12px;color:${BROWN_M};line-height:1.45;border-left:2.5px solid ${SKY_A(21)};}
 /* overlay + sheet */
 .ov{position:fixed;inset:0;background:rgba(20,10,4,.4);z-index:100;display:flex;align-items:flex-end;justify-content:center;transition:opacity .25s ease;}
 .ov.h{opacity:0;pointer-events:none;}.ov.s{opacity:1;}
 .sh{background:${WHITE};border-radius:22px 22px 0 0;width:100%;max-width:460px;transform:translateY(100%);transition:transform .33s cubic-bezier(.4,0,.2,1);max-height:92dvh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-bottom:calc(28px + env(safe-area-inset-bottom,0px));}
 .ov.s .sh{transform:translateY(0);}
 .hndl{width:36px;height:4px;background:${SAND_D};border-radius:2px;margin:12px auto 0;}
-.sh-ttl{font-family:'Newsreader',serif;font-size:22px;font-weight:700;color:${BROWN};padding:15px 20px 2px;}
+.sh-ttl{font-family:var(--font-display);font-size:22px;font-weight:700;color:${BROWN};padding:15px 20px 2px;}
 .sh-sub{font-size:13px;color:${BROWN_L};padding:0 20px 14px;}
 /* Prepare-contract-from-offer panes. Phone = unchanged stacked scroll; desktop overrides in CRM_CSS. */
 .offer-form{max-height:62vh;overflow-y:auto;}
@@ -1362,9 +1369,9 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .fi.big{font-size:21px;font-weight:600;}
 /* lookup */
 .lk{padding:0 16px 8px;}
-.lk-card{background:${WHITE};border:2px solid ${BLUE};border-radius:13px;padding:12px 13px;display:flex;align-items:center;gap:12px;cursor:pointer;box-shadow:0 3px 12px ${BLUE}22;transition:transform .12s;}
+.lk-card{background:${WHITE};border:2px solid ${BLUE};border-radius:13px;padding:12px 13px;display:flex;align-items:center;gap:12px;cursor:pointer;box-shadow:0 3px 12px ${SKY_A(13)};transition:transform .12s;}
 .lk-card:active{transform:scale(.98);}
-.lk-tag{font-size:9px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:${BLUE_D};background:${BLUE}18;border-radius:100px;padding:2px 8px;margin-bottom:3px;display:inline-block;}
+.lk-tag{font-size:9px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:${BLUE_D};background:${SKY_A(9)};border-radius:100px;padding:2px 8px;margin-bottom:3px;display:inline-block;}
 .lk-nm{font-size:15px;font-weight:700;color:${BROWN};}
 .lk-dt{font-size:12px;color:${BROWN_L};}
 .lk-ar{font-size:17px;color:${BLUE};flex-shrink:0;}
@@ -1395,7 +1402,7 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 /* detail */
 .det-top{padding:14px 18px 14px;border-bottom:1px solid ${SAND_D};}
 .det-row{display:flex;align-items:flex-start;gap:13px;}
-.det-nm{font-family:'Newsreader',serif;font-size:23px;font-weight:700;color:${BROWN};line-height:1.15;margin-bottom:5px;}
+.det-nm{font-family:var(--font-display);font-size:23px;font-weight:700;color:${BROWN};line-height:1.15;margin-bottom:5px;}
 .det-meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
 /* ai profile */
 .ai-box{margin:14px 16px 0;background:${CREAM};border-radius:14px;padding:14px 15px;border:1px solid ${SAND_D};}
@@ -1432,7 +1439,7 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 /* notes */
 .notes-w{padding:0 16px 13px;}
 .note-feed{display:flex;flex-direction:column;gap:7px;margin-bottom:10px;}
-.note-item{background:${LINEN};border-radius:10px;padding:10px 12px;border-left:3px solid ${BLUE}30;}
+.note-item{background:${LINEN};border-radius:10px;padding:10px 12px;border-left:3px solid ${SKY_A(19)};}
 .note-txt{font-size:13px;color:${BROWN};line-height:1.45;margin-bottom:3px;}
 .note-ts{font-size:10px;color:#C0B8A8;font-weight:500;}
 .note-area{width:100%;background:${LINEN};border:1.5px solid ${SAND_D};border-radius:11px;padding:11px 13px;font-family:'Neue Haas Unica Pro',sans-serif;font-size:14px;color:${BROWN};outline:none;resize:none;height:76px;line-height:1.5;-webkit-appearance:none;transition:border-color .18s,background .18s;}
@@ -1459,7 +1466,7 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .sum-body{padding:0 16px;}
 .sum-stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px;}
 .ss{background:${LINEN};border-radius:12px;padding:14px 10px;text-align:center;border:1px solid ${SAND_D};}
-.ss-n{font-family:'Newsreader',serif;font-size:26px;font-weight:700;color:${BROWN};}
+.ss-n{font-family:var(--font-display);font-size:26px;font-weight:700;color:${BROWN};}
 .ss-n.h{color:#C0392B;}.ss-n.w{color:#B7770D;}
 .ss-l{font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:${BROWN_L};margin-top:2px;}
 .sum-box{background:${LINEN};border-radius:14px;padding:15px;margin-bottom:13px;border:1px solid ${SAND_D};min-height:100px;}
@@ -1476,7 +1483,7 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .sc{background:${WHITE};border-radius:20px;padding:26px 22px;text-align:center;width:100%;max-width:310px;transform:scale(.9);transition:transform .3s cubic-bezier(.34,1.56,.64,1);}
 .sov.on .sc{transform:scale(1);}
 .sic{width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 13px;font-size:23px;}
-.sttl{font-family:'Newsreader',serif;font-size:21px;font-weight:700;color:${BROWN};margin-bottom:6px;}
+.sttl{font-family:var(--font-display);font-size:21px;font-weight:700;color:${BROWN};margin-bottom:6px;}
 .ssub{font-size:13px;color:${BROWN_L};line-height:1.5;margin-bottom:18px;}
 .sflex{display:flex;flex-direction:column;gap:8px;}
 /* segmented tabs (Opens | Buyer Match) */
@@ -1645,7 +1652,7 @@ function PinScreen({ onUnlock }) {
     .pdot.f{background:#FE5310;border-color:#FE5310;}
     .pdot.e{background:#E86A5C;border-color:#E86A5C;}
     .pg{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;width:100%;max-width:280px;}
-    .pb{background:rgba(255,244,213,.07);border:1px solid rgba(255,244,213,.16);border-radius:16px;padding:18px;font-family:'Newsreader',serif;font-size:26px;font-weight:700;color:#FFF4D5;cursor:pointer;text-align:center;transition:transform .1s,background .1s;-webkit-tap-highlight-color:transparent;}
+    .pb{background:rgba(255,244,213,.07);border:1px solid rgba(255,244,213,.16);border-radius:16px;padding:18px;font-family:var(--font-display);font-size:26px;font-weight:700;color:#FFF4D5;cursor:pointer;text-align:center;transition:transform .1s,background .1s;-webkit-tap-highlight-color:transparent;}
     .pb:active{transform:scale(.93);background:rgba(255,244,213,.16);}
     .pb.del{font-family:'Neue Haas Unica Pro',sans-serif;font-size:18px;font-weight:600;color:#C9B79A;}
     .pb.empty{background:transparent;border:none;box-shadow:none;cursor:default;}
@@ -1653,7 +1660,7 @@ function PinScreen({ onUnlock }) {
     @keyframes shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
     .shk{animation:shake .5s ease;}
     .otp-sub{font-size:13px;color:#8A7A5E;margin-bottom:30px;}
-    .otp-in{width:100%;max-width:280px;background:rgba(255,244,213,.07);border:1px solid rgba(255,244,213,.22);border-radius:16px;padding:16px;font-family:'Newsreader',serif;font-size:30px;font-weight:700;letter-spacing:10px;color:#FFF4D5;text-align:center;caret-color:#FE5310;box-sizing:border-box;}
+    .otp-in{width:100%;max-width:280px;background:rgba(255,244,213,.07);border:1px solid rgba(255,244,213,.22);border-radius:16px;padding:16px;font-family:var(--font-display);font-size:30px;font-weight:700;letter-spacing:10px;color:#FFF4D5;text-align:center;caret-color:#FE5310;box-sizing:border-box;}
     .otp-in:focus{outline:none;border-color:#FE5310;}
     .otp-in::placeholder{color:rgba(201,183,154,.35);letter-spacing:8px;}
     .otp-btn{width:100%;max-width:280px;margin-top:16px;background:#FE5310;border:none;border-radius:16px;padding:16px;font-family:'Neue Haas Unica Pro',sans-serif;font-size:16px;font-weight:700;color:#311E10;cursor:pointer;transition:opacity .15s;}
@@ -2038,7 +2045,7 @@ function GeneralEnquirySheet({ open, onClose, listings, agentName, onRegister })
       <div className="hndl" onClick={onClose} style={{cursor:"pointer"}}/>
       <button onClick={onClose} aria-label="Close" style={{position:"absolute",top:12,right:14,width:34,height:34,borderRadius:"50%",border:"none",background:SAND,color:BROWN,fontSize:16,cursor:"pointer",zIndex:5}}>✕</button>
       <div style={{padding:"4px 18px 8px"}}>
-        <div style={{fontSize:17,fontWeight:800,color:ESPRESSO,fontFamily:"'Newsreader',serif"}}>General enquiry</div>
+        <div style={{fontSize:17,fontWeight:800,color:ESPRESSO,fontFamily:"var(--font-display)"}}>General enquiry</div>
         <div style={{fontSize:12.5,color:BROWN_L,marginTop:2}}>Paste or screenshot a buyer's brief. It records them, matches your stock, and drafts a reply.</div>
       </div>
       <input ref={fileRef} type="file" accept="image/*" onChange={onFile} style={{display:"none"}}/>
@@ -2134,7 +2141,7 @@ function AiAssistantSheet({ open, onClose, openHome, onRegister }){
       <div className="hndl" onClick={onClose} style={{cursor:"pointer"}}/>
       <button onClick={onClose} aria-label="Close" style={{position:"absolute",top:12,right:14,width:34,height:34,borderRadius:"50%",border:"none",background:SAND,color:BROWN,fontSize:16,cursor:"pointer",zIndex:5}}>✕</button>
       <div style={{padding:"4px 18px 8px"}}>
-        <div style={{fontSize:17,fontWeight:800,color:ESPRESSO,fontFamily:"'Newsreader',serif"}}>AI assistant</div>
+        <div style={{fontSize:17,fontWeight:800,color:ESPRESSO,fontFamily:"var(--font-display)"}}>AI assistant</div>
         <div style={{fontSize:12.5,color:BROWN_L,marginTop:2}}>{addr}</div>
       </div>
       <input ref={fileRef} type="file" accept="image/*" onChange={onFile} style={{display:"none"}}/>
@@ -2142,7 +2149,7 @@ function AiAssistantSheet({ open, onClose, openHome, onRegister }){
       <div style={{flex:1,overflowY:"auto",padding:"2px 16px 0"}}>
         {thread.length===0&&<>
           <div style={{display:"flex",flexWrap:"wrap",gap:7,padding:"2px 0 10px"}}>
-            {AI_SUGGESTIONS.map(s=><button key={s} onClick={()=>ask(s)} disabled={busy} style={{fontSize:12,fontWeight:600,color:BLUE_D,background:"#eef2fb",border:`1px solid ${BLUE}33`,borderRadius:16,padding:"7px 12px",cursor:"pointer"}}>{s}</button>)}
+            {AI_SUGGESTIONS.map(s=><button key={s} onClick={()=>ask(s)} disabled={busy} style={{fontSize:12,fontWeight:600,color:BLUE_D,background:"#eef2fb",border:`1px solid ${SKY_A(20)}`,borderRadius:16,padding:"7px 12px",cursor:"pointer"}}>{s}</button>)}
           </div>
           <div style={{fontSize:12.5,color:BROWN_L,lineHeight:1.5}}>Ask anything about the contract & Section 32, or tap <b style={{color:BLUE_D}}>📷</b> to drop in a screenshot of a buyer's text — I'll draft the reply for you to review and confirm before anything sends.</div>
         </>}
@@ -3769,7 +3776,7 @@ function AddListingSheet({ open, onClose, onSaved }) {
         {saved ? (
           <div style={{textAlign:"center",padding:"32px 20px"}}>
             <div style={{fontSize:40,marginBottom:12}}>✅</div>
-            <div style={{fontFamily:"'Newsreader',serif",fontSize:20,fontWeight:700,color:BROWN,marginBottom:6}}>Listing saved</div>
+            <div style={{fontFamily:"var(--font-display)",fontSize:20,fontWeight:700,color:BROWN,marginBottom:6}}>Listing saved</div>
             <div style={{fontSize:13,color:BROWN_L}}>{address} added to Attio.</div>
           </div>
         ) : <>
@@ -3899,7 +3906,7 @@ function QuickContractSheet({ open, prop, agentName, onClose, onSent, onContract
         {done ? (
           <div style={{textAlign:"center",padding:"32px 20px"}}>
             <div style={{fontSize:40,marginBottom:12}}>📨</div>
-            <div style={{fontFamily:"'Newsreader',serif",fontSize:20,fontWeight:700,color:BROWN,marginBottom:6}}>Contract sent</div>
+            <div style={{fontFamily:"var(--font-display)",fontSize:20,fontWeight:700,color:BROWN,marginBottom:6}}>Contract sent</div>
             <div style={{fontSize:13,color:BROWN_L}}>Emailed to {name}. Logged in CRM.</div>
           </div>
         ) : <>
@@ -4025,7 +4032,7 @@ function BulkTextSheet({ open, onClose, buyers, agentName, label, address, subur
       <div className="hndl" onClick={onClose} style={{cursor:"pointer"}}/>
       <button onClick={onClose} aria-label="Close" style={{position:"absolute",top:12,right:14,width:34,height:34,borderRadius:"50%",border:"none",background:SAND,color:BROWN,fontSize:16,cursor:"pointer",zIndex:5}}>✕</button>
       {!done&&<div style={{padding:"4px 18px 8px"}}>
-        <div style={{fontSize:17,fontWeight:800,color:ESPRESSO,fontFamily:"'Newsreader',serif"}}>Text these buyers</div>
+        <div style={{fontSize:17,fontWeight:800,color:ESPRESSO,fontFamily:"var(--font-display)"}}>Text these buyers</div>
         <div style={{fontSize:12.5,color:BROWN_L,marginTop:2}}>{label?label+" · ":""}{selected.length} of {sendable.length} selected{noMobile?` · ${noMobile} no mobile`:""}{skipped?` · ${skipped} already ${mode==="bid"?"registered":"offered"}`:""}</div>
       </div>}
       {done
@@ -4033,7 +4040,7 @@ function BulkTextSheet({ open, onClose, buyers, agentName, label, address, subur
           <div style={{width:58,height:58,borderRadius:"50%",background:done.fail?"#FDECEA":GRN_BG,border:`1px solid ${done.fail?"#F2C4B5":"#A9DFBF"}`,display:"flex",alignItems:"center",justifyContent:"center",marginBottom:16}}>
             <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke={done.fail?"#C0392B":GRN} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
           </div>
-          <div style={{fontSize:20,fontWeight:800,color:ESPRESSO,fontFamily:"'Newsreader',serif"}}>Sent to {done.ok} buyer{done.ok!==1?"s":""}</div>
+          <div style={{fontSize:20,fontWeight:800,color:ESPRESSO,fontFamily:"var(--font-display)"}}>Sent to {done.ok} buyer{done.ok!==1?"s":""}</div>
           <div style={{fontSize:13,color:BROWN_L,marginTop:6,lineHeight:1.5,maxWidth:300}}>{done.fail?`${done.fail} didn't go through. Check their mobile and try those again.`:`Your message is on its way${what?` with the ${what}`:""}, and it's logged on each buyer's card.`}</div>
           <button className="btn-dark" style={{marginTop:22,width:"100%",maxWidth:260}} onClick={onClose}>Done</button>
         </div>
@@ -4045,8 +4052,8 @@ function BulkTextSheet({ open, onClose, buyers, agentName, label, address, subur
           {isLink&&<div style={{fontSize:12,color:BROWN_L,lineHeight:1.45,margin:"0 2px 8px"}}>Each buyer gets their own {mode==="bid"?"bid registration":"offer form"} link. Their name and details are prefilled, and the card shows when they open or submit it.</div>}
           <textarea ref={msgRef} className="note-area" style={{minHeight:isLink?128:96}} value={msg} onChange={e=>setMsg(e.target.value)} placeholder="Hi {first_name}, we've just received an offer on the property…"/>
           <div style={{display:"flex",alignItems:"center",gap:8,margin:"6px 0 12px",flexWrap:"wrap"}}>
-            <button onClick={()=>insertToken("{first_name}")} style={{fontSize:12,fontWeight:700,color:BLUE_D,background:"#eef2fb",border:`1px solid ${BLUE}33`,borderRadius:8,padding:"6px 10px",cursor:"pointer"}}>+ {"{first_name}"}</button>
-            {isLink&&<button onClick={()=>insertToken("{link}")} style={{fontSize:12,fontWeight:700,color:missingLink?"#C0392B":BLUE_D,background:missingLink?"#FDECEA":"#eef2fb",border:`1px solid ${missingLink?"#C0392B55":BLUE+"33"}`,borderRadius:8,padding:"6px 10px",cursor:"pointer"}}>+ {"{link}"}</button>}
+            <button onClick={()=>insertToken("{first_name}")} style={{fontSize:12,fontWeight:700,color:BLUE_D,background:"#eef2fb",border:`1px solid ${SKY_A(20)}`,borderRadius:8,padding:"6px 10px",cursor:"pointer"}}>+ {"{first_name}"}</button>
+            {isLink&&<button onClick={()=>insertToken("{link}")} style={{fontSize:12,fontWeight:700,color:missingLink?"#C0392B":BLUE_D,background:missingLink?"#FDECEA":"#eef2fb",border:`1px solid ${missingLink?"#C0392B55":SKY_A(20)}`,borderRadius:8,padding:"6px 10px",cursor:"pointer"}}>+ {"{link}"}</button>}
             <span style={{fontSize:11.5,color:BROWN_L}}>{missingLink?"Add {link} so each buyer gets their form":`${preview.length} chars · ${segs} SMS${segs>1?"s":""} each`}</span>
           </div>
           <div style={{background:LINEN,border:`1px solid ${SAND_D}`,borderRadius:10,padding:"10px 12px",fontSize:13,color:ESPRESSO,whiteSpace:"pre-wrap",marginBottom:14,wordBreak:"break-word"}}><b style={{color:BROWN_L,fontSize:11}}>PREVIEW{pb.name&&pb.name!=="there"?` · TO ${(pb.name||"").split(" ")[0].toUpperCase()}`:""}</b><br/>{preview}</div>
@@ -4121,7 +4128,7 @@ function EmailBuyersSheet({ open, onClose, buyers, agentName, label, address, su
       <div className="hndl" onClick={onClose} style={{cursor:"pointer"}}/>
       <button onClick={onClose} aria-label="Close" style={{position:"absolute",top:12,right:14,width:34,height:34,borderRadius:"50%",border:"none",background:SAND,color:BROWN,fontSize:16,cursor:"pointer",zIndex:5}}>✕</button>
       {!allDone&&<div style={{padding:"4px 18px 8px"}}>
-        <div style={{fontSize:17,fontWeight:800,color:ESPRESSO,fontFamily:"'Newsreader',serif"}}>Email these buyers</div>
+        <div style={{fontSize:17,fontWeight:800,color:ESPRESSO,fontFamily:"var(--font-display)"}}>Email these buyers</div>
         <div style={{fontSize:12.5,color:BROWN_L,marginTop:2}}>{label?label+" · ":""}{selected.length} selected{noEmail?` · ${noEmail} no email`:""} · each gets their own personalised email</div>
       </div>}
       {allDone
@@ -4129,7 +4136,7 @@ function EmailBuyersSheet({ open, onClose, buyers, agentName, label, address, su
           <div style={{width:58,height:58,borderRadius:"50%",background:GRN_BG,border:"1px solid #A9DFBF",display:"flex",alignItems:"center",justifyContent:"center",marginBottom:16}}>
             <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke={GRN} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
           </div>
-          <div style={{fontSize:20,fontWeight:800,color:ESPRESSO,fontFamily:"'Newsreader',serif"}}>Opened all {selected.length} in Outlook</div>
+          <div style={{fontSize:20,fontWeight:800,color:ESPRESSO,fontFamily:"var(--font-display)"}}>Opened all {selected.length} in Outlook</div>
           <div style={{fontSize:13,color:BROWN_L,marginTop:6,lineHeight:1.5,maxWidth:320}}>Each one is a personalised draft to that buyer. Check it and hit Send in Outlook.</div>
           <button className="btn-dark" style={{marginTop:22,width:"100%",maxWidth:260}} onClick={onClose}>Done</button>
         </div>
@@ -4139,7 +4146,7 @@ function EmailBuyersSheet({ open, onClose, buyers, agentName, label, address, su
           <div style={lbl}>MESSAGE</div>
           <textarea ref={bodyRef} className="note-area" style={{minHeight:150}} value={body} onChange={e=>setBody(e.target.value)} placeholder="Hi {first_name}, …"/>
           <div style={{display:"flex",alignItems:"center",gap:8,margin:"6px 0 12px",flexWrap:"wrap"}}>
-            <button onClick={()=>insertToken("{first_name}")} style={{fontSize:12,fontWeight:700,color:BLUE_D,background:"#eef2fb",border:`1px solid ${BLUE}33`,borderRadius:8,padding:"6px 10px",cursor:"pointer"}}>+ {"{first_name}"}</button>
+            <button onClick={()=>insertToken("{first_name}")} style={{fontSize:12,fontWeight:700,color:BLUE_D,background:"#eef2fb",border:`1px solid ${SKY_A(20)}`,borderRadius:8,padding:"6px 10px",cursor:"pointer"}}>+ {"{first_name}"}</button>
             <span style={{fontSize:11.5,color:BROWN_L}}>Personalised per buyer. Opens in Outlook so you send from your own account.</span>
           </div>
           <div style={{background:LINEN,border:`1px solid ${SAND_D}`,borderRadius:10,padding:"10px 12px",fontSize:13,color:ESPRESSO,marginBottom:14,wordBreak:"break-word"}}>
@@ -4189,7 +4196,7 @@ function MatchSheet({ open, onClose, openHome, excludeIds = [], agentName, propI
       <div className="hndl" onClick={onClose} style={{cursor:"pointer"}}/>
       <div style={{overflowY:"auto"}}>
         <div style={{padding:"2px 14px 4px"}}>
-          <div style={{fontFamily:"'Newsreader',serif",fontSize:21,fontWeight:700,color:ESPRESSO}}>Buyers who match</div>
+          <div style={{fontFamily:"var(--font-display)",fontSize:21,fontWeight:700,color:ESPRESSO}}>Buyers who match</div>
           <div style={{fontSize:13,color:BROWN_L,margin:"2px 0 4px",lineHeight:1.45}}>{streetLine(openHome.address,openHome.suburb)} — ranked on price, area &amp; beds from what they've actually inspected. Not already registered here. Text the right ones in one go.</div>
         </div>
         <BuyerMatch propIndex={propIndex} agentName={agentName} initialQuery={q} autoRun excludeIds={excludeIds} embedded/>
@@ -4380,7 +4387,7 @@ function ContactSearch({ onOpen, q, setQ }){
                 {b.interest&&<span className={`ibadge ${iCl(b.interest)}`}>{iLbl(b.interest)}</span>}
                 {onOpen&&<span style={{color:BROWN_L,fontSize:20,fontWeight:700,marginLeft:2}}>›</span>}
               </div>
-              {b.notes&&<div style={{marginTop:7,background:LINEN,borderRadius:8,padding:"7px 10px",fontSize:12,color:BROWN_M,lineHeight:1.45,borderLeft:`2.5px solid ${BLUE}35`}}>{b.notes.length>220?b.notes.slice(0,220)+"…":b.notes}</div>}
+              {b.notes&&<div style={{marginTop:7,background:LINEN,borderRadius:8,padding:"7px 10px",fontSize:12,color:BROWN_M,lineHeight:1.45,borderLeft:`2.5px solid ${SKY_A(21)}`}}>{b.notes.length>220?b.notes.slice(0,220)+"…":b.notes}</div>}
               <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:8}}>
                 {b.mobile&&<a href={`sms:${toE164AU(b.mobile)}`} style={ASK_ACT}>Text</a>}
                 {b.mobile&&<a href={`tel:${toE164AU(b.mobile)}`} style={ASK_ACT}>Call</a>}
@@ -4536,7 +4543,7 @@ const CRM_CSS = `
 /* Main */
 .crm-main{flex:1;min-width:0;display:flex;flex-direction:column;}
 .crm-top{display:flex;align-items:center;gap:14px;padding:14px 26px;background:${WHITE};border-bottom:1px solid ${SAND_D};}
-.crm-top h1{font-family:'Newsreader',serif;font-size:22px;font-weight:700;color:${ESPRESSO};margin:0;white-space:nowrap;}
+.crm-top h1{font-family:var(--font-display);font-size:22px;font-weight:700;color:${ESPRESSO};margin:0;white-space:nowrap;}
 .crm-top .sub{font-size:12.5px;color:${BROWN_L};white-space:nowrap;}
 .crm-search{position:relative;flex:1;max-width:520px;margin-left:auto;}
 .crm-search input{width:100%;background:${LINEN};border:1.5px solid ${SAND_D};border-radius:10px;padding:9px 78px 9px 36px;font-size:13.5px;color:${BROWN};outline:none;font-family:inherit;}
@@ -4566,7 +4573,7 @@ const CRM_CSS = `
 .crm-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px;}
 .crm-stat{background:${WHITE};border:1px solid ${SAND_D};border-radius:14px;padding:16px 18px;cursor:pointer;transition:border-color .12s;}
 .crm-stat:hover{border-color:${BLUE};}
-.crm-stat .n{font-family:'Newsreader',serif;font-size:30px;font-weight:700;color:${ESPRESSO};line-height:1;font-variant-numeric:tabular-nums;}
+.crm-stat .n{font-family:var(--font-display);font-size:30px;font-weight:700;color:${ESPRESSO};line-height:1;font-variant-numeric:tabular-nums;}
 .crm-stat .l{font-size:12px;color:${BROWN_L};margin-top:6px;font-weight:600;}
 .crm-stat.hot .n{color:#C0392B;}.crm-stat.due .n{color:#FE5310;}
 .crm-tgt{margin-bottom:18px;}
@@ -4578,7 +4585,7 @@ const CRM_CSS = `
 .crm-tgt-card .ah .nm{font-size:15px;font-weight:800;color:${ESPRESSO};}
 .crm-tgt-card .ah .yr{font-size:10.5px;font-weight:700;color:${BROWN_L};letter-spacing:.6px;text-transform:uppercase;margin-left:auto;}
 .crm-tgt-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:15px 10px;}
-.crm-tgt-grid .tn{font-family:'Newsreader',serif;font-size:23px;font-weight:700;color:${ESPRESSO};line-height:1;font-variant-numeric:tabular-nums;}
+.crm-tgt-grid .tn{font-family:var(--font-display);font-size:23px;font-weight:700;color:${ESPRESSO};line-height:1;font-variant-numeric:tabular-nums;}
 .crm-tgt-grid .tl{font-size:10.5px;color:${BROWN_L};margin-top:5px;font-weight:600;letter-spacing:.2px;}
 .crm-2col{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(320px,1fr);gap:18px;align-items:start;}
 .crm-empty{padding:40px 20px;text-align:center;color:${BROWN_L};font-size:13.5px;}
@@ -4635,11 +4642,11 @@ const CRM_CSS = `
 .crm-detail{display:flex;flex-direction:column;gap:14px;min-height:0;overflow-y:auto;padding-right:2px;}
 .crm-dethead{background:${WHITE};border:1px solid ${SAND_D};border-radius:14px;padding:18px 20px 16px;}
 .crm-dethead .kicker{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1.2px;color:${BROWN_L};margin-bottom:6px;}
-.crm-dethead h2{font-family:'Newsreader',serif;font-size:24px;font-weight:700;color:${ESPRESSO};margin:0;}
+.crm-dethead h2{font-family:var(--font-display);font-size:24px;font-weight:700;color:${ESPRESSO};margin:0;}
 .crm-dethead .meta{font-size:13px;color:${BROWN_L};margin-top:3px;}
 .crm-dethead .auct{color:#FE5310;font-weight:800;font-size:12.5px;margin-top:5px;}
 .crm-tally{display:flex;gap:26px;margin-top:14px;}
-.crm-tally .n{font-family:'Newsreader',serif;font-size:24px;font-weight:700;color:${ESPRESSO};line-height:1;font-variant-numeric:tabular-nums;}
+.crm-tally .n{font-family:var(--font-display);font-size:24px;font-weight:700;color:${ESPRESSO};line-height:1;font-variant-numeric:tabular-nums;}
 .crm-tally .l{font-size:11.5px;color:${BROWN_L};margin-top:4px;font-weight:600;}
 .crm-tally .h .n{color:#C0392B;}.crm-tally .w .n{color:#B7770D;}.crm-tally .e .n{color:${BLUE_D};}
 .crm-tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid ${SAND};}
@@ -4678,10 +4685,10 @@ const CRM_CSS = `
 .ws-title{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;}
 .ws-title .kicker{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1.2px;color:${BROWN_L};margin-bottom:4px;}
 .ws-title .kicker .auct{color:#FE5310;}
-.ws-title h2{font-family:'Newsreader',serif;font-size:26px;font-weight:700;color:${ESPRESSO};margin:0;line-height:1.1;}
+.ws-title h2{font-family:var(--font-display);font-size:26px;font-weight:700;color:${ESPRESSO};margin:0;line-height:1.1;}
 .ws-title .meta{font-size:13px;color:${BROWN_L};margin-top:3px;}
 .ws-tally{display:flex;gap:22px;flex-shrink:0;padding-top:4px;}
-.ws-tally .n{font-family:'Newsreader',serif;font-size:24px;font-weight:700;color:${ESPRESSO};line-height:1;font-variant-numeric:tabular-nums;text-align:center;}
+.ws-tally .n{font-family:var(--font-display);font-size:24px;font-weight:700;color:${ESPRESSO};line-height:1;font-variant-numeric:tabular-nums;text-align:center;}
 .ws-tally .l{font-size:11px;color:${BROWN_L};margin-top:4px;font-weight:600;text-align:center;}
 .ws-tally .h .n{color:#C0392B;}.ws-tally .w .n{color:#B7770D;}.ws-tally .e .n{color:${BLUE_D};}
 .ws-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid ${SAND};}
@@ -4689,7 +4696,7 @@ const CRM_CSS = `
 .crm-lcard{background:${WHITE};border:1px solid ${SAND_D};border-radius:13px;padding:14px 16px;cursor:pointer;transition:border-color .12s,transform .12s;}
 .crm-lcard:hover{border-color:${BLUE};transform:translateY(-1px);}
 .crm-lcard .kicker{display:flex;align-items:center;gap:7px;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:1.1px;color:${BROWN_L};margin-bottom:6px;}
-.crm-lcard .a{font-family:'Newsreader',serif;font-size:18px;font-weight:700;color:${ESPRESSO};}
+.crm-lcard .a{font-family:var(--font-display);font-size:18px;font-weight:700;color:${ESPRESSO};}
 .crm-lcard .s{font-size:12.5px;color:${BROWN_L};margin-top:3px;}
 .crm-bulkbar{display:flex;align-items:center;gap:10px;padding:10px 14px;background:${CREAM};border-top:1px solid ${SAND_D};font-size:12.5px;font-weight:700;color:${BROWN};}
 .crm-subfilters{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:9px 14px;border-bottom:1px solid ${SAND};}
@@ -4714,7 +4721,7 @@ const CRM_CSS = `
 @keyframes recin{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
 .rec-head{background:${WHITE};border-bottom:1px solid ${SAND_D};padding:18px 24px 14px;display:flex;align-items:flex-start;gap:16px;}
 .rec-head .av{width:54px;height:54px;font-size:21px;}
-.rec-head h2{font-family:'Newsreader',serif;font-size:26px;font-weight:700;color:${ESPRESSO};margin:0;line-height:1.1;}
+.rec-head h2{font-family:var(--font-display);font-size:26px;font-weight:700;color:${ESPRESSO};margin:0;line-height:1.1;}
 .rec-head .meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:7px;}
 .rec-head .x{margin-left:auto;width:34px;height:34px;border-radius:50%;border:none;background:${SAND};color:${BROWN};font-size:16px;cursor:pointer;}
 .rec-body{flex:1;min-height:0;display:grid;grid-template-columns:320px minmax(0,1fr);gap:16px;padding:16px 24px 24px;overflow:hidden;}
@@ -7230,10 +7237,10 @@ function CalendarSheet({ open, onClose }){
             <div style={{overflowX:"auto",WebkitOverflowScrolling:"touch",border:`1px solid ${SAND_D}`,borderRadius:10}}>
               <div style={{minWidth:520,background:CAL_CREAM}}>
                 <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)"}}>
-                  {CAL_DOW.map(d=><div key={d} style={{background:BROWN,color:CAL_CREAM,fontFamily:"'Newsreader',serif",fontWeight:700,fontSize:11,textAlign:"center",padding:"6px 0"}}>{d}</div>)}
+                  {CAL_DOW.map(d=><div key={d} style={{background:BROWN,color:CAL_CREAM,fontFamily:"var(--font-display)",fontWeight:700,fontSize:11,textAlign:"center",padding:"6px 0"}}>{d}</div>)}
                 </div>
                 {bands.map((bd,bi)=><div key={bi}>
-                  <div style={{background:BROWN,color:CAL_CREAM,fontFamily:"'Newsreader',serif",fontWeight:700,fontSize:15,textAlign:"center",padding:"6px 0"}}>{bd.label}</div>
+                  <div style={{background:BROWN,color:CAL_CREAM,fontFamily:"var(--font-display)",fontWeight:700,fontSize:15,textAlign:"center",padding:"6px 0"}}>{bd.label}</div>
                   {Array.from({length:bd.w1-bd.w0+1}).map((_,wi)=>{ const w=bd.w0+wi; return <div key={w} style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)"}}>{Array.from({length:7}).map((__,c)=>cell(w,c))}</div>; })}
                 </div>)}
               </div>
@@ -8804,7 +8811,7 @@ const PROP_VOICE={
   },
 };
 const PP_CSS=`
-.pp{--serif:"Newsreader",Georgia,serif;--sans:"Hanken Grotesk",-apple-system,system-ui,"Segoe UI",Arial,sans-serif;
+.pp{--serif:var(--font-display);--sans:var(--font-sans);
   --blue:#8AACE3;--cream:#FFF4D5;--espr:#311E10;--peach:#F6DEB8;--accent:#FE5310;
   font-family:var(--sans);line-height:1.5;font-size:16px;-webkit-font-smoothing:antialiased;background:var(--cream);color:var(--espr)}
 .pp *{box-sizing:border-box}
@@ -8980,7 +8987,9 @@ function ProposalView({ d }){
   const onPdf=()=>{ try{ window.print(); }catch(e){} };
   return (
     <div className="pp">
-      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap"/>
+      {/* Proposal type now comes from the brand tokens (PP Editorial New + Neue Haas),
+          not the old substitute web fonts it shipped with. Both brand faces are already
+          loaded at the app root via @font-face, so no external font <link> is needed here. */}
       <style>{PP_CSS}</style>
 
       {/* 1 — hero */}
