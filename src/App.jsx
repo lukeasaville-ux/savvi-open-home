@@ -1044,7 +1044,9 @@ async function aiAddressLookup(address) {
 /* ════════════════════════════════════════════
    CONSTANTS + HELPERS
 ════════════════════════════════════════════ */
-const AVATAR_COLS=["#C75B3A","#5A7FBF","#8B4513","#2B5F3A","#6B4EAF","#1A5276","#7D6608","#1A5276"];
+// Brand rule: four colours, never a fifth. Buyer avatars are not a colour-coding
+// system — they get a quiet muted disc with ink initials (brief §2, navy-avatar row).
+const AVATAR_COLS=["var(--surface-muted)"];
 // Soft Launch Club — Savvi's Instagram broadcast channel for off-market listings.
 // Same link for every buyer.
 const SOFT_LAUNCH_URL="https://www.instagram.com/channel/AbaX4MTIDSizmiyT/";
@@ -1184,7 +1186,7 @@ function contractTimelineText(b){
 }
 const fmtTs=()=>new Date().toLocaleTimeString("en-AU",{hour:"2-digit",minute:"2-digit",hour12:false});
 // Date + time (Melbourne), e.g. "9 Jul, 2:28pm" — used for contract-sent and open events.
-const fmtDateTime=(d)=>{try{return new Date(d||Date.now()).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true,timeZone:"Australia/Melbourne"}).replace(/\s?[AP]M/i,m=>m.trim().toLowerCase());}catch{return "";}};
+const fmtDateTime=(d)=>{const dt=new Date(d||Date.now());if(isNaN(dt.getTime()))return typeof d==="string"?d:"";try{return dt.toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true,timeZone:"Australia/Melbourne"}).replace(/\s?[AP]M/i,m=>m.trim().toLowerCase());}catch{return "";}};
 // Auction date/time for the listing card — shows the time only when the value carries one.
 const fmtAuction=(v)=>{ if(!v) return ""; const hasTime=/T\d\d:\d\d/.test(String(v))&&!/T00:00(:00)?/.test(String(v)); try{ const o={weekday:"short",day:"numeric",month:"short",timeZone:"Australia/Melbourne"}; if(hasTime){o.hour="numeric";o.minute="2-digit";o.hour12=true;} let s=new Date(v).toLocaleString("en-AU",o); return hasTime?s.replace(/\s?[AP]M/i,m=>m.trim().toLowerCase()):s; }catch{ return String(v); } };
 // Street line only (drops a trailing ", Suburb" so the suburb isn't shown twice on cards).
@@ -1324,7 +1326,7 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 @keyframes spin{to{transform:rotate(360deg);}}
 /* nav */
 .nav-hdr{background:${WHITE};padding:0 20px 14px;border-bottom:1px solid ${SAND_D};}
-.back{display:flex;align-items:center;gap:5px;color:${BLUE_D};font-size:13px;font-weight:600;cursor:pointer;padding:10px 0 0;border:none;background:none;font-family:'Neue Haas Unica Pro',sans-serif;}
+.back{display:flex;align-items:center;gap:5px;color:var(--ink-muted);font-size:13px;font-weight:600;cursor:pointer;padding:10px 0 0;border:none;background:none;font-family:var(--font-sans);}
 .back:active{opacity:.6;}
 /* open home header */
 .prop-hdr{background:${SAND};padding:18px 20px 20px;border-bottom:1px solid ${SAND_D};}
@@ -1338,27 +1340,33 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1px;background:${SAND_D};}
 .st{background:${WHITE};padding:15px 10px;text-align:center;}
 .sn{font-family:var(--font-display);font-size:28px;font-weight:700;color:${BROWN};line-height:1;margin-bottom:2px;}
-.sn.h{color:#C0392B;}.sn.w{color:#B7770D;}
+.sn.h{color:var(--savvi-orange);}.sn.w{color:var(--ink);}
 .sl{font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:${BROWN_L};}
 /* actions */
 .acts{display:flex;gap:8px;padding:14px 14px 0;}
-.btn-blue{background:${BLUE};color:${WHITE};border:none;border-radius:12px;padding:14px 16px;font-family:'Neue Haas Unica Pro',sans-serif;font-size:14px;font-weight:600;cursor:pointer;flex:1;display:flex;align-items:center;justify-content:center;gap:7px;box-shadow:0 3px 12px ${SKY_A(27)};transition:transform .12s;}
+.btn-blue{background:var(--savvi-brown);color:var(--savvi-butter);border:none;border-radius:var(--radius-none);padding:14px 16px;font-family:var(--font-sans);font-size:14px;font-weight:600;cursor:pointer;flex:1;display:flex;align-items:center;justify-content:center;gap:7px;box-shadow:0 3px 12px rgba(49,30,16,.16);transition:transform .12s;}
 .btn-blue:active{transform:scale(.97);}
-.btn-outline{background:${WHITE};color:${BLUE_D};border:1.5px solid ${BLUE};border-radius:12px;padding:14px 16px;font-family:'Neue Haas Unica Pro',sans-serif;font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;transition:transform .12s;}
+.btn-blue.sky{background:var(--savvi-sky);color:var(--on-sky);box-shadow:none;}
+.btn-outline{background:var(--surface);color:var(--ink);border:1.5px solid var(--savvi-brown);border-radius:var(--radius-none);padding:14px 16px;font-family:var(--font-sans);font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;transition:transform .12s;}
 .btn-outline:active{transform:scale(.97);}
 /* buyer list */
 .blist{padding:14px 14px 100px;}
 .brow{background:${WHITE};border-radius:14px;padding:12px 13px;margin-bottom:8px;cursor:pointer;border:1px solid ${SAND_D};box-shadow:0 1px 4px rgba(44,26,14,.05);transition:transform .12s,border-color .12s;}
 .brow:active{transform:scale(.99);border-color:${BLUE};}
 .brow-top{display:flex;align-items:flex-start;gap:11px;}
-.av{border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-weight:700;color:${WHITE};flex-shrink:0;}
+.av{border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-weight:700;color:var(--ink);background:var(--surface-muted);box-shadow:inset 0 0 0 1px var(--hairline);flex-shrink:0;}
 .bn{font-size:14px;font-weight:600;color:${BROWN};margin-bottom:2px;}
 .bs{font-size:11px;color:${BROWN_L};}
 .bi{flex:1;min-width:0;}
 .ibadge{padding:3px 9px;border-radius:100px;font-size:11px;font-weight:700;flex-shrink:0;}
-.i-hot{background:#FDECEA;color:#C0392B;}.i-wat{background:#FEF9E7;color:#B7770D;}.i-cool{background:#F0F0F0;color:#5D6D7E;}
-.ctr-badge{display:inline-flex;align-items:center;gap:4px;background:${GRN_BG};color:${GRN};border-radius:100px;padding:2px 8px;font-size:10px;font-weight:700;margin-top:4px;}
-.sms-badge{display:inline-flex;align-items:center;gap:4px;background:#EEF2FF;color:${BLUE_D};border-radius:100px;padding:2px 8px;font-size:10px;font-weight:700;margin-top:4px;margin-left:4px;}
+.i-hot{background:var(--savvi-orange);color:var(--on-orange);}.i-wat{background:color-mix(in srgb,var(--savvi-brown) 12%,transparent);color:var(--ink);}.i-cool{background:transparent;color:var(--ink-muted);box-shadow:inset 0 0 0 1px var(--hairline);}
+.heat{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;padding:3px 8px;border-radius:var(--radius-none);background:var(--surface-muted);color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap;}
+.heat .sq{width:7px;height:7px;flex-shrink:0;display:inline-block;}
+.heat.h .sq{background:var(--savvi-orange);}
+.heat.m .sq{background:var(--savvi-brown);}
+.heat.l .sq{background:transparent;box-shadow:inset 0 0 0 1.5px var(--ink-muted);}
+.ctr-badge{display:inline-flex;align-items:center;gap:4px;background:var(--surface-muted);color:var(--ink);border-radius:100px;padding:2px 8px;font-size:10px;font-weight:700;margin-top:4px;}
+.sms-badge{display:inline-flex;align-items:center;gap:4px;background:var(--surface-muted);color:var(--ink-muted);border-radius:100px;padding:2px 8px;font-size:10px;font-weight:700;margin-top:4px;margin-left:4px;}
 .row-note{margin-top:7px;background:${LINEN};border-radius:8px;padding:7px 10px;font-size:12px;color:${BROWN_M};line-height:1.45;border-left:2.5px solid ${SKY_A(21)};}
 /* overlay + sheet */
 .ov{position:fixed;inset:0;background:rgba(20,10,4,.4);z-index:100;display:flex;align-items:flex-end;justify-content:center;transition:opacity .25s ease;}
@@ -1836,7 +1844,7 @@ function AddSheet({open,onClose,openHome,onSave,onReconcile,agentName,propContac
     const nm=titleName(name.trim()), em=email.trim(), mob=mobile.trim(), sel=selected;
     if(!nm) return;
     const interestVal=interest||null;  // no default — agent sets hot/watching/cool from the profile
-    const col=sel?.col||AVATAR_COLS[Math.abs((nm.charCodeAt(0)||65)%AVATAR_COLS.length)];
+    const col="var(--surface-muted)";
     const tempId="tmp"+Date.now();
     const pid=openHome?.id;
     const isEnq=kind==="enquiry";
@@ -1924,7 +1932,7 @@ function AddSheet({open,onClose,openHome,onSave,onReconcile,agentName,propContac
         {nameSearching&&<div className="lk-searching"><span className="sp-sm"/>Searching contacts…</div>}
         {!nameSearching&&nameRes.length>0&&<div className="lk">{nameRes.map(c=>
           <div key={c.id} className="lk-card" onClick={()=>pick(c)}>
-            <div className="av" style={{background:c.col||BLUE_D,width:46,height:46,fontSize:17}}>{mkI(c.name)}</div>
+            <div className="av" style={{width:46,height:46,fontSize:17}}>{mkI(c.name)}</div>
             <div style={{flex:1}}><div className="lk-tag">Known buyer</div><div className="lk-nm">{c.name}</div><div className="lk-dt">{[c.mobile,c.email].filter(Boolean).join(" · ")||"no contact on file"}</div></div>
             <div className="lk-ar">→</div>
           </div>)}</div>}
@@ -1940,7 +1948,7 @@ function AddSheet({open,onClose,openHome,onSave,onReconcile,agentName,propContac
         {searching&&<div className="lk-searching"><span className="sp-sm"/>Searching contacts…</div>}
         {!searching&&match&&<><div className="lk">
           <div className="lk-card" onClick={()=>pick(match)}>
-            <div className="av" style={{background:match.col||BLUE_D,width:46,height:46,fontSize:17}}>{match.initials||mkI(match.name)}</div>
+            <div className="av" style={{width:46,height:46,fontSize:17}}>{match.initials||mkI(match.name)}</div>
             <div style={{flex:1}}><div className="lk-tag">Known buyer</div><div className="lk-nm">{match.name}</div><div className="lk-dt">{match.mobile||mobile} · {match.email}</div></div>
             <div className="lk-ar">→</div>
           </div></div>
@@ -1964,7 +1972,7 @@ function AddSheet({open,onClose,openHome,onSave,onReconcile,agentName,propContac
 
       {step==="confirm"&&<>
         <div className="sel-c">
-          <div className="av" style={{background:selected?.col||BLUE_D,width:44,height:44,fontSize:16}}>{mkI(name)}</div>
+          <div className="av" style={{width:44,height:44,fontSize:16}}>{mkI(name)}</div>
           <div style={{flex:1}}><div className="sel-nm">{name}</div><div className="sel-dt">{mobile}{email?` · ${email}`:""}</div></div>
           <span className="sel-ch" onClick={()=>setStep(selected?"mobile":"newdetails")}>Change</span>
         </div>
@@ -2309,7 +2317,7 @@ function ContractBox({ buyer, propId, onSendContract, onTextContract, hasContrac
 
   const statusIcon  = s => ({ delivered:"✅", opened:"👁", clicked:"🔗", bounced:"❌" }[s] || "📨");
   const statusLabel = s => ({ delivered:"Delivered", opened:"Delivered", clicked:"Contract link clicked", bounced:"Bounced" }[s] || "Sent");
-  const fmtTime = ts => { try { return new Date(ts).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",hour12:true}); } catch { return ts; } };
+  const fmtTime = ts => { if(!ts) return ""; const d=new Date(ts); if(isNaN(d.getTime())) return ts; try { return d.toLocaleString("en-AU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",hour12:true}); } catch { return ts; } };
 
   // No contract uploaded to this listing yet → don't send an empty text. Offer to log a
   // request instead; it auto-sends the moment a contract is uploaded to the listing.
@@ -2604,11 +2612,11 @@ function DetailSheet({open,onClose,buyer,openHome,propId,propIndex,opens,onUpdat
       <button onClick={onClose} aria-label="Close" style={{position:"absolute",top:12,right:14,width:34,height:34,borderRadius:"50%",border:"none",background:SAND,color:BROWN,fontSize:16,lineHeight:1,cursor:"pointer",zIndex:5,fontFamily:"'Neue Haas Unica Pro',sans-serif"}}>✕</button>
       <div className="det-top">
         <div className="det-row" style={{paddingRight:40}}>
-          <div className="av" style={{background:buyer.col,width:52,height:52,fontSize:20}}>{buyer.initials}</div>
+          <div className="av" style={{width:52,height:52,fontSize:20}}>{buyer.initials}</div>
           <div style={{flex:1,minWidth:0}}>
             <div className="det-nm">{buyer.name}</div>
             <div className="det-meta">
-              {(()=>{const h=buyerHeat(buyer);if(!h.score)return null;const c=h.score>=70?{bg:"#FDE7DF",fg:"#C0392B"}:h.score>=40?{bg:"#FBF0D8",fg:"#B7770D"}:{bg:LINEN,fg:BROWN_L};return <span title={h.why.join(" · ")} style={{fontSize:11,fontWeight:800,padding:"3px 8px",borderRadius:6,background:c.bg,color:c.fg}}>🔥 {h.score10}/10{h.why.length?` · ${h.why[0]}`:""}</span>;})()}
+              {(()=>{const h=buyerHeat(buyer);if(!h.score)return null;const c=h.score>=70?"h":h.score>=40?"m":"l";return <span className={`heat ${c}`} title={h.why.join(" · ")}><span className="sq"/>{h.score10}/10{h.why.length?` · ${h.why[0]}`:""}</span>;})()}
               {buyer.contractSent&&<span className="ctr-badge">Contract sent</span>}
               {buyer.smsSent&&<span className="sms-badge">SMS sent</span>}
               {days!==null&&<span style={{fontSize:10,color:BROWN_L,fontWeight:500}}>{days}d in system</span>}
@@ -4377,7 +4385,7 @@ function ContactSearch({ onOpen, q, setQ }){
     (tq.length>=3 && phoneKey(b.mobile||"").includes(tq)) ||
     (b.email||"").toLowerCase().includes(t)
   ).slice(0,15):[];
-  const avCol=b=>b.col||AVATAR_COLS[Math.abs((b.name||"x").charCodeAt(0)||65)%AVATAR_COLS.length];
+  const avCol=b=>"var(--surface-muted)";
   return (
     <div style={{padding:"12px 14px 2px"}}>
       <div style={{position:"relative"}}>
@@ -4594,7 +4602,7 @@ const CRM_CSS = `
 .crm-tgt-agents{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
 .crm-tgt-card{background:${WHITE};border:1px solid ${SAND_D};border-radius:16px;padding:16px 18px 18px;}
 .crm-tgt-card .ah{display:flex;align-items:center;gap:9px;margin-bottom:14px;}
-.crm-tgt-card .ah .av{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:12px;}
+.crm-tgt-card .ah .av{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--ink);font-weight:800;font-size:12px;}
 .crm-tgt-card .ah .nm{font-size:15px;font-weight:800;color:${ESPRESSO};}
 .crm-tgt-card .ah .yr{font-size:10.5px;font-weight:700;color:${BROWN_L};letter-spacing:.6px;text-transform:uppercase;margin-left:auto;}
 .crm-tgt-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:15px 10px;}
@@ -4726,7 +4734,11 @@ const CRM_CSS = `
 .crm-tbl tr.grouphdr .gh-agent{color:${BROWN_L};font-weight:700;text-transform:none;letter-spacing:0;}
 .crm-tbl tr.grouphdr .gh-n{float:right;color:${BROWN_L};font-weight:700;text-transform:none;letter-spacing:0;}
 .heat{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;padding:2px 7px;border-radius:6px;font-variant-numeric:tabular-nums;}
-.heat.h{background:#FDE7DF;color:#C0392B;}.heat.m{background:#FBF0D8;color:#B7770D;}.heat.l{background:${LINEN};color:${BROWN_L};}
+.heat{background:var(--surface-muted);color:var(--ink);}
+.heat .sq{width:7px;height:7px;flex-shrink:0;display:inline-block;}
+.heat.h .sq{background:var(--savvi-orange);}
+.heat.m .sq{background:var(--savvi-brown);}
+.heat.l .sq{background:transparent;box-shadow:inset 0 0 0 1.5px var(--ink-muted);}
 .ibadge.sm{font-size:10.5px;padding:2px 8px;}
 /* Record drawer */
 .rec-ov{position:fixed;inset:0;z-index:120;background:rgba(20,10,4,.42);display:flex;justify-content:flex-end;}
@@ -4830,7 +4842,7 @@ const SV_CSS = `
 .sv-agents{display:grid;grid-template-columns:1fr 1fr;gap:22px;}
 .sv-agent{background:var(--savvi-butter);padding:24px 26px 26px;}
 .sv-agent .ah{display:flex;align-items:center;gap:11px;margin-bottom:16px;}
-.sv-agent .ah .av{width:30px;height:30px;border-radius:9999px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:12px;flex-shrink:0;}
+.sv-agent .ah .av{width:30px;height:30px;border-radius:9999px;display:flex;align-items:center;justify-content:center;color:var(--ink);font-weight:700;font-size:12px;flex-shrink:0;}
 .sv-agent .ah .nm{font-family:var(--font-display);font-weight:400;font-synthesis:none;letter-spacing:-.01em;font-size:23px;}
 .sv-agent .ah .rp{margin-left:auto;text-align:right;}
 .sv-agent .hero-val{font-family:var(--font-display);font-weight:400;font-synthesis:none;letter-spacing:-.01em;font-size:54px;line-height:.9;margin-top:8px;}
@@ -4861,7 +4873,7 @@ const SV_CSS = `
 .sv-feed .fgh .why{font-weight:500;color:var(--ink-muted);}
 .sv-feed .fr{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 20px;border-top:1px solid var(--hairline);cursor:pointer;}
 .sv-feed .fr:hover{background:var(--surface-muted);}
-.sv-feed .fr .av{width:32px;height:32px;border-radius:9999px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:12px;}
+.sv-feed .fr .av{width:32px;height:32px;border-radius:9999px;display:flex;align-items:center;justify-content:center;color:var(--ink);font-weight:700;font-size:12px;}
 .sv-feed .fr .nm{font-size:13.5px;font-weight:600;color:var(--ink);}
 .sv-feed .fr .dt{font-size:12px;color:var(--ink-muted);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .sv-feed .fr .when{font-size:11.5px;color:var(--ink-muted);white-space:nowrap;}
@@ -5145,11 +5157,11 @@ const SV_CRM_SKIN = `
 `;
 
 function crmInitials(n){ return (String(n||"").split(" ").map(w=>w[0]).join("").toUpperCase().slice(0,2))||"?"; }
-function crmColor(n){ const p=["#5A7FBF","#C0392B","#B7770D","#2D8A5E","#7A5C48","#8A5FBF"]; let h=0; for(const c of String(n||"")) h=(h*31+c.charCodeAt(0))>>>0; return p[h%p.length]; }
+function crmColor(n){ return "var(--surface-muted)"; }
 const crmAgo=(ts)=>{ if(!ts) return ""; const d=(Date.now()-new Date(ts).getTime())/864e5; if(d<0.04) return "just now"; if(d<1) return `${Math.max(1,Math.round(d*24))}h ago`; if(d<14) return `${Math.round(d)}d ago`; return fmtDateTime(ts).split(",")[0]; };
 const crmLastNoteTs=(b)=>{ const ns=(b.notes||[]).filter(n=>n.ts&&/^\d{4}-/.test(n.ts)); return ns.length?ns.reduce((a,n)=>(n.ts>a?n.ts:a),ns[0].ts):null; };
 const crmHumanNote=(b)=>{ const ns=(b.notes||[]).filter(n=>!isAutoNote(n.text)); return ns.length?ns[ns.length-1]:null; };
-const HeatBadge=({b})=>{ const h=buyerHeat(b); if(!h.score) return null; const c=h.score>=70?"h":h.score>=40?"m":"l"; return <span className={`heat ${c}`} title={h.why.join(" · ")}>🔥 {h.score10}/10</span>; };
+const HeatBadge=({b})=>{ const h=buyerHeat(b); if(!h.score) return null; const c=h.score>=70?"h":h.score>=40?"m":"l"; return <span className={`heat ${c}`} title={h.why.join(" · ")}><span className="sq"/>{h.score10}/10</span>; };
 const IBadge=({v,dash})=>v?<span className={`ibadge sm ${iCl(v)}`}>{iLbl(v)}</span>:(dash?<span className="mut">—</span>:null);
 
 /* ── Today feed: what needs a human today, computed from the whole CRM index ── */
@@ -5389,7 +5401,7 @@ function DesktopRecord({open,onClose,buyer,openHome,propId,propIndex,opens,onUpd
   return <div className="rec-ov" onClick={e=>{ if(e.target===e.currentTarget) onClose(); }}>
     <div className="rec" onClick={e=>e.stopPropagation()}>
       <div className="rec-head">
-        <div className="av" style={{background:buyer.col||crmColor(buyer.name)}}>{buyer.initials||crmInitials(buyer.name)}</div>
+        <div className="av">{buyer.initials||crmInitials(buyer.name)}</div>
         <div style={{flex:1,minWidth:0}}>
           <h2>{buyer.name}</h2>
           <div className="meta">
@@ -5847,7 +5859,7 @@ const SV_MOBILE_CSS = `
 .svm-search{width:100%;font-family:var(--font-sans);font-size:14px;padding:11px 13px;border:1px solid var(--hairline);background:#fff;color:var(--ink);border-radius:var(--radius-sm);}
 .svm-clist{display:flex;flex-direction:column;}
 .svm-crow{display:flex;align-items:center;gap:12px;padding:12px 4px;border:none;border-bottom:1px solid var(--hairline);background:none;text-align:left;cursor:pointer;width:100%;}
-.svm-crow .av{width:38px;height:38px;border-radius:50%;flex-shrink:0;color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;}
+.svm-crow .av{width:38px;height:38px;border-radius:50%;flex-shrink:0;color:var(--ink);font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;}
 .svm-crow .mid{min-width:0;flex:1;}
 .svm-crow .mid .nm{font-weight:600;font-size:14.5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .svm-crow .mid .sub{font-size:12px;color:var(--ink-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;}
@@ -5857,7 +5869,7 @@ const SV_MOBILE_CSS = `
 .svm-crow .lst-end .lst-price{font-size:13px;font-weight:700;color:var(--ink);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;}
 
 .svm-agentcard{display:flex;align-items:center;gap:12px;background:var(--savvi-butter);padding:16px;}
-.svm-agentcard .av{width:42px;height:42px;border-radius:50%;flex-shrink:0;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;}
+.svm-agentcard .av{width:42px;height:42px;border-radius:50%;flex-shrink:0;color:var(--ink);font-weight:700;display:flex;align-items:center;justify-content:center;}
 .svm-agentcard .nm{font-weight:700;font-size:15px;color:var(--ink);}
 .svm-agentcard .sub{font-size:12px;color:var(--ink-muted);margin-top:2px;}
 .svm-more{display:flex;flex-direction:column;background:#fff;border:1px solid var(--hairline);}
@@ -5879,7 +5891,7 @@ const SV_MOBILE_CSS = `
 .svm-tabbar button.on{opacity:1;background:color-mix(in srgb, ${CREAM} 14%, transparent);}
 
 .svm-gs-btn{background:rgba(255,244,213,.14);color:${CREAM};border:none;width:34px;height:34px;border-radius:var(--radius-none);cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center;}
-.svm-crow .av.lst{background:var(--savvi-brown);color:var(--savvi-butter);font-size:17px;font-weight:400;}
+.svm-crow .av.lst{background:var(--savvi-brown);color:var(--savvi-butter);box-shadow:none;font-size:17px;font-weight:400;}
 .svm-crow .chev{color:var(--ink-muted);font-size:19px;flex-shrink:0;padding-left:4px;}
 
 .svm-gsearch{position:fixed;inset:0;z-index:80;background:${LINEN};display:flex;flex-direction:column;}
@@ -6221,7 +6233,7 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
     const oh=sel; const loading=crm.buyersLoading;
     const rowTr=(b)=>{ const ln=crmHumanNote(b); const fs=formStatus(b); const co=contractClicks(b.contractOpens,b.resendId).length; const reqC=!b.contractSent&&(b.notes||[]).some(n=>/contract requested/i.test(n.text||"")); return <tr key={b.id} className="r" onClick={()=>openBuyer(b)}>
       <td onClick={e=>{ e.stopPropagation(); setWsel(s=>({...s,[b.id]:!s[b.id]})); }}><span className={`crm-ck${wsel[b.id]?" on":""}`}>{wsel[b.id]?"✓":""}</span></td>
-      <td><div style={{display:"flex",alignItems:"center",gap:10}}><div className="av" style={{background:b.col||crmColor(b.name),width:30,height:30,fontSize:11}}>{b.initials||crmInitials(b.name)}</div><div><div className="nm">{b.name}</div><div className="mut">{b.email||""}</div></div></div></td>
+      <td><div style={{display:"flex",alignItems:"center",gap:10}}><div className="av" style={{width:30,height:30,fontSize:11}}>{b.initials||crmInitials(b.name)}</div><div><div className="nm">{b.name}</div><div className="mut">{b.email||""}</div></div></div></td>
       <td className="num">{b.mobile||<span className="mut">—</span>}</td>
       <td><IBadge v={b.interest} dash/></td>
       <td><HeatBadge b={b}/></td>
@@ -9539,12 +9551,12 @@ export default function App(){
   const rowOf=(b,kp)=>(
     <div key={kp+b.id} className="brow" onClick={()=>{setActive(b);setShowDetail(true);}}>
       <div className="brow-top">
-        <div className="av" style={{background:b.col,width:42,height:42,fontSize:17}}>{b.initials}</div>
+        <div className="av" style={{width:42,height:42,fontSize:17}}>{b.initials}</div>
         <div className="bi">
           <div className="bn">{b.name}</div>
           <div className="bs">{b.mobile}{b.time?` · ${b.time}`:""}</div>
           <div style={{display:"flex",flexWrap:"wrap",gap:4}}>
-            {b.isEnquiry&&<span className="sms-badge" style={{background:"#E8EEFB",color:"#5A7FBF"}}>Online enquiry</span>}
+            {b.isEnquiry&&<span className="sms-badge" style={{background:"color-mix(in srgb,var(--savvi-sky) 22%,transparent)",color:"var(--ink)"}}>Online enquiry</span>}
             {b._error&&<span className="sms-badge" style={{background:"#FDECEA",color:"#C0392B"}}>⚠ Not saved — re-add</span>}
             {b._pending&&!b._error&&<span className="sms-badge" style={{background:LINEN,color:BROWN_L}}>Saving…</span>}
             {b.contractSent&&(()=>{
@@ -9562,7 +9574,7 @@ export default function App(){
           </div>
         </div>
         <div style={{display:"flex",flexDirection:"column",alignItems:"flex-end",gap:4}}>
-          {(()=>{const h=buyerHeat(b);if(!h.score)return null;const c=h.score>=70?{bg:"#FDE7DF",fg:"#C0392B"}:h.score>=40?{bg:"#FBF0D8",fg:"#B7770D"}:{bg:LINEN,fg:BROWN_L};return <span title={h.why.join(" · ")} style={{fontSize:11,fontWeight:800,padding:"2px 7px",borderRadius:8,background:c.bg,color:c.fg,whiteSpace:"nowrap"}}>🔥 {h.score10}/10</span>;})()}
+          {(()=>{const h=buyerHeat(b);if(!h.score)return null;const c=h.score>=70?"h":h.score>=40?"m":"l";return <span className={`heat ${c}`} title={h.why.join(" · ")}><span className="sq"/>{h.score10}/10</span>;})()}
           <span className={`ibadge ${iCl(b.interest)}`}>{iLbl(b.interest)}</span>
         </div>
       </div>
@@ -10412,7 +10424,7 @@ export default function App(){
           <svg width="16" height="16" viewBox="0 0 24 24" fill="white"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
           Add buyer
         </button>
-        <button className="btn-blue" onClick={()=>setShowAssistant(true)}>AI assistant</button>
+        <button className="btn-blue sky" onClick={()=>setShowAssistant(true)}>AI assistant</button>
       </div>
       <div className="acts" style={{paddingTop:8}}>
         <button className="btn-outline" style={{flex:1}} onClick={()=>{ setShowSum(true); refreshBuyers(); }}>Vendor update</button>
