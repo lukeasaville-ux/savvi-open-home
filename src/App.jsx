@@ -10,7 +10,7 @@ import wordmark from "./assets/savvi-wordmark.png";
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy — shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v206-mobile-tabs2";
+const BUILD = "v207-mobile-layout";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -1261,7 +1261,7 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .scr.ol{transform:translateX(-100%);opacity:0;pointer-events:none;}
 .scr.or{transform:translateX(100%);opacity:0;pointer-events:none;}
 /* status */
-.sbar{min-height:44px;background:${ESPRESSO};display:flex;align-items:center;justify-content:space-between;padding:0 20px;padding-top:env(safe-area-inset-top,0);position:sticky;top:0;z-index:50;}
+.sbar{height:env(safe-area-inset-top,0);min-height:env(safe-area-inset-top,0);background:${ESPRESSO};position:sticky;top:0;z-index:50;}
 .sbar-t{color:${CREAM};font-weight:600;font-size:14px;}
 .sbar-i{display:flex;gap:6px;}.sbar-i svg{width:15px;height:15px;fill:${CREAM};}
 /* home */
@@ -1711,14 +1711,10 @@ function PinScreen({ onUnlock }) {
 /* ════════════════════════════════════════════
    SUB-COMPONENTS
 ════════════════════════════════════════════ */
-function SBar(){
-  const[t,setT]=useState("");
-  useEffect(()=>{const f=()=>new Date().toLocaleTimeString("en-AU",{hour:"2-digit",minute:"2-digit",hour12:false});setT(f());const id=setInterval(()=>setT(f()),30000);return()=>clearInterval(id);},[]);
-  return <div className="sbar"><span className="sbar-t">{t}</span><div className="sbar-i">
-    <svg viewBox="0 0 24 24"><path d="M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8l3 3 3-3a4.237 4.237 0 00-6 0zm-4-4l2 2a7.074 7.074 0 0110 0l2-2C15.14 9.14 8.87 9.14 5 13z"/></svg>
-    <svg viewBox="0 0 24 24"><path d="M15.67 4H14V2h-4v2H8.33C7.6 4 7 4.6 7 5.33v15.33C7 21.4 7.6 22 8.33 22h7.33c.74 0 1.34-.6 1.34-1.33V5.33C17 4.6 16.4 4 15.67 4z"/></svg>
-  </div></div>;
-}
+// A thin espresso bar that just fills the iOS status-bar / notch safe area so the
+// real (black-translucent) status bar sits on brand colour. No fake clock/icons —
+// the OS draws the real ones over the top.
+function SBar(){ return <div className="sbar" aria-hidden="true"/>; }
 
 // compact: stage pill sits in the header row and the bio is clamped to two lines with a
 // "more" toggle, so the card's first screen stays short (buyer DetailSheet).
@@ -5800,7 +5796,7 @@ function GciPanel(){
    Reuses the module primitives + buildSvModel so it never drifts from desktop.
 ════════════════════════════════════════════════════════════════════ */
 const SV_MOBILE_CSS = `
-.svm-host{position:fixed;inset:0;z-index:20;overflow-y:auto;-webkit-overflow-scrolling:touch;background:${LINEN};padding-bottom:calc(66px + env(safe-area-inset-bottom,0px));}
+.svm-host{position:absolute;inset:0;z-index:20;overflow-y:auto;-webkit-overflow-scrolling:touch;background:${LINEN};padding-bottom:calc(60px + env(safe-area-inset-bottom,0px));}
 .crm.mob{position:static;inset:auto;display:block;height:auto;min-height:100%;background:${LINEN};z-index:auto;}
 .svm-top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:calc(11px + env(safe-area-inset-top,0px)) 16px 11px;background:${ESPRESSO};color:${CREAM};}
 .svm-top img{height:19px;width:auto;}
@@ -5850,8 +5846,8 @@ const SV_MOBILE_CSS = `
 .svm-mrow .ch{color:var(--ink-muted);font-size:18px;}
 .svm-logout{width:100%;padding:13px;background:none;border:1px solid var(--hairline);color:var(--savvi-brown);font-weight:600;font-size:14px;font-family:var(--font-sans);cursor:pointer;}
 
-.svm-tabbar{position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;background:${ESPRESSO};padding-bottom:env(safe-area-inset-bottom,0px);box-shadow:0 -1px 0 rgba(255,244,213,.13);}
-.svm-tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 0 8px;background:none;border:none;color:rgba(255,244,213,.58);cursor:pointer;font-family:'Neue Haas Unica Pro',sans-serif;}
+.svm-tabbar{position:absolute;left:0;right:0;bottom:0;z-index:60;display:flex;background:${ESPRESSO};padding-bottom:env(safe-area-inset-bottom,0px);box-shadow:0 -1px 0 rgba(255,244,213,.13);}
+.svm-tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0 7px;background:none;border:none;color:rgba(255,244,213,.58);cursor:pointer;font-family:'Neue Haas Unica Pro',sans-serif;}
 .svm-tabbar button .ic{font-size:17px;line-height:1;}
 .svm-tabbar button .lb{font-size:10.5px;font-weight:600;letter-spacing:.01em;}
 .svm-tabbar button.on{color:${CREAM};}
