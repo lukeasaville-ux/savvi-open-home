@@ -5807,7 +5807,7 @@ function GciPanel(){
    Reuses the module primitives + buildSvModel so it never drifts from desktop.
 ════════════════════════════════════════════════════════════════════ */
 const SV_MOBILE_CSS = `
-.svm-host{position:absolute;inset:0;z-index:20;overflow-y:auto;-webkit-overflow-scrolling:touch;background:${LINEN};padding-bottom:calc(60px + env(safe-area-inset-bottom,0px));}
+.svm-host{position:absolute;inset:0;z-index:20;overflow-y:auto;-webkit-overflow-scrolling:touch;background:${LINEN};padding-bottom:calc(76px + env(safe-area-inset-bottom,0px));}
 .crm.mob{position:static;inset:auto;display:block;height:auto;min-height:100%;background:${LINEN};z-index:auto;}
 .svm-top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:calc(11px + env(safe-area-inset-top,0px)) 16px 11px;background:${ESPRESSO};color:${CREAM};}
 .svm-top img{height:19px;width:auto;}
@@ -5857,11 +5857,13 @@ const SV_MOBILE_CSS = `
 .svm-mrow .ch{color:var(--ink-muted);font-size:18px;}
 .svm-logout{width:100%;padding:13px;background:none;border:1px solid var(--hairline);color:var(--savvi-brown);font-weight:600;font-size:14px;font-family:var(--font-sans);cursor:pointer;}
 
-.svm-tabbar{position:absolute;left:0;right:0;bottom:0;z-index:60;display:flex;background:${ESPRESSO};padding-bottom:env(safe-area-inset-bottom,0px);box-shadow:0 -1px 0 rgba(255,244,213,.13);}
-.svm-tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0 7px;background:none;border:none;color:rgba(255,244,213,.58);cursor:pointer;font-family:'Neue Haas Unica Pro',sans-serif;}
-.svm-tabbar button .ic{font-size:17px;line-height:1;}
-.svm-tabbar button .lb{font-size:10.5px;font-weight:600;letter-spacing:.01em;}
-.svm-tabbar button.on{color:${CREAM};}
+/* Floating capsule tab bar (section 7, option A). Anchored to the phone frame (#root is the
+   positioned ancestor), not the viewport, so it stays inside the centred frame on desktop. */
+.svm-tabbar{position:absolute;left:14px;right:14px;bottom:calc(12px + env(safe-area-inset-bottom,0px));height:52px;z-index:60;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;padding:0 6px;background:color-mix(in srgb, ${ESPRESSO} 90%, transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-radius:var(--radius-pill);box-shadow:0 10px 30px rgba(49,30,16,.30);}
+.svm-tabbar button{height:40px;display:flex;align-items:center;justify-content:center;background:none;border:none;border-radius:var(--radius-pill);color:${CREAM};opacity:.6;cursor:pointer;font-family:'Neue Haas Unica Pro',sans-serif;}
+.svm-tabbar button .ic{font-size:18px;line-height:1;}
+.svm-tabbar button .lb{display:none;}
+.svm-tabbar button.on{opacity:1;background:color-mix(in srgb, ${CREAM} 14%, transparent);}
 
 .svm-gs-btn{background:rgba(255,244,213,.14);color:${CREAM};border:none;width:34px;height:34px;border-radius:50%;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center;}
 .svm-crow .av.lst{background:var(--savvi-brown);color:var(--savvi-butter);font-size:17px;font-weight:400;}
@@ -5875,7 +5877,7 @@ const SV_MOBILE_CSS = `
 .svm-gsearch .gres{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px 16px 24px;}
 .svm-gsearch .ghdr{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-muted);margin:16px 0 2px;}
 
-@media (max-width:999px){ .app .scr{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px));} }
+@media (max-width:999px){ .app .scr{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px));} }
 `;
 
 // DEV-ONLY visual-preview bypass (?demo=mob). Stripped from production by import.meta.env.DEV.
@@ -6081,7 +6083,8 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
 }
 
 function MobileTabBar({ mtab, setMtab }){
-  const tabs=[{k:"today",l:"Today",ic:"☀"},{k:"opens",l:"Opens",ic:"⌂"},{k:"targets",l:"Targets",ic:"◎"},{k:"listings",l:"Listings",ic:"▤"},{k:"more",l:"More",ic:"⋯"}];
+  // ︎ forces text (monochrome) presentation so no glyph renders as a colour emoji.
+  const tabs=[{k:"today",l:"Today",ic:"☀︎"},{k:"opens",l:"Opens",ic:"⌂︎"},{k:"targets",l:"Targets",ic:"◎︎"},{k:"listings",l:"Listings",ic:"▤︎"},{k:"more",l:"More",ic:"⋯︎"}];
   const on=(k)=> k==="more" ? (mtab==="more"||mtab==="contacts") : mtab===k;
   return <nav className="svm-tabbar">{tabs.map(t=><button key={t.k} className={on(t.k)?"on":""} onClick={()=>setMtab(t.k)}>
     <span className="ic">{t.ic}</span><span className="lb">{t.l}</span>
