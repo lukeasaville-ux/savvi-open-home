@@ -1199,6 +1199,15 @@ const DEMO_OPENS=[
   {id:"demo1",propertyId:"dp1",address:"12 Chrystobel Crescent",suburb:"Hawthorn",beds:2,baths:1,car:1,price:"$680k–$720k",time:"10:00–10:30am",agent:"Luke",igUrl:"",contractUrl:"",_demo:true},
   {id:"demo2",propertyId:"dp2",address:"5/88 Burwood Road",suburb:"Hawthorn",beds:1,baths:1,car:0,price:"$420k–$450k",time:"11:00–11:30am",agent:"Luke",igUrl:"",contractUrl:"",_demo:true},
 ];
+// Demo listings so the Listings tab has rows in DEV preview (real data needs a token).
+const DEMO_LISTINGS=[
+  {id:"dl1",propertyId:"dl1",address:"24 Lisson Grove",suburb:"Hawthorn",beds:3,baths:2,car:2,price:"$1.45m–$1.55m",statusText:"current",_demo:true},
+  {id:"dl2",propertyId:"dl2",address:"7/40 Cotham Road",suburb:"Kew",beds:2,baths:1,car:1,price:"$720k–$780k",statusText:"current",_demo:true},
+  {id:"dl3",propertyId:"dl3",address:"3/112 Riversdale Road",suburb:"Hawthorn",beds:2,baths:2,car:1,price:"$850k",statusText:"under offer",_demo:true},
+  {id:"dl4",propertyId:"dl4",address:"15 Auburn Road",suburb:"Hawthorn East",beds:4,baths:2,car:2,price:"$2.1m–$2.3m",statusText:"current",_demo:true},
+  {id:"dl5",propertyId:"dl5",address:"9/5 Power Street",suburb:"Hawthorn",beds:1,baths:1,car:1,price:"$495k",statusText:"under offer",_demo:true},
+  {id:"dl6",propertyId:"dl6",address:"2/178 Auburn Road",suburb:"Hawthorn East",beds:3,baths:1,car:1,price:"$1.1m–$1.2m",statusText:"current",_demo:true},
+];
 const DEMO_BUYERS={"demo1":[
   {id:"b1",contactId:"c1",name:"Sarah Chen",mobile:"0412 345 678",email:"sarah.chen@gmail.com",interest:"hot",time:"10:04am",initials:"SC",col:"#C75B3A",contractSent:true,contractSentTime:"10:28am",offered:false,smsSent:true,aiProfile:null,firstSeen:"12 Feb 2025",notes:[{id:"n1",text:"First home buyer. Loves the reno — especially kitchen. Inspecting with partner David. Happy with price guide.",ts:"10:09am"}]},
   {id:"b2",contactId:"c2",name:"James Whitfield",mobile:"0423 456 789",email:"j.whitfield@me.com",interest:"watching",time:"10:11am",initials:"JW",col:"#5A7FBF",contractSent:false,contractSentTime:null,offered:false,smsSent:true,aiProfile:null,firstSeen:"3 Mar 2025",notes:[{id:"n2",text:"Investor. Owns 3 properties already. Thinks price is 20k too high.",ts:"10:15am"}]},
@@ -5835,13 +5844,17 @@ const SV_MOBILE_CSS = `
 .svm-filters{display:flex;gap:7px;flex-wrap:wrap;}
 .crm.mob .fchip{font-family:var(--font-sans);font-size:12px;font-weight:600;padding:7px 13px;border:1px solid var(--hairline);background:#fff;color:var(--ink);cursor:pointer;border-radius:0;}
 .crm.mob .fchip.on{background:var(--savvi-brown);color:var(--savvi-butter);border-color:var(--savvi-brown);}
-.svm-search{width:100%;font-family:var(--font-sans);font-size:14px;padding:11px 13px;border:1px solid var(--hairline);background:#fff;color:var(--ink);border-radius:0;}
+.svm-search{width:100%;font-family:var(--font-sans);font-size:14px;padding:11px 13px;border:1px solid var(--hairline);background:#fff;color:var(--ink);border-radius:var(--radius-sm);}
 .svm-clist{display:flex;flex-direction:column;}
 .svm-crow{display:flex;align-items:center;gap:12px;padding:12px 4px;border:none;border-bottom:1px solid var(--hairline);background:none;text-align:left;cursor:pointer;width:100%;}
 .svm-crow .av{width:38px;height:38px;border-radius:50%;flex-shrink:0;color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;}
 .svm-crow .mid{min-width:0;flex:1;}
 .svm-crow .mid .nm{font-weight:600;font-size:14.5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .svm-crow .mid .sub{font-size:12px;color:var(--ink-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;}
+.svm-crow .lst-status{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:var(--ink-muted);margin-top:4px;}
+.svm-crow .lst-status .sq{width:7px;height:7px;background:var(--savvi-orange);flex-shrink:0;display:inline-block;}
+.svm-crow .lst-end{display:flex;align-items:center;gap:4px;margin-left:auto;flex-shrink:0;}
+.svm-crow .lst-end .lst-price{font-size:13px;font-weight:700;color:var(--ink);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;}
 
 .svm-agentcard{display:flex;align-items:center;gap:12px;background:var(--savvi-butter);padding:16px;}
 .svm-agentcard .av{width:42px;height:42px;border-radius:50%;flex-shrink:0;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;}
@@ -6055,8 +6068,8 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
         {liveListings.length>0&&<div className="svm-clist">
           {lRows.map(p=>{ const pid=p.propertyId||p.id; const uo=String(p.statusText||"").toLowerCase()==="under offer"; const meta=lMeta(p); return <button key={pid} className="svm-crow" onClick={()=>enterListing(p)}>
             <div className="av lst">⌂</div>
-            <div className="mid"><div className="nm">{streetLine(p.address,p.suburb)}</div><div className="sub">{[p.suburb||"",meta,p.price||""].filter(Boolean).join(" · ")||"—"}{uo?" · Under offer":""}</div></div>
-            <span className="chev">›</span>
+            <div className="mid"><div className="nm">{streetLine(p.address,p.suburb)}</div><div className="sub">{[p.suburb||"",meta].filter(Boolean).join(" · ")||"—"}</div>{uo&&<div className="lst-status"><span className="sq"/>Under offer</div>}</div>
+            <div className="lst-end">{p.price&&<div className="lst-price">{p.price}</div>}<span className="chev">›</span></div>
           </button>; })}
           {lRows.length===0&&<div className="sv-empty">No listings match.</div>}
         </div>}
@@ -9596,7 +9609,8 @@ export default function App(){
         setOpenHomes(DEMO_OPENS);setBuyers(DEMO_BUYERS);setIsDemo(true);
       }
       setLoading(false);
-      Attio.getAllActiveListings()
+      if(_devPreview){ setAllListings(DEMO_LISTINGS); }
+      else Attio.getAllActiveListings()
         .then(lr=>{ if(lr.ok){ setAllListings(lr.data); try{ localStorage.setItem("savvi_listings",JSON.stringify(lr.data)); }catch(e){} } })
         .catch(()=>{});
       // Warm the buyer-records + property-meta caches so the first open-tap is instant.
