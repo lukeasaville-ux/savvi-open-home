@@ -1288,6 +1288,11 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .scr.or{transform:translateX(100%);opacity:0;pointer-events:none;}
 /* status */
 .sbar{height:env(safe-area-inset-top,0);min-height:env(safe-area-inset-top,0);background:${ESPRESSO};position:sticky;top:0;z-index:50;}
+/* Phones: paint the iOS status-bar strip solid espresso ABOVE every screen, so iOS 26's
+   translucent (liquid-glass) status bar can never let the light app surface bleed through
+   behind the clock/battery. Fixed to the viewport top, mobile-only so the desktop centred
+   frame is untouched. Height collapses to 0 in plain Safari (no inset), so it's harmless there. */
+@media (max-width:759px){ .app::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:${ESPRESSO};z-index:70;pointer-events:none;} }
 .sbar-t{color:${CREAM};font-weight:600;font-size:14px;}
 .sbar-i{display:flex;gap:6px;}.sbar-i svg{width:15px;height:15px;fill:${CREAM};}
 /* home */
