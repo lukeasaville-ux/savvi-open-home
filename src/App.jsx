@@ -1307,6 +1307,11 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .hdr-chips{display:flex;align-items:center;gap:8px;margin-top:15px;flex-wrap:wrap;}
 .opens-chip{background:rgba(255,244,213,.12);border:1px solid rgba(255,244,213,.24);border-radius:var(--radius-none);padding:7px 14px;font-size:12px;font-weight:600;color:${CREAM};white-space:nowrap;}
 .add-listing-btn{background:${CREAM};border:none;border-radius:var(--radius-none);padding:7px 15px;font-size:12px;font-weight:700;color:${ESPRESSO};cursor:pointer;font-family:'Neue Haas Unica Pro',sans-serif;white-space:nowrap;}
+.hdr-actions{display:flex;align-items:center;gap:8px;flex:none;}
+.hdr-ic{width:34px;height:34px;border-radius:var(--radius-none);display:flex;align-items:center;justify-content:center;background:rgba(255,244,213,.12);border:1px solid rgba(255,244,213,.24);color:${CREAM};cursor:pointer;padding:0;}
+.hdr-ic.on{background:${CREAM};border-color:${CREAM};color:${ESPRESSO};}
+.hdr-match{background:rgba(255,244,213,.12);border:1px solid rgba(255,244,213,.24);border-radius:var(--radius-none);padding:0 13px;height:34px;font-size:12px;font-weight:700;color:${CREAM};cursor:pointer;font-family:'Neue Haas Unica Pro',sans-serif;white-space:nowrap;}
+.hdr-match.on{background:${CREAM};border-color:${CREAM};color:${ESPRESSO};}
 .sec-lbl{font-size:10px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:${BROWN_L};padding:18px 20px 10px;}
 /* loading/error states */
 .state-box{text-align:center;padding:48px 24px;}
@@ -1326,8 +1331,8 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .pc-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:7px;}
 /* Time leads the card in PP Editorial (section 3.1): it is what an agent scans for. */
 .pc-time{font-family:'Neue Haas Unica Pro',sans-serif;font-size:13px;font-weight:700;color:${BROWN};line-height:1.3;white-space:nowrap;flex:none;}
-.pc-addr{font-family:var(--font-display);font-size:14.5px;font-weight:700;color:${BROWN};line-height:1.2;margin-bottom:1px;}
-.pc-suburb{font-family:var(--font-display);font-size:12px;color:${BROWN_L};}
+.pc-addr{font-size:15px;font-weight:700;color:${BROWN};line-height:1.25;margin-bottom:1px;letter-spacing:-.1px;}
+.pc-suburb{font-size:12.5px;font-weight:500;color:${BROWN_L};}
 .pc-chip{background:${LINEN};border:1px solid ${SAND_D};border-radius:var(--radius-sm);padding:5px 10px;font-size:11px;font-weight:600;color:${BROWN};white-space:nowrap;flex-shrink:0;}
 .pc-bot{display:flex;align-items:center;justify-content:space-between;padding-top:9px;border-top:1px solid ${SAND_D};}
 .pc-type{font-size:11.5px;color:${BROWN_M};}
@@ -9436,6 +9441,7 @@ export default function App(){
   const[mcrmMounted,setMcrmMounted]=useState(false);
   useEffect(()=>{ if(!isDesktop && mtab!=="opens") setMcrmMounted(true); },[isDesktop,mtab]);
   const[homeTab,setHomeTab]=useState("opens"); // opens | match, swipeable tabs on the home screen
+  const[searchOpen,setSearchOpen]=useState(false); // search collapses to a magnifier in the header
   // Active listings under the opens collapse by default (Luke: they're rarely needed and push the
   // authority/contract buttons far down). Choice persists per device; a search force-expands them.
   const[showActive,setShowActive]=useState(()=>{ try{ return localStorage.getItem("savvi_show_active")==="1"; }catch(e){ return false; } });
@@ -10294,6 +10300,12 @@ export default function App(){
       <div className="home-hdr">
         <div className="hdr-top">
           <img className="logo-img" src={wordmark} alt="Savvi"/>
+          <div className="hdr-actions">
+            <button className={`hdr-ic ${searchOpen?"on":""}`} aria-label="Search" onClick={()=>setSearchOpen(s=>{const n=!s; if(!n)setListingQ(""); return n;})}>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round"><circle cx="10.5" cy="10.5" r="7"/><line x1="15.8" y1="15.8" x2="21" y2="21"/></svg>
+            </button>
+            <button className={`hdr-match ${homeTab==="match"?"on":""}`} onClick={()=>setHomeTab(t=>t==="match"?"opens":"match")}>Buyer Match</button>
+          </div>
         </div>
         <div className="greeting">{melbGreeting()}, {agentName}</div>
         <div className="hdate" data-build={BUILD}>{today}</div>
@@ -10303,12 +10315,7 @@ export default function App(){
         </div>}
       </div>
 
-      <ContactSearch onOpen={openContact} q={listingQ} setQ={setListingQ}/>
-
-      {!loading&&<div className="seg" style={{marginTop:8,marginBottom:6}}>
-        <button className={`seg-b ${homeTab==="opens"?"on":""}`} onClick={()=>setHomeTab("opens")}>Opens</button>
-        <button className={`seg-b ${homeTab==="match"?"on":""}`} onClick={()=>setHomeTab("match")}>Buyer Match</button>
-      </div>}
+      {searchOpen&&<ContactSearch onOpen={openContact} q={listingQ} setQ={setListingQ}/>}
 
       {!loading&&loadErr==="server"&&<div className="demo-banner" onClick={()=>{setLoadErr("");setReloadNonce(n=>n+1);}} style={{cursor:"pointer",background:"#FDECEA",borderColor:"#F1B0A8",color:"#B23B2E"}}>
         <strong>Can't reach the server.</strong> Showing your last saved data, some info may be out of date. <strong>Tap to retry</strong> (if it keeps failing, check n8n).
