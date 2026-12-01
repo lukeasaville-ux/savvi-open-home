@@ -5863,7 +5863,7 @@ function GciPanel(){
    Reuses the module primitives + buildSvModel so it never drifts from desktop.
 ════════════════════════════════════════════════════════════════════ */
 const SV_MOBILE_CSS = `
-.svm-host{position:absolute;inset:0;z-index:20;overflow-y:auto;-webkit-overflow-scrolling:touch;background:${LINEN};padding-bottom:calc(76px + env(safe-area-inset-bottom,0px));}
+.svm-host{position:absolute;inset:0;z-index:20;overflow-y:auto;-webkit-overflow-scrolling:touch;background:${LINEN};padding-bottom:calc(94px + env(safe-area-inset-bottom,0px));}
 .crm.mob{position:static;inset:auto;display:block;height:auto;min-height:100%;background:${LINEN};z-index:auto;}
 .svm-top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:calc(11px + env(safe-area-inset-top,0px)) 16px 11px;background:${ESPRESSO};color:${CREAM};}
 .svm-top img{height:19px;width:auto;}
@@ -5920,8 +5920,8 @@ const SV_MOBILE_CSS = `
 /* Bottom tab bar, a solid bar pinned flush to the bottom edge of the phone frame
    (#root is the positioned ancestor), spanning full width and filling the home-indicator
    safe area so it reads as part of the bottom of the screen, not floating above it. */
-.svm-tabbar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:460px;z-index:60;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;padding:8px 2px calc(8px + env(safe-area-inset-bottom,0px));background:${ESPRESSO};box-shadow:0 -1px 0 color-mix(in srgb, ${CREAM} 12%, transparent);}
-@media(min-width:760px){.svm-tabbar{max-width:700px;}}
+.svm-tabbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));width:calc(100% - 32px);max-width:424px;z-index:60;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;padding:9px 6px;background:color-mix(in srgb, ${ESPRESSO} 90%, transparent);-webkit-backdrop-filter:blur(20px) saturate(1.3);backdrop-filter:blur(20px) saturate(1.3);border-radius:28px;box-shadow:0 10px 30px rgba(0,0,0,.3), inset 0 0 0 1px color-mix(in srgb, ${CREAM} 13%, transparent);}
+@media(min-width:760px){.svm-tabbar{max-width:560px;}}
 .svm-tabbar button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:5px 0 4px;background:none;border:none;color:${CREAM};opacity:.55;cursor:pointer;font-family:'Neue Haas Unica Pro',sans-serif;}
 .svm-tabbar button .ic{font-size:19px;line-height:1;}
 .svm-tabbar button .lb{display:block;font-size:10px;font-weight:600;letter-spacing:.01em;line-height:1;}
@@ -5940,7 +5940,7 @@ const SV_MOBILE_CSS = `
 .svm-gsearch .gres{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px 16px 24px;}
 .svm-gsearch .ghdr{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-muted);margin:16px 0 2px;}
 
-@media (max-width:999px){ .app .scr{padding-bottom:calc(66px + env(safe-area-inset-bottom,0px));} }
+@media (max-width:999px){ .app .scr{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px));} }
 `;
 
 // DEV-ONLY visual-preview bypass (?demo=mob). Stripped from production by import.meta.env.DEV.
