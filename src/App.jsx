@@ -9,7 +9,7 @@ import wordmark from "./assets/savvi-wordmark.png";
    Anthropic keys server-side and requires a session token.
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
-// Bump on every deploy — shown tiny in the home header so you can confirm the app updated.
+// Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
 const BUILD = "v208-view-flag";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
@@ -35,7 +35,7 @@ function _whoFromTok(t) {
 // True only when we hold a signed token (v1.<b64url-json>.<sig>) whose embedded exp is still in the
 // future. The session token self-expires server-side, so while OUR copy is unexpired an "unauthorized"
 // on a single call is a transient server hiccup, never a real expiry. This lets the watchdog tell the
-// two apart so a valid, live session is NEVER dropped to the PIN screen by a one-off blip — the exact
+// two apart so a valid, live session is NEVER dropped to the PIN screen by a one-off blip, the exact
 // "logs in for a split second then straight back to login" bug. A missing/legacy/expired token returns
 // false, so a genuinely dead session still logs out as before (and the 12h exp is the natural ceiling).
 function _tokLiveLocally(t) {
@@ -50,7 +50,7 @@ if (!DEVICE_ID) {
 _storeSet("savvi_device_id", DEVICE_ID);
 
 // One-time forced logout (29 Nov 2026): bump this generation string to log EVERY client out on
-// its next load — the stored token is dropped so the app returns to the PIN screen, and because
+// its next load, the stored token is dropped so the app returns to the PIN screen, and because
 // the trusted-device list is cleared server-side at the same time, each agent is sent back through
 // SMS 2FA. Idempotent per client via the stored marker, so it flushes exactly once and never loops
 // the logout. Device id is deliberately left intact so a re-verified device can be re-trusted.
@@ -77,7 +77,7 @@ function persistSession(token, who) {
 // drops the agent straight to the PIN screen instead of a silent, empty app.
 let onUnauthorized = null;
 // Reads + login are idempotent, so a transient network failure (patchy signal at an open) is
-// retried a few times before we surface an error — this is what stops the app throwing
+// retried a few times before we surface an error, this is what stops the app throwing
 // "Can't reach the server" and forcing a close/reopen on a one-off mobile blip. Writes
 // (create/update/send/set/upload/delete) are NOT retried, so a timed-out write can never double-send.
 const RETRYABLE = a => /^(login|get|list|lookup|search|ai)/i.test(String(a || ""));
@@ -199,7 +199,7 @@ function parseBuyerQuery(q){
 }
 const _loQuote=s=>{const m=String(s||"").replace(/,/g,"").match(/\d{5,}/);return m?parseInt(m[0],10):0;};
 // Match buyers by BEHAVIOUR (what they've inspected) against the parsed criteria, with a
-// generous tolerance — instant, client-side, no AI round-trip. Returns ranked matches.
+// generous tolerance, instant, client-side, no AI round-trip. Returns ranked matches.
 const _money=n=>n==null?"":(n>=1e6?("$"+(n/1e6).toFixed(n%1e6?1:0).replace(/\.0$/,"")+"m"):("$"+Math.round(n/1000)+"k"));
 function matchBuyersLocal(query, buyers, propMeta){
   const crit=parseBuyerQuery(query);
@@ -213,7 +213,7 @@ function matchBuyersLocal(query, buyers, propMeta){
     const cr=b.crit;
     const hasStruct=cr && (cr.budgetMax!=null || cr.bedsMin!=null || (cr.suburbs&&cr.suburbs.length));
     if(hasStruct){
-      // Not prospects for a new listing — they've bought or stopped looking.
+      // Not prospects for a new listing, they've bought or stopped looking.
       if(cr.status==="Purchased"||cr.status==="Stopped looking") continue;
       // HARD FILTER on real numbers (only filter on a dimension the buyer actually has).
       if(crit.price && cr.budgetMax!=null){
@@ -242,7 +242,7 @@ function matchBuyersLocal(query, buyers, propMeta){
       out.push({ ...b, reason, _score:score });
       continue;
     }
-    // FALLBACK (buyer not yet profiled): match on BEHAVIOUR — the stock they've inspected.
+    // FALLBACK (buyer not yet profiled): match on BEHAVIOUR, the stock they've inspected.
     const insp=(b.propertyRefs||[]).map(r=>propMeta[r]).filter(Boolean);
     if(!insp.length) continue;
     let priceOk=!crit.price, subOk=!wantSub.length, best=null;
@@ -290,8 +290,8 @@ async function loadPropMeta() {
 // so it's warm by the time a vendor update opens). Used to greet vendors by first name.
 const propMetaGet = (id) => (id && _propMetaCache && _propMetaCache.map && _propMetaCache.map[id]) || null;
 
-// Parse the inspection's contract_opens text field — a newline list of
-// "opened <ISO>" / "clicked <ISO>" written by the Resend webhook — into
+// Parse the inspection's contract_opens text field, a newline list of
+// "opened <ISO>" / "clicked <ISO>" written by the Resend webhook, into
 // [{kind, at}] for the running open-history display (#23).
 function parseContractOpens(str){
   if(Array.isArray(str)) return str;
@@ -302,13 +302,13 @@ function parseContractOpens(str){
   });
 }
 // Genuine contract opens, counted consistently across the whole app:
-//  - "clicked" = a real click on an EMAILED contract link (logged by Resend) — always genuine.
-//  - "viewed"  = a real tap on the direct open-contract link — always genuine.
+//  - "clicked" = a real click on an EMAILED contract link (logged by Resend), always genuine.
+//  - "viewed"  = a real tap on the direct open-contract link, always genuine.
 //  - "opened"  = AMBIGUOUS. For an EMAILED contract it is an email auto-open PIXEL (Apple Mail /
-//    Gmail prefetch fire it on delivery and inflate the count 11-18x — noise). But for a TEXTED
+//    Gmail prefetch fire it on delivery and inflate the count 11-18x, noise). But for a TEXTED
 //    contract there is no Resend email, so there is no resend_id and the only "opened" lines are
 //    the buyer's real taps on the /o/ open-contract link. So count "opened" ONLY when there is no
-//    resend_id (a texted contract) — that surfaces texted-contract opens (Luke, 2 Nov) while
+//    resend_id (a texted contract), that surfaces texted-contract opens (Luke, 2 Nov) while
 //    still excluding the emailed-contract pixel noise.
 // Returns genuine-open times as ascending ISO strings (count = length, most recent = last).
 function contractClicks(co, resendId){
@@ -318,7 +318,7 @@ function contractClicks(co, resendId){
 
 /* An inspection note that marks a real open-home attendance / check-in.
    Attendance SUPERSEDES an enquiry: once a buyer has physically been registered
-   at an open, they are a real buyer at that open — not an "online enquiry" — even
+   at an open, they are a real buyer at that open, not an "online enquiry", even
    if their record still carries the original "Enquiry via …" note (e.g. an online
    enquiry we later added to the open; the add seeds the new inspection with the
    prior notes). Without this, such a buyer gets hidden under Enquiries and drops
@@ -365,7 +365,7 @@ function normBuyer(b) {
     contractOpens: parseContractOpens(b.contractOpens),
     notes,
     // Online portal enquiries (REA/Domain) are auto-created with a note prefixed
-    // "<portal> enquiry:" — flag them so the app can show them separately. But an
+    // "<portal> enquiry:", flag them so the app can show them separately. But an
     // enquiry who has since attended an open is a real buyer, not an enquiry.
     isEnquiry: classifyEnquiry(notes),
     aiProfile: null,
@@ -380,7 +380,7 @@ function normBuyer(b) {
 }
 
 /* ════════════════════════════════════════════
-   SERVICE SHIMS — same method names/signatures as the old direct-API
+   SERVICE SHIMS, same method names/signatures as the old direct-API
    services, so the UI below is UNCHANGED; only the transport is secure.
 ════════════════════════════════════════════ */
 // Pure, synchronous build of a listing's buyers from raw Attio inspection + people
@@ -480,7 +480,7 @@ const Attio = {
   },
   async getAllActiveListings() {
     // getListings is NEVER legitimately empty (there are always properties). A 0/failed result means
-    // a transient backend/Attio blip, so retry a few times before giving up — this stops the home
+    // a transient backend/Attio blip, so retry a few times before giving up, this stops the home
     // screen from showing "0 listings" and sitting there until a manual Sync (Luke, 5 Oct 2026).
     for (let i = 0; i < 3; i++) {
       const j = await call("getListings");
@@ -518,7 +518,7 @@ const Attio = {
     // inspections, or errors), so reconstruct the per-open buyer list from raw
     // records: list inspections, keep those whose open_home ref matches this
     // open, and join people for contact details. Stopgap until the backend
-    // getInspections is fixed — see [[savvi-backend-inspection-bugs]].
+    // getInspections is fixed, see [[savvi-backend-inspection-bugs]].
     const [inspJ, pplJ] = await Promise.all([
       call("listRecords", { objectSlug: "inspections" }),
       call("listRecords", { objectSlug: "people" }),
@@ -568,7 +568,7 @@ const Attio = {
   async getBuyersFor(openHomeId, propertyId) {
     let inspData, pplData;
     // Fast path: the backend returns ONLY this property's inspections, those contacts'
-    // other inspections (for cross-property activity) and just those people — a few
+    // other inspections (for cross-property activity) and just those people, a few
     // dozen records instead of every person + inspection in the CRM (the old way).
     if (propertyId) {
       try {
@@ -594,7 +594,7 @@ const Attio = {
     return _buildBuyers(inspData, pplData, openHomeId, propertyId, propMeta);
   },
   // Instant, synchronous build straight from the in-memory whole-CRM cache (no backend
-  // round-trip) — used to paint a listing's buyers the moment it opens, while a fresh
+  // round-trip), used to paint a listing's buyers the moment it opens, while a fresh
   // getBuyersFor refreshes in the background. Cross-property "otherProps" fills from
   // whatever propMeta is already cached; the background refresh completes it.
   getBuyersForCached(openHomeId, propertyId){
@@ -602,7 +602,7 @@ const Attio = {
     return _buildBuyers(_buyerRecCache.insp, _buyerRecCache.ppl, openHomeId, propertyId, (_propMetaCache && _propMetaCache.map) || {});
   },
   // One row per buyer (deduped by contact) with every note they have across all
-  // inspections joined together — the corpus the AI query reads over.
+  // inspections joined together, the corpus the AI query reads over.
   async getAllBuyers() {
     let inspData, pplData;
     if (_buyerRecCache && (Date.now() - _buyerRecCache.t) < 60000) {
@@ -638,7 +638,7 @@ const Attio = {
     const rank = { hot: 3, watching: 2, cool: 1 };
     // Buyers who recently PURCHASED through Savvi are excluded from the Buyer Match pool
     // (set twice daily by the Box+Dice sweep) so they never get new-listing SMS right after
-    // buying off us. Their CRM record and history are untouched — this only scopes marketing.
+    // buying off us. Their CRM record and history are untouched, this only scopes marketing.
     let _excl = new Set();
     try { const ex = await call("getMarketingExclusions"); if (ex?.ok && Array.isArray(ex.ids)) _excl = new Set(ex.ids.map(String)); } catch (e) {}
     const byC = {};
@@ -657,8 +657,8 @@ const Attio = {
     });
     return Object.values(byC).map(b => ({ ...b, notes: b.notes.join(" • ") }));
   },
-  // EVERY person in Attio People (the full CRM contacts list) — not just those who've
-  // inspected — each enriched with any notes/interest from their inspections. This is
+  // EVERY person in Attio People (the full CRM contacts list), not just those who've
+  // inspected, each enriched with any notes/interest from their inspections. This is
   // what the contact search reads, so you can find anyone, not only registered buyers.
   async getAllContacts() {
     let inspData, pplData;
@@ -682,7 +682,7 @@ const Attio = {
     const rank = { hot: 3, watching: 2, cool: 1 };
     // Strip the "<ISO>\t<text>" timestamp encoding from stored notes for display.
     const cleanNotes = s => String(s || "").split("\n---\n").map(t => {
-      // New format "<ISO>\t<agent>\t<text>" and old "<ISO>\t<text>" — strip the
+      // New format "<ISO>\t<agent>\t<text>" and old "<ISO>\t<text>", strip the
       // timestamp + agent so the AI corpus sees only the note prose.
       const p = t.split("\t");
       if (/^\d{4}-\d\d-\d\dT/.test(p[0])) return p.length >= 3 ? p.slice(2).join("\t") : (p[1] || "");
@@ -702,7 +702,7 @@ const Attio = {
     });
   },
   // Full DetailSheet-ready profile for ONE contact, assembled from all their inspections
-  // across every property — powers the "search a buyer → open their page" flow.
+  // across every property, powers the "search a buyer → open their page" flow.
   // CRM inbox (read-only via Microsoft Graph on the backend; replies open in Outlook).
   async listMail({ mailbox, top = 25 }) { const j = await call("listMail", { mailbox, top }); return j?.ok ? j : { ok: false, error: j?.error || "failed", items: [] }; },
   async getMail({ mailbox, id }) { const j = await call("getMail", { mailbox, id }); return j?.ok ? j : null; },
@@ -787,7 +787,7 @@ const Attio = {
   },
   // Natural-language search over the whole buyer database. propIndex maps a
   // property record id → "address, suburb" so location questions work too.
-  // Fast, reliable buyer match — structured, client-side, no AI round-trip (so it never
+  // Fast, reliable buyer match, structured, client-side, no AI round-trip (so it never
   // times out and always returns). Describe the property → ranked buyers by behaviour.
   async matchBuyers(query) {
     const buyers = await this.getAllBuyers();
@@ -797,7 +797,7 @@ const Attio = {
   async askCRM(question, propIndex = {}) {
     const buyers = await this.getAllBuyers();
     // Match on BEHAVIOUR: send the full spec of every property each buyer has actually
-    // inspected (price guide, suburb, beds/baths/car) — not just the address — so the AI
+    // inspected (price guide, suburb, beds/baths/car), not just the address, so the AI
     // can infer budget + area + type from what they've been through.
     const propMeta = await loadPropMeta();
     const payload = buyers.map(b => ({
@@ -816,10 +816,10 @@ const Attio = {
     return matches.map(m => ({ ...(byId[m.id] || { id: m.id, name: "Unknown buyer", mobile: "", email: "" }), reason: m.reason || "" }));
   },
   async findPersonByPhone(phone) {
-    // ONE fast server-side phone query — send E.164 so it matches the stored "+61…".
+    // ONE fast server-side phone query, send E.164 so it matches the stored "+61…".
     // No fallback scan of the whole CRM: that fetched every inspection + every person
     // (~20s) and only ran for NEW buyers (the common case at an open). If lookupBuyer
-    // misses a returning buyer we simply don't show their card — createPerson still
+    // misses a returning buyer we simply don't show their card, createPerson still
     // dedups by phone at save, so it can never create a duplicate.
     const j = await call("lookupBuyer", { phone: toE164AU(phone) });
     if (j && j.found && j.id) {
@@ -907,7 +907,7 @@ function toE164AU(raw) {
 
 // A listing is "dead" for buyer-surfacing once it's sold/settled/withdrawn/off-market/leased.
 // Blank or unknown status counts as LIVE, so we never hide a buyer we're unsure about.
-// (Deliberately NOT treating "under offer" as dead — backup buyers on an under-offer
+// (Deliberately NOT treating "under offer" as dead, backup buyers on an under-offer
 // property are still live prospects; flip this if Luke wants them hidden too.)
 function isDeadListing(s){ return ["sold","settled","withdrawn","off-market","off market","leased","rented"].includes(String(s||"").toLowerCase().trim()); }
 
@@ -930,7 +930,7 @@ const MM = {
   async send({ toPhone, firstName, address, igUrl }) {
     const dest = toE164AU(toPhone);
     // Registration SMS = welcome + walkthrough only. NEVER include a contract link
-    // here — contracts go solely via the deliberate Send-contract action (email).
+    // here, contracts go solely via the deliberate Send-contract action (email).
     const j = await call("sendSms", { toPhone: dest, firstName, address, igUrl });
     return { ok: !!j?.ok, error: j?.error };
   },
@@ -963,7 +963,7 @@ const Resend = {
 };
 
 /* ════════════════════════════════════════════
-   AI — routed through the backend (needs an Anthropic key in n8n).
+   AI, routed through the backend (needs an Anthropic key in n8n).
    Until that's wired the calls return not-ok and the UI falls back to
    its built-in mock / heuristic output (CLAUDE.md §7 step 4).
 ════════════════════════════════════════════ */
@@ -980,18 +980,18 @@ async function aiBuyerProfile(buyer) {
   if (j?.ok) { const d = j.data || j; if (d.bio) return { bio: d.bio, stage: d.stage || "Early" }; }
   throw new Error(j?.error || "ai_unavailable");
 }
-// Vendor updates only ever use a buyer's FIRST name (privacy — never surface a full
+// Vendor updates only ever use a buyer's FIRST name (privacy, never surface a full
 // name to the vendor). When there's nothing noted for a buyer, we say we didn't get
 // a proper chat and will follow up, rather than inventing detail.
 const VENDOR_NO_NOTE = "didn't get the chance to have much of a chat on the day, we'll follow them up this week";
-// A buyer marked cool with no other notes — keep it honest and neutral (no invented calls).
+// A buyer marked cool with no other notes, keep it honest and neutral (no invented calls).
 const OUT_NO_NOTE = "had a look through but it's not quite what they're after";
-// Signature of a buyer set for the vendor wrap — changes when interest, note count or contract
+// Signature of a buyer set for the vendor wrap, changes when interest, note count or contract
 // status changes (order-independent), so a cached report can tell if it's still current.
 const vendorSig = (mode, list) => mode+"|"+(list||[]).map(b=>b.id+":"+b.interest+":"+((b.notes||[]).length)+":"+(b.contractSent?1:0)).sort().join(",");
 async function aiVendorSummary(openHome, buyers, mode) {
   const isCampaign = mode === "campaign";
-  // The campaign report names only buyers who INSPECTED — online enquiries are counted,
+  // The campaign report names only buyers who INSPECTED, online enquiries are counted,
   // not named. (Post-open wrap keeps everyone who came through.)
   let named = isCampaign ? buyers.filter(b => !b.isEnquiry) : buyers;
   const enquiryCount = isCampaign ? buyers.filter(b => b.isEnquiry).length : 0;
@@ -1003,7 +1003,7 @@ async function aiVendorSummary(openHome, buyers, mode) {
     const rank = b => (b.interest === "hot" ? 0 : b.interest === "watching" ? 1 : b.contractSent ? 2 : 3);
     named = [...named].sort((a, b) => rank(a) - rank(b) || ((b.visits || 1) - (a.visits || 1))).slice(0, 35);
   }
-  // NOTE: cross-property "background" was removed — it was leaking one property's feedback
+  // NOTE: cross-property "background" was removed, it was leaking one property's feedback
   // into another's report (Luke's bug). The vendor update now uses ONLY this property's own
   // notes for each buyer, so nothing from any other listing can bleed in.
   const j = await call("aiVendorSummary", {
@@ -1045,16 +1045,16 @@ async function aiAddressLookup(address) {
    CONSTANTS + HELPERS
 ════════════════════════════════════════════ */
 // Brand rule: four colours, never a fifth. Buyer avatars are not a colour-coding
-// system — they get a quiet muted disc with ink initials (brief §2, navy-avatar row).
+// system, they get a quiet muted disc with ink initials (brief §2, navy-avatar row).
 const AVATAR_COLS=["var(--surface-muted)"];
-// Soft Launch Club — Savvi's Instagram broadcast channel for off-market listings.
+// Soft Launch Club, Savvi's Instagram broadcast channel for off-market listings.
 // Same link for every buyer.
 const SOFT_LAUNCH_URL="https://www.instagram.com/channel/AbaX4MTIDSizmiyT/";
 // Full agent name for the sign-off (backend `who` may be a first name only).
 const AGENT_FULL={ "Luke":"Luke Saville", "Sam":"Sam Robinson", "Madeline":"Madeline Evans" };
 // Vendor-facing interest groupings for the FULL campaign report. Buyers are bucketed by
 // their actual interest, each heading a bold sub-head in the update. Contract status is
-// NOT a group — a contract-taker isn't automatically serious — it's woven into the
+// NOT a group, a contract-taker isn't automatically serious, it's woven into the
 // buyer's own line instead (see buyerDetail). Retune a label here, changes everywhere.
 const CAMP_GROUPS=[
   { key:"hot",      label:"Highly engaged" },
@@ -1062,7 +1062,7 @@ const CAMP_GROUPS=[
   { key:"cool",     label:"No further interest" },
 ];
 // Vocabulary of a pure "we called/texted them" follow-up note. A note is treated as generic
-// (no real feedback) only when EVERY word is in this set — kept deliberately tight so any
+// (no real feedback) only when EVERY word is in this set, kept deliberately tight so any
 // actual feedback keeps the buyer in the named list. Used by the campaign report.
 const FOLLOWUP_WORDS=new Set("called call rang ring phoned phone tried texted text txt messaged message msg left leave voicemail vm sms emailed email reached reach out back again followed follow up chased chase chasing no answer response reply replied unanswered contacted contact spoke about offer offers and then a an the to with them him her via on".split(/\s+/));
 // Build the post-registration welcome SMS: personal greeting → walkthrough reel (only
@@ -1072,17 +1072,17 @@ const FOLLOWUP_WORDS=new Set("called call rang ring phoned phone tried texted te
 const FOLLOWUP_URL = "https://n8n.getsavvi.com.au/webhook/savvi-followup";
 // Sign SMS with the sending agent's full name (their number is chosen backend-side to match).
 const smsSig = a => AGENT_FULL[String(a||"").trim().split(" ")[0]] || "Luke Saville";
-// "Sat 12 Sep 11:00am" for an open home — used in the "Inspected at the … open" notes.
+// "Sat 12 Sep 11:00am" for an open home, used in the "Inspected at the … open" notes.
 const openWhen = oh => [oh?.date ? new Date(oh.date + "T00:00:00").toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" }) : "", String(oh?.time || "").split(/[–-]/)[0].trim()].filter(Boolean).join(" ");
 // Parse an open's start into a local Date (the agent's phone is in Melbourne). Handles
 // date "2026-09-25" + time "12:45pm" or a range "12:30–1:00pm".
 const openStartAt = (o) => { if(!o||!o.date) return null; const t=String(o.time||"").split(/[–-]/)[0].trim(); const m=t.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i); let hh=m?+m[1]:12, mm=(m&&m[2])?+m[2]:0; const ap=m?m[3].toLowerCase():"pm"; if(ap==="pm"&&hh<12)hh+=12; if(ap==="am"&&hh===12)hh=0; const p=String(o.date).split("-").map(Number); if(p.length<3) return null; return new Date(p[0],(p[1]||1)-1,p[2]||1,hh,mm,0,0); };
-// You can only add a buyer to an open once it has effectively started — from 30 minutes
+// You can only add a buyer to an open once it has effectively started, from 30 minutes
 // before its start time onward. Before that (a genuinely upcoming open) it's locked, so an
 // "Attended inspection" record is always truthful. Past opens stay addable (late logging).
 const OPEN_LEAD_MS = 30*60000;
 const canAddToOpen = (o) => { const d=openStartAt(o); return d ? Date.now() >= d.getTime()-OPEN_LEAD_MS : false; };
-// End time of an open — from the end of its time range, else start + 30 min.
+// End time of an open, from the end of its time range, else start + 30 min.
 const openEndAt = (o) => { if(!o||!o.date) return null; const endStr=(String(o.time||"").split(/[–-]/)[1]||"").trim(); const m=endStr.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i); if(m){ let hh=+m[1],mm=m[2]?+m[2]:0; const ap=m[3].toLowerCase(); if(ap==="pm"&&hh<12)hh+=12; if(ap==="am"&&hh===12)hh=0; const p=String(o.date).split("-").map(Number); if(p.length>=3) return new Date(p[0],(p[1]||1)-1,p[2]||1,hh,mm,0,0); } const s=openStartAt(o); return s?new Date(s.getTime()+30*60000):null; };
 const openOpensFromLabel = (o) => { const d=openStartAt(o); if(!d) return ""; return new Date(d.getTime()-OPEN_LEAD_MS).toLocaleTimeString("en-AU",{hour:"numeric",minute:"2-digit"}).replace(/\s/g,"").toLowerCase(); };
 // Every inspection a buyer has had, from their "Inspected … at the <when> open" notes plus
@@ -1112,12 +1112,12 @@ function buildContractSms({ firstName, address, contractUrl, agent }){
   const sig = smsSig(agent);
   // Street line only (drop suburb) + single-line spacing so the whole message fits one
   // SMS segment now that links aren't auto-shortened. Link still isolated on its own
-  // line — the format iMessage/SMS clients linkify most reliably.
+  // line, the format iMessage/SMS clients linkify most reliably.
   const addr = String(address||"the property").split(",")[0].trim();
-  // Link goes LAST, with nothing after it — iOS Messages is far more likely to unfurl a
+  // Link goes LAST, with nothing after it, iOS Messages is far more likely to unfurl a
   // link preview card when the URL is the final thing in the message. Sign-off folded up.
   return [
-    `Hi ${firstName||"there"}, here's the contract & Section 32 for ${addr} — ${sig}, Savvi:`,
+    `Hi ${firstName||"there"}, here's the contract & Section 32 for ${addr}, ${sig}, Savvi:`,
     `${contractUrl}`,
   ].join("\n");
 }
@@ -1138,7 +1138,7 @@ const norm=s=>s.replace(/\s+/g,"");
 // Canonical mobile key for search: digits only, with the +61 / leading 0 stripped, so
 // "0404 433 897", "+61404433897" and "404433897" all match the same buyer.
 const phoneKey=s=>{ let d=String(s||"").replace(/\D/g,""); if(d.indexOf("61")===0) d=d.slice(2); if(d[0]==="0") d=d.slice(1); return d; };
-// Buyer "heat" — a 0-100 strength score, weighted (per Luke) most heavily on repeat
+// Buyer "heat", a 0-100 strength score, weighted (per Luke) most heavily on repeat
 // inspections, contract requests/sends, how many times the contract's been opened, and
 // notes showing real buying signals (bidding / offer / settlement terms). Returns {score, why}.
 function buyerHeat(b){
@@ -1158,11 +1158,11 @@ function buyerHeat(b){
 }
 // ---- Vendor-report buyer intel (shared by the campaign report + the AI payload) ----
 // A buyer has an offer in play if the offer flag is set OR they have a submitted offer/bid
-// note. The report NEVER states the amount or terms — just that we're working through one.
+// note. The report NEVER states the amount or terms, just that we're working through one.
 const OFFER_TAG_RE=/^\s*\[(Offer|Bid registration)\]/i;
 const buyerHasOffer=b=>!!(b&&(b.offered||(b.notes||[]).some(n=>OFFER_TAG_RE.test(String((n&&n.text)||"")))));
 // A buyer's OWN reply to our day-after follow-up text, softened for the vendor. We never expose
-// the mechanism (Luke: not "responded to the link" / "chose X") — just that they got back to us
+// the mechanism (Luke: not "responded to the link" / "chose X"), just that they got back to us
 // and roughly where they landed. "" when they haven't replied to a follow-up.
 function followupReply(b){
   const fu=(b?.notes||[]).map(n=>String((n&&n.text)||"")).filter(t=>/^\s*\[Follow-?up\]/i.test(t));
@@ -1185,9 +1185,9 @@ function contractTimelineText(b){
   return `received the contract and has opened it ${n} times, the last on ${_vrDOW(cs[n-1])}`+(stale?", none since":"")+(n>=3?", which suggests they're doing their due diligence":"");
 }
 const fmtTs=()=>new Date().toLocaleTimeString("en-AU",{hour:"2-digit",minute:"2-digit",hour12:false});
-// Date + time (Melbourne), e.g. "9 Jul, 2:28pm" — used for contract-sent and open events.
+// Date + time (Melbourne), e.g. "9 Jul, 2:28pm", used for contract-sent and open events.
 const fmtDateTime=(d)=>{const dt=new Date(d||Date.now());if(isNaN(dt.getTime()))return typeof d==="string"?d:"";try{return dt.toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true,timeZone:"Australia/Melbourne"}).replace(/\s?[AP]M/i,m=>m.trim().toLowerCase());}catch{return "";}};
-// Auction date/time for the listing card — shows the time only when the value carries one.
+// Auction date/time for the listing card, shows the time only when the value carries one.
 const fmtAuction=(v)=>{ if(!v) return ""; const hasTime=/T\d\d:\d\d/.test(String(v))&&!/T00:00(:00)?/.test(String(v)); try{ const o={weekday:"short",day:"numeric",month:"short",timeZone:"Australia/Melbourne"}; if(hasTime){o.hour="numeric";o.minute="2-digit";o.hour12=true;} let s=new Date(v).toLocaleString("en-AU",o); return hasTime?s.replace(/\s?[AP]M/i,m=>m.trim().toLowerCase()):s; }catch{ return String(v); } };
 // Street line only (drops a trailing ", Suburb" so the suburb isn't shown twice on cards).
 const streetLine=(address,suburb)=>{ let a=String(address||""); if(suburb){ const re=new RegExp(",?\\s*"+suburb.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"\\s*$","i"); a=a.replace(re,""); } return a.split(",")[0].trim()||a; };
@@ -1246,7 +1246,7 @@ const SKY_A=(pct)=>`color-mix(in srgb, var(--savvi-sky) ${pct}%, transparent)`;
 function useSheetDrag(onClose){
   const [dy,setDy]=useState(0);
   const startY=useRef(null);
-  const cur=useRef(0);       // live delta — read on release so the close decision never sees a stale render
+  const cur=useRef(0);       // live delta, read on release so the close decision never sees a stale render
   const engaged=useRef(false); // whether this gesture has become a dismiss-drag (vs a normal scroll)
   const sheet=useRef(null);    // the .sh element the handlers sit on (also the scroll container)
   const onTouchStart=e=>{
@@ -1580,7 +1580,7 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .dv2 .ai-hdr{margin-bottom:6px;}
 .dv2 .ai-bio{font-size:12.5px;line-height:1.5;}
 .dv2 .stage-pill{margin-bottom:6px;padding:3px 9px;font-size:10.5px;}
-/* v4 (10 Sep): everything above the notes must fit one phone screen — tighter header,
+/* v4 (10 Sep): everything above the notes must fit one phone screen, tighter header,
    2-line bio, slimmer contact rows, one-line interest tiles, compact send card. */
 .dv2 .det-top{padding:12px 18px 8px;}
 .dv2 .det-nm{font-size:21px;margin-bottom:4px;}
@@ -1616,7 +1616,7 @@ function PinScreen({ onUnlock }) {
   const [digits, setDigits] = useState("");
   const [error,  setError]  = useState(false);
   const [shake,  setShake]  = useState(false);
-  const [errMsg, setErrMsg] = useState("Incorrect PIN — try again");
+  const [errMsg, setErrMsg] = useState("Incorrect PIN, try again");
   const [stage, setStage]   = useState("pin");   // "pin" | "2fa"
   const [chal,  setChal]    = useState(null);     // { id, hint, pin }
   const [code,  setCode]    = useState("");
@@ -1642,10 +1642,10 @@ function PinScreen({ onUnlock }) {
         setCode(""); setOtpErr(""); setStage("2fa"); setDigits("");
       } else {
         setErrMsg(
-          r && r.error === "locked"  ? "Too many tries — wait a few minutes, then try again" :
-          r && r.error === "sms"     ? "Couldn't text your code — check signal, then try again" :
-          r && r.error === "network" ? "Can't reach the server — check your internet, then close and reopen the app" :
-          "Incorrect PIN — try again"
+          r && r.error === "locked"  ? "Too many tries, wait a few minutes, then try again" :
+          r && r.error === "sms"     ? "Couldn't text your code, check signal, then try again" :
+          r && r.error === "network" ? "Can't reach the server, check your internet, then close and reopen the app" :
+          "Incorrect PIN, try again"
         );
         setShake(true); setError(true);
         setTimeout(() => { setDigits(""); setShake(false); }, 600);
@@ -1661,10 +1661,10 @@ function PinScreen({ onUnlock }) {
     setBusy(false);
     if (r && r.who) { onUnlock(r.who); return; }
     setOtpErr(
-      r && r.error === "code"    ? ("That code didn't match" + (r.left != null ? ` — ${r.left} ${r.left === 1 ? "try" : "tries"} left` : "")) :
-      r && r.error === "expired" ? "That code expired — tap Resend for a new one" :
-      r && r.error === "locked"  ? "Too many tries — tap Resend for a new code" :
-      "Couldn't reach the server — try again"
+      r && r.error === "code"    ? ("That code didn't match" + (r.left != null ? `, ${r.left} ${r.left === 1 ? "try" : "tries"} left` : "")) :
+      r && r.error === "expired" ? "That code expired, tap Resend for a new one" :
+      r && r.error === "locked"  ? "Too many tries, tap Resend for a new code" :
+      "Couldn't reach the server, try again"
     );
     setCode("");
   };
@@ -1675,7 +1675,7 @@ function PinScreen({ onUnlock }) {
     setBusy(false);
     if (r && r.need2fa) { setChal({ id: r.challengeId, hint: r.phoneHint, pin: chal.pin }); setCode(""); setOtpErr("New code sent."); }
     else if (r && r.who) { onUnlock(r.who); }
-    else setOtpErr("Couldn't resend — try again");
+    else setOtpErr("Couldn't resend, try again");
   };
   const backToPin = () => { setStage("pin"); setChal(null); setCode(""); setOtpErr(""); setError(false); setDigits(""); };
 
@@ -1783,10 +1783,10 @@ function AiProfile({profile,onRegen,compact=false}){
 }
 
 /* ════════════════════════════════════════════
-   ADD BUYER SHEET — with live Attio lookup
+   ADD BUYER SHEET, with live Attio lookup
 ════════════════════════════════════════════ */
 // Capitalise the first letter of each word (incl. after - and '), leaving already-cased
-// letters alone — so "tom nguyen" → "Tom Nguyen" while "McDonald"/"O'Brien" survive.
+// letters alone, so "tom nguyen" → "Tom Nguyen" while "McDonald"/"O'Brien" survive.
 function titleName(s){ return String(s||"").replace(/(^|[\s'-])([a-z])/g,(m,sep,c)=>sep+c.toUpperCase()); }
 
 function AddSheet({open,onClose,openHome,onSave,onReconcile,agentName,propContactIds=[],prefill=null}){
@@ -1806,7 +1806,7 @@ function AddSheet({open,onClose,openHome,onSave,onReconcile,agentName,propContac
   const[nameRes,setNameRes]=useState([]);
   const[nameSearching,setNameSearching]=useState(false);
   // How this buyer came in: a physical inspection at this open, or an ENQUIRY (phone/
-  // email/text) — enquiries are property-level (no open), sit in their own section,
+  // email/text), enquiries are property-level (no open), sit in their own section,
   // don't count as a visit, and don't get the "thanks for coming through" SMS.
   const[kind,setKind]=useState("inspection");
   const[enqVia,setEnqVia]=useState("phone");
@@ -1817,7 +1817,7 @@ function AddSheet({open,onClose,openHome,onSave,onReconcile,agentName,propContac
 
   useEffect(()=>{if(open){setStep("mobile");setMatch(null);setNoMatch(false);setSelected(null);setInterest("");setSaving(false);setErr("");setByName(false);setNameQ("");setNameRes([]);setNameSearching(false);setMobile(prefill?.mobile||"");setName(prefill?.name||"");setEmail(prefill?.email||"");setTimeout(()=>ref.current?.focus(),400);}}, [open]);
 
-  // Name search — for a buyer we've met before whose number we don't have to hand.
+  // Name search, for a buyer we've met before whose number we don't have to hand.
   useEffect(()=>{
     clearTimeout(nameDeb.current);
     const q=nameQ.trim();
@@ -1858,7 +1858,7 @@ function AddSheet({open,onClose,openHome,onSave,onReconcile,agentName,propContac
   const save=()=>{
     const nm=titleName(name.trim()), em=email.trim(), mob=mobile.trim(), sel=selected;
     if(!nm) return;
-    const interestVal=interest||null;  // no default — agent sets hot/watching/cool from the profile
+    const interestVal=interest||null;  // no default, agent sets hot/watching/cool from the profile
     const col="var(--surface-muted)";
     const tempId="tmp"+Date.now();
     const pid=openHome?.id;
@@ -1870,7 +1870,7 @@ function AddSheet({open,onClose,openHome,onSave,onReconcile,agentName,propContac
     const enqTs=new Date().toISOString();
 
     // OPTIMISTIC: show the buyer + success overlay INSTANTLY. At an open with a queue
-    // of people we must never block on Attio/SMS — those run in the background below.
+    // of people we must never block on Attio/SMS, those run in the background below.
     onSave({
       id:tempId,
       contactId:sel?.id||("local_"+Date.now()),
@@ -1906,10 +1906,10 @@ function AddSheet({open,onClose,openHome,onSave,onReconcile,agentName,propContac
         onReconcile&&onReconcile(pid,tempId,{id:inspectionId,contactId,_attioInspectionId:inspectionId,_pending:false,...(isEnq?{}:{notes:[{id:"n0",ts:enqTs,agent:agentFull,text:inspText}]})});
         if(isEnq){
           Attio.updateInspection(inspectionId,{notes:`${enqTs}\t${agentFull}\t${enqNote}`}).catch(()=>{});
-          return; // no welcome SMS for an enquiry — they haven't been through the property
+          return; // no welcome SMS for an enquiry, they haven't been through the property
         }
         Attio.updateInspection(inspectionId,{notes:inspNote}).catch(()=>{});
-        // Welcome SMS — first inspection of this property only.
+        // Welcome SMS, first inspection of this property only.
         const alreadyInspected=(propContactIds||[]).includes(contactId);
         if(mob && !alreadyInspected){
           const welcomeMsg = buildWelcomeSms({ firstName:nm.split(" ")[0], address:openHome.address, igUrl:openHome.igUrl||"", agent:agentName||openHome.agent, inspectionId });
@@ -1971,7 +1971,7 @@ function AddSheet({open,onClose,openHome,onSave,onReconcile,agentName,propContac
           <div className="fg" style={{paddingBottom:0}}><button className="btn-ghost" style={{margin:0}} onClick={()=>{setSelected(null);setStep("newdetails");}}>Add as new contact</button></div>
         </>}
         {!searching&&noMatch&&!match&&<>
-          <div className="lk-none"><span className="lk-nt">No match for <strong>{mobile}</strong> — new buyer</span></div>
+          <div className="lk-none"><span className="lk-nt">No match for <strong>{mobile}</strong>, new buyer</span></div>
           <div className="fg" style={{paddingBottom:0}}><button className="btn-dark" style={{margin:0,width:"100%"}} onClick={()=>{setSelected(null);setStep("newdetails");}}>Add details →</button></div>
         </>}
       </>}
@@ -2006,7 +2006,7 @@ function AddSheet({open,onClose,openHome,onSave,onReconcile,agentName,propContac
   </div>;
 }
 
-/* ════ INSTAGRAM WALKTHROUGH LINK — paste per property; feeds the registration SMS ════ */
+/* ════ INSTAGRAM WALKTHROUGH LINK, paste per property; feeds the registration SMS ════ */
 function ReelLink({ propertyId, value, onSaved }){
   const [editing,setEditing]=useState(false);
   const [url,setUrl]=useState(value||"");
@@ -2033,7 +2033,7 @@ function ReelLink({ propertyId, value, onSaved }){
     <button onClick={e=>{e.stopPropagation();setEditing(true);}} style={{display:"flex",alignItems:"center",gap:8,width:"100%",marginTop:8,background:value?GRN_BG:LINEN,border:`1px solid ${value?"#A9DFBF":SAND_D}`,borderRadius:9,padding:"9px 11px",cursor:"pointer",fontFamily:"'Neue Haas Unica Pro',sans-serif",textAlign:"left"}}>
       <span style={{fontSize:15}}>🎬</span>
       <span style={{flex:1,minWidth:0,fontSize:12.5,fontWeight:600,color:value?GRN:BROWN_M,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
-        {value ? "Walkthrough link added — texted to new buyers" : "Add Instagram walkthrough link"}
+        {value ? "Walkthrough link added, texted to new buyers" : "Add Instagram walkthrough link"}
       </span>
       <span style={{fontSize:11,color:BLUE_D,fontWeight:700,flexShrink:0}}>{value?"Edit":"Add"}</span>
     </button>
@@ -2041,12 +2041,12 @@ function ReelLink({ propertyId, value, onSaved }){
 }
 
 /* ════ CONTRACT BOX WITH TRACKING ════ */
-// Per-listing AI assistant — reads the Contract of Sale + Section 32 and answers
+// Per-listing AI assistant, reads the Contract of Sale + Section 32 and answers
 // any question about the property (OC fees, AGM points, special conditions, etc).
 const AI_SUGGESTIONS=["Owners corp fees?","Recent AGM discussion points","Any special conditions?","Settlement terms","What's included in the sale?","Any pets allowed / OC rules?","Outstanding levies or defects?"];
 // One AI assistant for the listing. A single prompt: type a question about the
 // property (reads the contract/S32) OR tap 📷 to drop in a screenshot of a buyer's
-// text — it works out what you want. No tabs.
+// text, it works out what you want. No tabs.
 // General buyer enquiry (not about one listing): paste or screenshot a brief, it
 // records the buyer with their criteria, matches current stock, and drafts a reply
 // with the soft-launch link. Agent reviews + edits before anything is sent.
@@ -2071,7 +2071,7 @@ function GeneralEnquirySheet({ open, onClose, listings, agentName, onRegister })
   const upd=(k,v)=>setItem(it=>({...it,[k]:v}));
   const updB=(k,v)=>setItem(it=>({...it,buyer:{...it.buyer,[k]:v}}));
   const confirm=async()=>{ setItem(it=>({...it,status:"working"})); let res={done:[]};
-    try{ res=(await onRegister({name:item.buyer.name,mobile:item.buyer.mobile,email:item.buyer.email,budgetLow:item.budgetLow,budgetHigh:item.budgetHigh,suburbs:item.suburbs,beds:item.beds,requirements:item.requirements,questions:item.questions,reply:item.reply}))||{done:[]}; }catch(e){ res={done:["⚠️ Something went wrong — check the contact list"]}; }
+    try{ res=(await onRegister({name:item.buyer.name,mobile:item.buyer.mobile,email:item.buyer.email,budgetLow:item.budgetLow,budgetHigh:item.budgetHigh,suburbs:item.suburbs,beds:item.beds,requirements:item.requirements,questions:item.questions,reply:item.reply}))||{done:[]}; }catch(e){ res={done:["⚠️ Something went wrong, check the contact list"]}; }
     setItem(it=>({...it,status:"done",done:res.done||[]}));
   };
   if(!open) return null;
@@ -2087,13 +2087,13 @@ function GeneralEnquirySheet({ open, onClose, listings, agentName, onRegister })
       <input ref={fileRef} type="file" accept="image/*" onChange={onFile} style={{display:"none"}}/>
       <div style={{padding:"0 18px 18px",overflowY:"auto"}}>
         {!item&&<>
-          <textarea style={{...inp,minHeight:120,resize:"vertical",lineHeight:1.5}} value={text} onChange={e=>setText(e.target.value)} placeholder="Paste the buyer's enquiry here — budget, areas, bedrooms, what they need…"/>
+          <textarea style={{...inp,minHeight:120,resize:"vertical",lineHeight:1.5}} value={text} onChange={e=>setText(e.target.value)} placeholder="Paste the buyer's enquiry here, budget, areas, bedrooms, what they need…"/>
           <div style={{display:"flex",gap:8,marginTop:10}}>
             <button disabled={busy||!text.trim()} onClick={()=>analyse({text})} style={{flex:1,padding:"11px 0",borderRadius:0,border:"none",background:"var(--savvi-brown)",color:"var(--savvi-butter)",fontWeight:800,fontSize:14,cursor:"pointer",opacity:(busy||!text.trim())?.6:1}}>{busy?"Working…":"Find matches & draft reply"}</button>
             <button disabled={busy} onClick={()=>fileRef.current&&fileRef.current.click()} style={{padding:"11px 15px",borderRadius:10,border:`1px solid ${SAND_D}`,background:"#fff",color:BROWN,fontWeight:700,fontSize:16,cursor:"pointer"}} aria-label="Screenshot">📷</button>
           </div>
         </>}
-        {item&&item.error&&<div style={{color:"#B23",fontSize:14,padding:"10px 0"}}>Couldn't read that one — try again or paste the text. <button onClick={()=>setItem(null)} style={{marginLeft:8,textDecoration:"underline",border:"none",background:"none",color:BLUE_D,cursor:"pointer"}}>Back</button></div>}
+        {item&&item.error&&<div style={{color:"#B23",fontSize:14,padding:"10px 0"}}>Couldn't read that one, try again or paste the text. <button onClick={()=>setItem(null)} style={{marginLeft:8,textDecoration:"underline",border:"none",background:"none",color:BLUE_D,cursor:"pointer"}}>Back</button></div>}
         {item&&item.status==="done"&&<div style={{padding:"6px 0"}}>{(item.done||[]).map((d,i)=><div key={i} style={{fontSize:14,color:ESPRESSO,padding:"4px 0"}}>{/^⚠/.test(d)?d:"✓ "+d}</div>)}<button onClick={onClose} style={{marginTop:12,width:"100%",padding:"11px 0",borderRadius:10,border:"none",background:ESPRESSO,color:CREAM,fontWeight:800,fontSize:14,cursor:"pointer"}}>Done</button></div>}
         {item&&(item.status==="review"||item.status==="working")&&<>
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
@@ -2130,12 +2130,12 @@ function AiAssistantSheet({ open, onClose, openHome, onRegister }){
   const updBuyer=(idx,k,v)=>setThread(t=>t.map((x,i)=>i===idx?{...x,buyer:{...x.buyer,[k]:v}}:x));
   const updReply=(idx,v)=>setThread(t=>t.map((x,i)=>i===idx?{...x,reply:v}:x));
   const discardItem=(idx)=>setThread(t=>t.filter((_,i)=>i!==idx));
-  // Fired only when the agent taps "Confirm & send" — nothing goes out before this.
+  // Fired only when the agent taps "Confirm & send", nothing goes out before this.
   const confirmSend=async(idx)=>{
     const item=thread[idx]; if(!item||item.status==="working"||item.status==="done") return;
     setThread(t=>t.map((x,i)=>i===idx?{...x,status:"working"}:x));
     let res={done:[]};
-    try{ res=(await onRegister({...item.buyer, reply:item.reply}))||{done:[]}; }catch(err){ res={done:["⚠️ Something went wrong — check the buyer list"]}; }
+    try{ res=(await onRegister({...item.buyer, reply:item.reply}))||{done:[]}; }catch(err){ res={done:["⚠️ Something went wrong, check the buyer list"]}; }
     setThread(t=>t.map((x,i)=>i===idx?{...x,status:"done",done:res.done||[],buyer:{...x.buyer,name:res.name||x.buyer.name,email:res.email||x.buyer.email,mobile:res.mobile||x.buyer.mobile}}:x));
   };
 
@@ -2145,7 +2145,7 @@ function AiAssistantSheet({ open, onClose, openHome, onRegister }){
     setBusy(true); setQ("");
     setThread(t=>[...t,{type:"ask",q:query,a:null}]);
     let answer="";
-    try{ const j=await call("aiListingAsk",{ contractUrl:openHome?.contractUrl||"", address:addr, question:query }); answer=(j&&j.data&&j.data.answer)||"Sorry, I couldn't get an answer just now — please try again."; }
+    try{ const j=await call("aiListingAsk",{ contractUrl:openHome?.contractUrl||"", address:addr, question:query }); answer=(j&&j.data&&j.data.answer)||"Sorry, I couldn't get an answer just now, please try again."; }
     catch(e){ answer="Sorry, something went wrong. Please try again."; }
     setThread(t=>t.map((x,i)=>i===idx?{...x,a:answer}:x));
     setBusy(false);
@@ -2163,7 +2163,7 @@ function AiAssistantSheet({ open, onClose, openHome, onRegister }){
         const j=await call("aiParseEnquiry",{ image:m[2], mediaType:m[1]||"image/png", contractUrl:openHome?.contractUrl||"", address:addr||openHome?.address||"", facts }); const d=(j&&j.data)||{};
         const buyer={name:d.name||"",mobile:d.mobile||"",email:d.email||"",question:d.question||"",wantsContract:!!d.wantsContract};
         const reply=d.suggestedReply||"";
-        // Stop for review — nothing is sent until the agent taps Confirm (they can edit first).
+        // Stop for review, nothing is sent until the agent taps Confirm (they can edit first).
         setThread(t=>t.map((x,i)=>i===idx?{...x,buyer,reply,status:"review"}:x));
       } else setThread(t=>t.filter((_,i)=>i!==idx));
     }catch(err){ setThread(t=>t.map((x,i)=>i===idx?{...x,buyer:{name:"",mobile:"",email:"",question:"",wantsContract:false},status:"error"}:x)); }
@@ -2221,7 +2221,7 @@ function AiAssistantSheet({ open, onClose, openHome, onRegister }){
                   </label>
                   <div style={{fontSize:11.5,color:BROWN_L,marginTop:6,lineHeight:1.45}}>
                     {x.reply.trim()&&x.buyer.mobile?"Reply will be texted. ":x.reply.trim()&&!x.buyer.mobile?"Reply set but no mobile to text it. ":"No reply will be sent. "}
-                    {!x.buyer.wantsContract?"":!openHome?.contractUrl?"Contract requested — auto-sends once it's uploaded.":x.buyer.email?"Contract will be emailed.":x.buyer.mobile?"Contract will be texted (no email on file).":"Add an email or mobile to send the contract."}
+                    {!x.buyer.wantsContract?"":!openHome?.contractUrl?"Contract requested, auto-sends once it's uploaded.":x.buyer.email?"Contract will be emailed.":x.buyer.mobile?"Contract will be texted (no email on file).":"Add an email or mobile to send the contract."}
                   </div>
                   <div style={{display:"flex",gap:8,marginTop:14}}>
                     <button onClick={()=>confirmSend(i)} style={{flex:1,padding:"11px 0",borderRadius:0,border:"none",background:"var(--savvi-brown)",color:"var(--savvi-butter)",fontWeight:800,fontSize:14,cursor:"pointer"}}>Confirm &amp; send</button>
@@ -2256,7 +2256,7 @@ function AiAssistantSheet({ open, onClose, openHome, onRegister }){
 // Panel-only quick reference: the contract link + access notes (keysafe/door codes).
 // The App owns the toggle button so it can sit in a row next to the AI assistant.
 const listingHasInfo = oh => { const pm = propMetaGet(oh?.propertyId||oh?.id) || {}; return !!((oh?.contractUrl) || (oh?.listingNotes||pm.listingNotes||"").trim() || (oh?.accessNotes||pm.accessNotes||"").trim()); };
-// "Add contract PDF" — picks a PDF, uploads it through the backend, and hands the new URL
+// "Add contract PDF", picks a PDF, uploads it through the backend, and hands the new URL
 // back so every screen can flip from "Request" to Text/Email immediately.
 function ContractUpload({ propertyId, onUploaded, compact=false, label="Add contract PDF" }){
   const ref=useRef(null); const [busy,setBusy]=useState(false); const [err,setErr]=useState("");
@@ -2275,7 +2275,7 @@ function OpenListingInfo({ openHome, onContractUploaded }){
   const pid=openHome?.propertyId||openHome?.id;
   const _pm=propMetaGet(pid)||{};            // fall back to cached CRM meta (backend opens don't carry these)
   const notes=(openHome?.listingNotes||_pm.listingNotes||"").trim();
-  const access=(openHome?.accessNotes||_pm.accessNotes||"").trim();  // AGENT-ONLY keysafe/door codes — never shown to buyers
+  const access=(openHome?.accessNotes||_pm.accessNotes||"").trim();  // AGENT-ONLY keysafe/door codes, never shown to buyers
   const contractUrl=openHome?.contractUrl||"";
   const authorityUrl=openHome?.authorityUrl||"";   // fully signed agency agreement, auto-filed on completion
   const sb=statusBadge(openHome?.statusText);
@@ -2343,7 +2343,7 @@ function ContractBox({ buyer, propId, onSendContract, onTextContract, hasContrac
         <span style={{fontSize:20}}>{requested?"○":"▤"}</span>
         <div style={{flex:1}}>
           <div className="ctr-lbl unsent">{requested?"Contract requested":"No contract uploaded yet"}</div>
-          <div className="ctr-sub">{requested?"We'll text it automatically once it's uploaded":"Log a request — it sends automatically once uploaded"}</div>
+          <div className="ctr-sub">{requested?"We'll text it automatically once it's uploaded":"Log a request, it sends automatically once uploaded"}</div>
         </div>
         <div className="ctr-btns">
           {!requested&&<button className="ctr-txt" onClick={()=>onRequestContract&&onRequestContract(propId,buyer)}>Request contract</button>}
@@ -2370,7 +2370,7 @@ function ContractBox({ buyer, propId, onSendContract, onTextContract, hasContrac
 
   const emailed = !!buyer.resendId;
   // GENUINE CONTRACT OPENS ONLY: counts contract-link CLICKS ("clicked"). Email auto-open
-  // pixels ("opened") are ignored — Apple Mail / Gmail prefetch inflate them (Luke, 12 Oct).
+  // pixels ("opened") are ignored, Apple Mail / Gmail prefetch inflate them (Luke, 12 Oct).
   const views = contractClicks(buyer.contractOpens, buyer.resendId);
   // Fall back to Resend's live last-event if the per-event list hasn't synced yet.
   const trackingClicked = tracking && tracking.status === "clicked";
@@ -2407,7 +2407,7 @@ function ContractBox({ buyer, propId, onSendContract, onTextContract, hasContrac
 /* ════════════════════════════════════════════
    BUYER DETAIL SHEET
 ════════════════════════════════════════════ */
-// Send the buyer their offer / bid-registration forms — styled like the contract
+// Send the buyer their offer / bid-registration forms, styled like the contract
 // box, each sendable by Text or Email. onSend(kind, channel, buyer, propId).
 function OfferBidRows({ buyer, propId, onSend }){
   const [sent,setSent]=useState({}); // `${kind}:${channel}` -> true briefly
@@ -2452,7 +2452,7 @@ function SendCard({ buyer, propId, hasContract, onSendContract, onTextContract, 
   const canText=!!buyer.mobile, canEmail=!!buyer.email;
   const flash=k=>{ setSent(s=>({...s,[k]:true})); setTimeout(()=>setSent(s=>({...s,[k]:false})),2500); };
   // Undo window: a tap on Text/Email arms a 5s countdown (pill turns into "Undo · 5") and
-  // the send only fires when it hits zero — an accidental tap is reversible. Keyed by
+  // the send only fires when it hits zero, an accidental tap is reversible. Keyed by
   // buyer so switching cards can't show another buyer's countdown. Closing the sheet
   // (unmount) fires anything still pending rather than silently dropping it.
   const [pending,setPending]=useState({});
@@ -2640,7 +2640,7 @@ function DetailSheet({open,onClose,buyer,openHome,propId,propIndex,opens,onUpdat
         </div>
       </div>
 
-      {/* Bio first, two lines — the read-before-you-talk summary; "More" expands it */}
+      {/* Bio first, two lines, the read-before-you-talk summary; "More" expands it */}
       <AiProfile compact profile={buyer.aiProfile} onRegen={()=>{onSetProfile(propId,buyer.id,null);setTimeout(()=>genProfile(buyer,propId,crossNotes),100);}}/>
 
       {editing ? (
@@ -2657,7 +2657,7 @@ function DetailSheet({open,onClose,buyer,openHome,propId,propIndex,opens,onUpdat
         </div>
       </div>
       ) : (<>
-      {/* Contact rows — the original layout Luke prefers */}
+      {/* Contact rows, the original layout Luke prefers */}
       <div className="crow">
         <div className="ci" style={{background:"var(--savvi-butter)",color:"var(--savvi-brown)"}}>{"☎︎"}</div>
         <div style={{flex:1}}><div className="ci-l">MOBILE</div><div className="ci-v">{buyer.mobile||"—"}</div></div>
@@ -2691,7 +2691,7 @@ function DetailSheet({open,onClose,buyer,openHome,propId,propIndex,opens,onUpdat
         <button onClick={()=>onPrepareContract(buyer)} style={{width:"100%",display:"flex",alignItems:"center",justifyContent:"center",gap:8,background:GRN,border:"none",color:"#fff",fontSize:15,fontWeight:800,cursor:"pointer",fontFamily:"inherit",borderRadius:12,padding:"14px 18px",boxShadow:"0 3px 10px rgba(45,138,94,.3)"}}><span style={{fontSize:17}}>📄</span> Prepare contract from offer →</button>
       </div>}
 
-      {/* A buyer already on the listing (earlier open / enquiry) who inspected again — add them to
+      {/* A buyer already on the listing (earlier open / enquiry) who inspected again, add them to
           a scheduled open, OR log a PRIVATE inspection on a chosen date (Savvi runs privates daily). */}
       {(onCheckIn||onPrivateInspect)&&openHome&&!openHome._demo&&buyer.contactId&&<div style={{padding:"0 16px 10px"}}>
         {!pickOpen
@@ -2772,7 +2772,7 @@ function DetailSheet({open,onClose,buyer,openHome,propId,propIndex,opens,onUpdat
           </>:<>
             <div className="note-txt">{n.text}</div>
             <div className="note-ts" style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-              <span>{n.ts?(/^\d{4}-/.test(n.ts)?fmtNoteTime(n.ts):n.ts):""}{n.agent?` — ${n.agent}`:""}</span>
+              <span>{n.ts?(/^\d{4}-/.test(n.ts)?fmtNoteTime(n.ts):n.ts):""}{n.agent?`, ${n.agent}`:""}</span>
               <span onClick={()=>{setEditNoteId(n.id);setEditNoteText(n.text);}} style={{color:"var(--savvi-brown)",fontWeight:700,cursor:"pointer",fontSize:12,paddingLeft:10}}>Edit</span>
             </div>
           </>}
@@ -2829,7 +2829,7 @@ function DetailSheet({open,onClose,buyer,openHome,propId,propIndex,opens,onUpdat
         </>}
       </div>}
 
-      {/* Thumb-reachable close — easier one-handed than the top-right ✕ */}
+      {/* Thumb-reachable close, easier one-handed than the top-right ✕ */}
       <div style={{padding:"16px 16px 4px"}}>
         <button className="btn-cream" onClick={onClose} style={{padding:"15px"}}>Close</button>
       </div>
@@ -2845,7 +2845,7 @@ function SummarySheet({open,onClose,openHome,buyers,allBuyers,precomputed,agentN
   const[sumText,setSumText]=useState("");
   const[loading,setLoading]=useState(false);
   const[copied,setCopied]=useState(false);
-  const[edited,setEdited]=useState(false); // the agent has hand-edited the text — don't clobber on a refresh
+  const[edited,setEdited]=useState(false); // the agent has hand-edited the text, don't clobber on a refresh
   const editedRef=useRef(false);           // same flag, readable synchronously inside an in-flight generation
   const[polishing,setPolishing]=useState(false); // AI is upgrading the instant draft in the background
   const[mode,setMode]=useState("open"); // "open" = quick post-open wrap (auto) · "campaign" = full weekly report
@@ -2864,7 +2864,7 @@ function SummarySheet({open,onClose,openHome,buyers,allBuyers,precomputed,agentN
   const campNamed=useMemo(()=>campSrc.filter(b=>!b.isEnquiry),[campSrc]);       // named in the report
   const enquiryCount=useMemo(()=>campSrc.filter(b=>b.isEnquiry).length,[campSrc]); // counted, not named
 
-  // First name(s) only — never surface a full name to a vendor.
+  // First name(s) only, never surface a full name to a vendor.
   const firstName=n=>String(n||"").trim().split(/\s+/)[0]||"They";
   // Group purely by interest (contract status lives in the buyer's line, not a group).
   const groupOf=b=>b.interest==="hot"?"hot":b.interest==="cool"?"cool":"watching";
@@ -2887,7 +2887,7 @@ function SummarySheet({open,onClose,openHome,buyers,allBuyers,precomputed,agentN
   const contractOpened=b=>contractClicks(b.contractOpens,b.resendId).length>=1;
   // Low-value = nothing worth naming to a vendor: not hot, no real feedback, no contract out,
   // no contract opens, no follow-up reply, no offer. A buyer with ANY of those is named in full
-  // (Luke: carry anyone keen, with a contract, who's opened it, or who's replied — only the
+  // (Luke: carry anyone keen, with a contract, who's opened it, or who's replied, only the
   // "called, left a message, no answer" buyers fold into one line).
   const isLowValue=b=>b.interest!=="hot" && realNotesOf(b).length===0 && !contractOpened(b) && !b.contractSent && !followupReply(b) && !buyerHasOffer(b);
   // Per-buyer detail line: their real notes (last few), then the contract status if sent.
@@ -2899,7 +2899,7 @@ function SummarySheet({open,onClose,openHome,buyers,allBuyers,precomputed,agentN
     if(notes) parts.push(notes.replace(/[.\s]+$/,""));
     // Offer in play → that's the headline, and the terms are NEVER disclosed to the vendor.
     if(buyerHasOffer(b)){ parts.push("we're working through an offer with them currently"); return endDot(parts.map(cap).join(". ")); }
-    // Follow-up reply (softened) then the contract-open timeline — the Lulu-style narrative.
+    // Follow-up reply (softened) then the contract-open timeline, the Lulu-style narrative.
     const fr=followupReply(b); if(fr) parts.push(fr);
     const cl=contractTimelineText(b); if(cl) parts.push(cl);
     return endDot(parts.length?parts.map(cap).join(". "):cap(b.interest==="cool"?OUT_NO_NOTE:VENDOR_NO_NOTE));
@@ -2913,7 +2913,7 @@ function SummarySheet({open,onClose,openHome,buyers,allBuyers,precomputed,agentN
     const m={}; ids.forEach(id=>{ m[id]=use.includes(id); }); return m;
   },[campNamed,selIds]);
 
-  // POST-OPEN quick wrap — casual recap + a line per buyer (same voice as before).
+  // POST-OPEN quick wrap, casual recap + a line per buyer (same voice as before).
   const buildOpen=useCallback(()=>{
     const src=buyers;
     if(!openHome||!src.length){setSumText(`Hi ${greet},\n\nNo groups have come through ${openHome?.address||"the open"} just yet. I'll send the wrap-up as soon as we've had some numbers.\n\n${agentFirst}, Savvi`);return;}
@@ -2931,7 +2931,7 @@ function SummarySheet({open,onClose,openHome,buyers,allBuyers,precomputed,agentN
     setSumText(`Hi ${greet},\n\nQuick wrap from today's open at ${openHome?.address||"the property"}. ${recap} See below a bit more detail.\n\n${lines.join("\n\n")}\n\nWe'll follow these buyers up and be in touch early next week.\n\n${agentFirst}, Savvi`);
   /* eslint-disable-next-line react-hooks/exhaustive-deps */ },[openHome,buyers,agentFirst,greet]);
 
-  // FULL CAMPAIGN report — plain text (pastes cleanly into email + WhatsApp, no asterisks),
+  // FULL CAMPAIGN report, plain text (pastes cleanly into email + WhatsApp, no asterisks),
   // chosen buyers grouped by interest with a blank line between each for readability,
   // low-value buyers folded into one summary line, the online-enquiry count, a blank Next
   // Steps for the agent, and (optionally) the week's marketing report links. No AI: instant.
@@ -2945,7 +2945,7 @@ function SummarySheet({open,onClose,openHome,buyers,allBuyers,precomputed,agentN
     const nw=n=>["","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve"][n]||String(n);
     const joinNat=a=>a.length<=1?(a[0]||""):`${a.slice(0,-1).join(", ")} and ${a[a.length-1]}`;
     const blocks=[`Hi ${greet},`]; // each block is separated by a blank line
-    // Honest one-line opening read — counts, not adjectives. Framed as an update since the
+    // Honest one-line opening read, counts, not adjectives. Framed as an update since the
     // weekend's open (this report goes out on the Tuesday).
     const addr1=String(openHome?.address||"").split(",")[0].trim();
     const nOffer=named.filter(buyerHasOffer).length;
@@ -2958,7 +2958,7 @@ function SummarySheet({open,onClose,openHome,buyers,allBuyers,precomputed,agentN
     blocks.push(bits.length
       ? `Quick update on where ${addr1||"the campaign"} is sitting since the weekend: ${joinNat(bits)}. Full rundown below, strongest interest first.`
       : `Quick update on where ${addr1||"the campaign"} is sitting since the weekend. Full rundown below.`);
-    // Hottest first — the vendor reads the strongest prospects at the top. Ranked by the same
+    // Hottest first, the vendor reads the strongest prospects at the top. Ranked by the same
     // heat score used across the app (repeat visits, contract + opens, buying signals, interest),
     // so a genuinely engaged buyer leads regardless of which week they first came through.
     const ranked=[...named].sort((a,b)=>buyerHeat(b).score-buyerHeat(a).score);
@@ -3023,7 +3023,7 @@ function SummarySheet({open,onClose,openHome,buyers,allBuyers,precomputed,agentN
   const toggle=useCallback(id=>{ setIncl(prev=>{ const n={...prev,[id]:!prev[id]}; setEdited(false); editedRef.current=false; buildCampaign(n,stats); return n; }); },[buildCampaign,stats]);
   const setAll=useCallback(v=>{ const n={}; campNamed.forEach(b=>n[b.id]=v); setIncl(n); setEdited(false); editedRef.current=false; buildCampaign(n,stats); },[campNamed,buildCampaign,stats]);
 
-  // Send the (edited) update via WhatsApp — text pre-filled, so you pick the group and send.
+  // Send the (edited) update via WhatsApp, text pre-filled, so you pick the group and send.
   const waSend=useCallback(()=>{
     const t=(sumText||"").trim(); if(!t) return;
     const url="https://wa.me/?text="+encodeURIComponent(t);
@@ -3071,7 +3071,7 @@ function SummarySheet({open,onClose,openHome,buyers,allBuyers,precomputed,agentN
           <div className="sum-lbl">{mode==="campaign"?"Weekly campaign report · edit before sending":"Update for today's open · edit before sending"}</div>
           {loading&&<div className="sum-loading"><div className="sp"/><div className="sp-txt">Writing the campaign report…</div></div>}
           {!loading&&<>
-            {polishing&&<div style={{display:"flex",alignItems:"center",gap:7,fontSize:12,color:BROWN_L,margin:"0 0 8px"}}><div className="sp" style={{width:13,height:13,borderWidth:2}}/>Tidying the wording — your draft below is ready to send now</div>}
+            {polishing&&<div style={{display:"flex",alignItems:"center",gap:7,fontSize:12,color:BROWN_L,margin:"0 0 8px"}}><div className="sp" style={{width:13,height:13,borderWidth:2}}/>Tidying the wording, your draft below is ready to send now</div>}
             <textarea className="sum-edit" value={sumText} onChange={e=>{setSumText(e.target.value);setEdited(true);editedRef.current=true;}} onTouchStart={e=>e.stopPropagation()} onTouchMove={e=>e.stopPropagation()} spellCheck={true}/>
           </>}
         </div>
@@ -3086,7 +3086,7 @@ function SummarySheet({open,onClose,openHome,buyers,allBuyers,precomputed,agentN
 }
 
 /* ════════════════════════════════════════════
-   OFFER → CONTRACT — parse a buyer's "[Offer]" note (written by the offer form) into
+   OFFER → CONTRACT, parse a buyer's "[Offer]" note (written by the offer form) into
    structured particulars, and a review screen to check/edit them before filling the
    Contract of Sale. Offer note format (6 real samples, 11 Nov 2026):
    [Offer] Price 640000 · deposit 10% · settlement Fri 11 December 2026 · finance Yes ·
@@ -3140,7 +3140,7 @@ function niceFromIso(iso){ if(!iso) return ""; const d=new Date(iso+"T00:00:00")
 // Standard building & pest special condition (used when the contract has no B&P box, e.g. Lisson).
 function bpSpecialConditionText(days){
   const d=String(days).replace(/\s*days?/i,"")||"14";
-  const a="SPECIAL CONDITION 1 — BUILDING AND PEST INSPECTION\n(a) This contract is subject to the purchaser obtaining, at the purchaser's own cost, a satisfactory building inspection report and a satisfactory timber pest (pest) inspection report in respect of the property within "+d+" days of the day of sale.\n";
+  const a="SPECIAL CONDITION 1, BUILDING AND PEST INSPECTION\n(a) This contract is subject to the purchaser obtaining, at the purchaser's own cost, a satisfactory building inspection report and a satisfactory timber pest (pest) inspection report in respect of the property within "+d+" days of the day of sale.\n";
   const b=(d==="14")?"(b) General Conditions 21 (Building Report) and 22 (Pest Report) of this contract apply to this special condition as if the applicable boxes in the particulars of sale had been checked.\n":"(b) General Conditions 21 (Building Report) and 22 (Pest Report) of this contract apply to this special condition as if the applicable boxes in the particulars of sale had been checked, except that the period of \"14 days\" in each of those general conditions is replaced with \""+d+" days\".\n";
   const c="(c) The purchaser may end this contract by written notice to the vendor within the "+d+" day period if a report obtained under the relevant general condition discloses a major defect in a structure on the land, or a current major pest infestation. If the purchaser ends this contract under this special condition, all money paid by the purchaser must be immediately refunded.";
   return a+b+c;
@@ -3159,7 +3159,7 @@ async function fillOfferContractPdf({ contractUrl, propertyId, v }){
   if(!pdfR.ok) throw new Error("Couldn't load the contract PDF ("+pdfR.status+").");
   const map=await mapR.json();
   // An incomplete / not-ready map (auto-mapper couldn't find the core fields) must not
-  // produce a half-filled legal document — treat it as unmapped.
+  // produce a half-filled legal document, treat it as unmapped.
   if(map.ok===false || !map.text || !map.text.purchaserName || !map.text.price){ const e=new Error("NO_MAP"); e.code="NO_MAP"; throw e; }
   const bytes=new Uint8Array(await pdfR.arrayBuffer());
   const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
@@ -3171,7 +3171,7 @@ async function fillOfferContractPdf({ contractUrl, propertyId, v }){
   const LIFT=3.5;                // sit values just ABOVE the dotted line, not on it
   const T=map.text||{}, B=map.boxes||{};
   // Track the 1-based pages we actually write on (+ a short label each) so the send-preview can
-  // show the FILLED pages — price / settlement / purchaser / special conditions — not just the
+  // show the FILLED pages, price / settlement / purchaser / special conditions, not just the
   // signing blocks.
   const touched=new Set(); const pageInfo={};
   const markLbl=(pg1,label)=>{ if(!pg1||!label)return; const cur=pageInfo[pg1]; if(!cur) pageInfo[pg1]=label; else if(cur.indexOf(label)<0) pageInfo[pg1]=cur+" · "+label; };
@@ -3179,7 +3179,7 @@ async function fillOfferContractPdf({ contractUrl, propertyId, v }){
   // Some contract PDFs have a MediaBox pdf-lib can't parse, so prefer the page height the
   // mapper recorded (map.pageSizes) and only fall back to pdf-lib / A4.
   const pageH=(idx,pg)=>{ const ps=(map.pageSizes||{})[String(idx)]; if(ps&&ps[1]) return ps[1]; try{ return pg.getHeight(); }catch(e){ return 841.89; } };
-  // f.prefix (e.g. "$") is drawn immediately before the value — used on the "no more than ___"
+  // f.prefix (e.g. "$") is drawn immediately before the value, used on the "no more than ___"
   // finance edition where the printed form has no preprinted $ (the $-edition maps omit it).
   const put=(f,text)=>{ if(!f||text==null||text==="")return; const pg=pages[f.page]; if(!pg)return; touched.add(f.page+1); pg.drawText(String((f.prefix||"")+text),{x:f.x,y:pageH(f.page,pg)-f.y+LIFT,size:f.size||10,font,color:INK}); };
   const tick=(f)=>{ if(!f)return; const pg=pages[f.page]; if(!pg)return; touched.add(f.page+1); pg.drawText("X",{x:f.x,y:pageH(f.page,pg)-f.y,size:f.size||9,font,color:INK}); };
@@ -3276,14 +3276,14 @@ async function fillOfferContractPdf({ contractUrl, propertyId, v }){
   lblPage(T.settlement,"Settlement"); lblPage(T.balance,"Balance at settlement");
   lblPage(T.purchaserName,"Purchaser"); lblPage(T.purchaserAddr,"Purchaser");
   if(v.loan){ lblPage(T.lender,"Finance condition"); lblPage(T.loanAmount,"Finance condition"); }
-  lblPage(T.s32PurchaserName,"Section 32 — purchaser");
+  lblPage(T.s32PurchaserName,"Section 32, purchaser");
   lblPage(T.signPurchaserName,"Signature");
   return { bytes: await doc.save(), pages:[...touched].sort((a,b)=>a-b), pageInfo, signFields };
 }
 
 // Full-screen pinch-zoom / pan viewer for rendered contract pages. The app locks the global viewport
 // (user-scalable=no) so native pinch is off everywhere; this handles the gestures itself so an agent —
-// or anyone reviewing on a phone — can zoom right in to read the fine print. Pinch, double-tap to zoom,
+// or anyone reviewing on a phone, can zoom right in to read the fine print. Pinch, double-tap to zoom,
 // drag to pan, + / − buttons, desktop wheel-zoom, and (when given many pages) prev/next paging.
 function ZoomViewer({ pages, index, onClose }){
   const list = Array.isArray(pages) ? pages.filter(Boolean) : (pages?[pages]:[]);
@@ -3430,13 +3430,13 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
         special:special.trim(), propertyAddr:openHome?.address||"" };
       const res=await fillOfferContractPdf({ contractUrl:openHome?.contractUrl, propertyId:openHome?.propertyId, v });
       setFilledFile({ bytes:res.bytes, name:fileName(), filledPages:res.pages||[], pageInfo:res.pageInfo||{}, extraSignFields:res.signFields||[] });
-    }catch(e){ setFillErr(e?.code==="NO_MAP" ? "This contract isn't set up for auto-fill yet. I map each contract once when it's added — tell Luke which listing and it takes a few minutes." : (e?.message||"Couldn't fill the contract.")); }
+    }catch(e){ setFillErr(e?.code==="NO_MAP" ? "This contract isn't set up for auto-fill yet. I map each contract once when it's added, tell Luke which listing and it takes a few minutes." : (e?.message||"Couldn't fill the contract.")); }
     setFilling(false);
   };
   const downloadFilled=()=>{ if(!filledFile)return; const blob=new Blob([filledFile.bytes],{type:"application/pdf"}); const url=URL.createObjectURL(blob); const a=document.createElement("a"); a.href=url; a.download=filledFile.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),15000); };
   const shareFilled=async()=>{ if(!filledFile)return;
     try{ const file=new File([filledFile.bytes],filledFile.name,{type:"application/pdf"});
-      if(navigator.canShare&&navigator.canShare({files:[file]})) await navigator.share({files:[file],title:filledFile.name,text:`Contract of Sale — ${openHome?.address||""}`});
+      if(navigator.canShare&&navigator.canShare({files:[file]})) await navigator.share({files:[file],title:filledFile.name,text:`Contract of Sale, ${openHome?.address||""}`});
       else downloadFilled();
     }catch(e){ /* user cancelled */ } };
   const canShareFiles=()=>{ try{ return typeof navigator!=="undefined"&&!!navigator.canShare&&navigator.canShare({files:[new File([new Uint8Array([37,80])],"t.pdf",{type:"application/pdf"})]}); }catch(e){ return false; } };
@@ -3469,10 +3469,10 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
     catch(e){ try{ return await mod.renderPreviews(signDetected._doc, signDetected.fields); }catch(_){ return []; } }
   };
   const doSign=async()=>{
-    if(!purEmail.trim()){ setSignErr("Add the purchaser's email — they sign first."); return; }
-    if(!venEmail.trim()){ setSignErr("Add the vendor's email — it goes to them once the purchaser signs."); return; }
+    if(!purEmail.trim()){ setSignErr("Add the purchaser's email, they sign first."); return; }
+    if(!venEmail.trim()){ setSignErr("Add the vendor's email, it goes to them once the purchaser signs."); return; }
     if(!signDetected||!signDetected.fields.length){ setSignErr("No signing spots detected in this contract."); return; }
-    // Optimistic: show the "sent" screen the instant the button is tapped — no waiting on the
+    // Optimistic: show the "sent" screen the instant the button is tapped, no waiting on the
     // round-trip. The real send runs in the background. These are legal documents, so a failure
     // is loud: we flip straight back to the form with a red error and nothing is left half-sent.
     setSignErr(""); setSignStep("sent"); setSendState("sending");
@@ -3480,7 +3480,7 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
     try{
       const b64=u8ToB64(filledFile.bytes);
       const stash=await call("stashSignPdf",{ dataBase64:b64, propertyId:openHome?.propertyId });
-      if(!stash||!stash.ok||!stash.url){ fail("It didn't send — nothing has gone to anyone. "+((stash&&stash.error)||"Couldn't prepare the contract.")+" Tap Send to try again."); return; }
+      if(!stash||!stash.ok||!stash.url){ fail("It didn't send, nothing has gone to anyone. "+((stash&&stash.error)||"Couldn't prepare the contract.")+" Tap Send to try again."); return; }
       const subs=[ {role:"Purchaser",name:([p1,p2].filter(Boolean).join(" & "))||"Purchaser",email:purEmail.trim()}, {role:"Vendor",name:venName.trim()||"Vendor",email:venEmail.trim()} ];
       const roles=subs.map(s=>s.role);
       // date fields are readonly; the backend sets default_value to DocuSeal's {{date}} token, which resolves to each signer's ACTUAL signing date at completion (legal: the true per-signer date).
@@ -3494,13 +3494,13 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
       const payload={ name:`Contract of Sale - ${addr}`, typeName:"Contract of Sale", propertyAddr:addr, docName:filledFile.name, fileUrl:stash.url, fields:flds, submitters:subs, order:"preserved", agentName:agentFull, distribution };
       const r=await call("sendToSign",payload);
       if(r&&r.ok){ setSendState("done"); setEsignCount(c=>c+1); }
-      else fail("It didn't send — nothing has gone to the purchaser or vendor. "+((r&&r.error)||"Please tap Send to try again."));
-    }catch(e){ fail("It didn't send — nothing has gone to anyone. "+(e?.message||"")+" Tap Send to try again."); }
+      else fail("It didn't send, nothing has gone to the purchaser or vendor. "+((r&&r.error)||"Please tap Send to try again."));
+    }catch(e){ fail("It didn't send, nothing has gone to anyone. "+(e?.message||"")+" Tap Send to try again."); }
   };
   // Tap "Send": always show the placement preview to confirm before anything is sent (Luke: preview is permanent).
   const startSend=async()=>{
-    if(!purEmail.trim()){ setSignErr("Add the purchaser's email — they sign first."); return; }
-    if(!venEmail.trim()){ setSignErr("Add the vendor's email — it goes to them once the purchaser signs."); return; }
+    if(!purEmail.trim()){ setSignErr("Add the purchaser's email, they sign first."); return; }
+    if(!venEmail.trim()){ setSignErr("Add the vendor's email, it goes to them once the purchaser signs."); return; }
     if(!signDetected||!signDetected.fields.length){ setSignErr("No signing spots detected in this contract."); return; }
     setSignErr("");
     setPreviewing(true); const imgs=await buildPreview(); setPreviewImgs(imgs); setPreviewing(false); setSignStep("preview");
@@ -3514,14 +3514,14 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
   const sectn={fontSize:11,fontWeight:800,letterSpacing:1,textTransform:"uppercase",color:ESPRESSO,margin:"14px 0 8px"};
   const chk=(on,set,label)=>(<label style={{display:"flex",alignItems:"center",gap:9,cursor:"pointer",fontSize:13.5,color:ESPRESSO,fontWeight:600,padding:"4px 0"}}><input type="checkbox" checked={on} onChange={e=>set(e.target.checked)} style={{width:17,height:17,accentColor:GRN,cursor:"pointer"}}/>{label}</label>);
   const particulars=()=>{
-    const L=[`${openHome?.address||"Property"} — Particulars of Sale`,""];
+    const L=[`${openHome?.address||"Property"}, Particulars of Sale`,""];
     L.push(`Purchaser(s): ${[p1,p2].filter(Boolean).join("; ")||"—"}`);
     L.push(`Price: ${d$(priceN)}`);
     L.push(`Deposit: ${d$(depN)}${depPct?` (${depPct}%)`:""} ${depWhen||""}`.trim());
     L.push(`Balance at settlement: ${d$(balance)}`);
     L.push(`Settlement: ${settle||"—"}`);
     L.push(`Vacant possession: ${vacant?"Yes":"No"}`);
-    L.push(`Subject to loan (GC20): ${fin?`Yes — Lender: ${lender||"____"}, max loan ${loanMax?d$(num(loanMax)):"____"}, approval ${approval||(finDays?`within ${finDays} days`:"____")}`:"No"}`);
+    L.push(`Subject to loan (GC20): ${fin?`Yes, Lender: ${lender||"____"}, max loan ${loanMax?d$(num(loanMax)):"____"}, approval ${approval||(finDays?`within ${finDays} days`:"____")}`:"No"}`);
     L.push(`Building report (GC21): ${bp?"Yes":"No"}`);
     L.push(`Pest report (GC22): ${bp?"Yes":"No"}`);
     return L.join("\n");
@@ -3608,11 +3608,11 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
           ) : signStep==="preview" ? (
             <div>
               <div style={{fontSize:11,fontWeight:800,letterSpacing:1,textTransform:"uppercase",color:ESPRESSO,margin:"2px 0 6px"}}>Check the filled contract before it sends</div>
-              <div style={{background:LINEN,border:`1px solid ${SAND_D}`,borderRadius:10,padding:"9px 11px",fontSize:12,color:BROWN_M,lineHeight:1.5,marginBottom:10}}>These are the pages we filled in — price, settlement, purchaser, special conditions — plus the signing pages. <b>Tap any page to zoom.</b> <b style={{color:"#2563eb"}}>Blue</b> = signature, <b style={{color:"#dc2626"}}>red</b> = date. If anything's off, tap Back and Change details &amp; fill again.</div>
+              <div style={{background:LINEN,border:`1px solid ${SAND_D}`,borderRadius:10,padding:"9px 11px",fontSize:12,color:BROWN_M,lineHeight:1.5,marginBottom:10}}>These are the pages we filled in, price, settlement, purchaser, special conditions, plus the signing pages. <b>Tap any page to zoom.</b> <b style={{color:"#2563eb"}}>Blue</b> = signature, <b style={{color:"#dc2626"}}>red</b> = date. If anything's off, tap Back and Change details &amp; fill again.</div>
               <div className="offer-pv" style={{border:`1px solid ${SAND_D}`,borderRadius:10,padding:8,background:"#fff"}}>
                 {(previewImgs||[]).map(pg=>(<div key={pg.page} style={{marginBottom:12}}>
                   <div style={{fontSize:10.5,fontWeight:800,color:BROWN_L,marginBottom:3,display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}><span>Page {pg.page}</span>{pg.label&&<span style={{background:SAND,color:ESPRESSO,borderRadius:100,padding:"1px 8px",fontSize:10,fontWeight:800}}>{pg.label}</span>}{pg.sign&&<span style={{background:"#E7EFFD",color:"#2563eb",borderRadius:100,padding:"1px 8px",fontSize:10,fontWeight:800}}>signing</span>}</div>
-                  <img src={pg.url} onClick={()=>{setZoomScale(1);setZoomImg(pg);}} style={{width:"100%",display:"block",borderRadius:6,border:`1px solid ${SAND_D}`,cursor:"zoom-in"}} alt={`Page ${pg.page}${pg.label?" — "+pg.label:""}`}/>
+                  <img src={pg.url} onClick={()=>{setZoomScale(1);setZoomImg(pg);}} style={{width:"100%",display:"block",borderRadius:6,border:`1px solid ${SAND_D}`,cursor:"zoom-in"}} alt={`Page ${pg.page}${pg.label?", "+pg.label:""}`}/>
                 </div>))}
                 {(!previewImgs||!previewImgs.length)&&<div style={{fontSize:12,color:BROWN_L,padding:"12px 4px"}}>Couldn't render the preview here, but {signDetected?signDetected.fields.length:0} signing spots were detected and will be placed.</div>}
               </div>
@@ -3625,7 +3625,7 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
               {signErr&&<div style={{margin:"10px 0 0",background:"#FDEEEA",border:"1px solid #F2C4B5",color:"#A23B1E",borderRadius:10,padding:"10px 12px",fontSize:12.5,fontWeight:600,lineHeight:1.45}}>{signErr}</div>}
               <div style={{display:"flex",gap:8,marginTop:12}}>
                 <button className="btn-cream" style={{flex:"0 0 auto",width:"auto",padding:"13px 18px",whiteSpace:"nowrap"}} onClick={()=>{setSignStep("prep");setSignErr("");}}>Back</button>
-                <button className="btn-grn" style={{flex:"1 1 0",minWidth:0,whiteSpace:"nowrap"}} onClick={doSign}>Looks right — send →</button>
+                <button className="btn-grn" style={{flex:"1 1 0",minWidth:0,whiteSpace:"nowrap"}} onClick={doSign}>Looks right, send →</button>
               </div>
             </div>
           ) : (<>
@@ -3654,7 +3654,7 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
         </div>
       ) : (
         <div style={{padding:"0 16px 14px"}}>
-          <div style={{background:GRN_BG,border:"1px solid #A9DFBF",borderRadius:11,padding:"11px 13px",fontSize:13.5,color:ESPRESSO,fontWeight:600,marginBottom:10}}>✓ Contract filled for {(p1||"the purchaser").split(" ")[0]} — {filledFile.name}</div>
+          <div style={{background:GRN_BG,border:"1px solid #A9DFBF",borderRadius:11,padding:"11px 13px",fontSize:13.5,color:ESPRESSO,fontWeight:600,marginBottom:10}}>✓ Contract filled for {(p1||"the purchaser").split(" ")[0]}, {filledFile.name}</div>
           <button className="btn-grn" style={{width:"100%"}} onClick={openSign}>✍︎ Send for digital signing →</button>
           <div style={{fontSize:11.5,color:BROWN_L,textAlign:"center",margin:"9px 0 2px"}}>or send the PDF draft for a conveyancer to review first</div>
           <div style={{display:"flex",gap:8,marginTop:5}}>
@@ -3676,19 +3676,19 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
 }
 
 /* ════════════════════════════════════════════
-   VENDOR-REPORT NOTE CLEANING — shared helpers used by aiVendorSummary to strip
+   VENDOR-REPORT NOTE CLEANING, shared helpers used by aiVendorSummary to strip
    system / automation notes and any PII (emails, phone numbers) out of a buyer's
    notes BEFORE they are sent to the backend report prompt. FIRST NAMES ONLY (privacy).
 ════════════════════════════════════════════ */
 const campFirst = n => String(n || "").trim().split(/\s+/)[0] || "They";
-// System / automation notes the app writes itself — never surface these to a
+// System / automation notes the app writes itself, never surface these to a
 // vendor. Only the agent's own human comments about a buyer feed the update.
 const CAMPAIGN_SYS_PATTERNS = [
   /^Inspected\b.*\bopen\b/i, /^Text sent:/i, /^Emailed /i, /^Sent (the )?contract/i,
   /^Contract (sent|texted|emailed|auto-sent|requested)/i, /^Checked in\b/i,
   /^Registered\b/i, /^Added to the /i, /^Private inspection\b/i, /^Transferred\b/i,
   /\[contract-auto-sent\]/i, /(REA|Domain|Portal)\s+enquiry/i, /^Enquiry via (text|sms|email|phone|dm)/i,
-  // Extra automation / follow-up log notes the app or workflows write — never vendor-facing.
+  // Extra automation / follow-up log notes the app or workflows write, never vendor-facing.
   /\[followup-sms-sent\]/i, /\[Auto-reply\]/i, /^\[Follow-up\]/i,
   /^Attended inspection\b/i, /^Called\b[^:]*:/i, /^Requested information:/i,
   /^Comments:.*online inspection/i,
@@ -3697,8 +3697,8 @@ const campIsSysNote = t => CAMPAIGN_SYS_PATTERNS.some(re => re.test(t));
 // A buyer's human notes, cleaned to plain text (system notes dropped, offer/bid
 // bracket tags stripped but their substance kept).
 // Only these bracketed tags carry real vendor-relevant info and are kept (tag stripped).
-// EVERY other leading [tag] — [Bulk SMS], [Bulk Email], [SMS], [Auto-reply], [Follow-up],
-// etc. — is an app/workflow log (often the raw outbound marketing text) and the WHOLE
+// EVERY other leading [tag], [Bulk SMS], [Bulk Email], [SMS], [Auto-reply], [Follow-up],
+// etc., is an app/workflow log (often the raw outbound marketing text) and the WHOLE
 // note is dropped, so nothing automated ever leaks into a vendor-facing report.
 const CAMP_KEEP_TAG = /^\s*\[(Offer|Bid registration)\]/i;
 function campCleanNotes(buyer) {
@@ -3719,7 +3719,7 @@ function campCleanNotes(buyer) {
   return out;
 }
 // Strip any email address or phone number out of a note before it leaves the browser
-// for the vendor report prompt — genuine feedback stays, contact details never leak.
+// for the vendor report prompt, genuine feedback stays, contact details never leak.
 const stripNotePII = t => String(t || "")
   .replace(/\S+@\S+\.\S+/g, " ")                    // email addresses
   .replace(/(?:\+?61|0)(?:[\s.\-()]*\d){8,}/g, " ")  // AU phone numbers (+61 / 04xx / 0x…)
@@ -3729,7 +3729,7 @@ const stripNotePII = t => String(t || "")
    QUICK CONTRACT SHEET (from listings section)
 ════════════════════════════════════════════ */
 /* ════════════════════════════════════════════
-   ADD LISTING SHEET — address lookup via web search
+   ADD LISTING SHEET, address lookup via web search
 ════════════════════════════════════════════ */
 function AddListingSheet({ open, onClose, onSaved }) {
   const [address,    setAddress]    = useState("");
@@ -3773,7 +3773,7 @@ function AddListingSheet({ open, onClose, onSaved }) {
         setEditSuburb(parsed.suburb || "");
       }
     } catch (e) {
-      setSearchErr("Search failed — enter details manually below.");
+      setSearchErr("Search failed, enter details manually below.");
       setResult({});
     } finally {
       setSearching(false);
@@ -3892,7 +3892,7 @@ function QuickContractSheet({ open, prop, agentName, onClose, onSent, onContract
 
   const send = async () => {
     if (!name.trim() || !email.trim()) { setErr("Name and email are required to send a contract."); return; }
-    if (!prop?.contractUrl) { setErr("No contract URL on this listing — add it in Attio first."); return; }
+    if (!prop?.contractUrl) { setErr("No contract URL on this listing, add it in Attio first."); return; }
     setSending(true); setErr("");
     try {
       // Create person + inspection in Attio
@@ -3954,7 +3954,7 @@ function QuickContractSheet({ open, prop, agentName, onClose, onSent, onContract
           {err && <div style={{margin:"0 16px 10px",background:"#FDECEA",color:"#C0392B",borderRadius:10,padding:"10px 13px",fontSize:13}}>{err}</div>}
           <div className="fg"><label className="fl">Full name *</label><input className="fi" type="text" placeholder="e.g. Jane Smith" value={name} onChange={e=>setName(e.target.value)} autoCapitalize="words" autoCorrect="off" autoComplete="off" spellCheck={false} autoFocus/></div>
           <div className="fg"><label className="fl">Email address *</label><input className="fi" type="email" placeholder="jane@email.com" value={email} onChange={e=>setEmail(e.target.value)}/></div>
-          <div className="fg"><label className="fl">Mobile (optional — also SMS contract)</label><input className="fi" type="tel" placeholder="04XX XXX XXX" value={mobile} onChange={e=>setMobile(e.target.value)}/></div>
+          <div className="fg"><label className="fl">Mobile (optional, also SMS contract)</label><input className="fi" type="tel" placeholder="04XX XXX XXX" value={mobile} onChange={e=>setMobile(e.target.value)}/></div>
           {!prop?.contractUrl && <div style={{margin:"0 16px 10px",background:"#FFF8E1",color:"#856404",borderRadius:10,padding:"10px 13px",fontSize:13}}>⚠️ No contract URL on this listing. Add it in Attio first.</div>}
           <div className="fg" style={{paddingBottom:0}}>
             <button className="btn-dark" style={{margin:0,width:"100%"}} disabled={sending||!name||!email} onClick={send}>
@@ -3991,8 +3991,8 @@ const FORM_SENT_RE={ bid:/(Register to bid (SMS|email|text) sent|Text sent:[^]*\
 const formSentNote=(kind,channel)=>`${kind==="bid"?"Register to bid":"Offer form"} ${channel==="email"?"email":"SMS"} sent`;
 // Automated / system notes: never shown as "the last note from us" in previews, and drawn
 // as events (not notes) on timelines. Agent-written notes and call logs are not automated.
-// EXCEPTION: a buyer's OWN reply to a follow-up message ("[Follow-up] Maybe — price…",
-// "[Follow-up] Not proceeding…") is NOT automated — it is the most important thing to see on
+// EXCEPTION: a buyer's OWN reply to a follow-up message ("[Follow-up] Maybe, price…",
+// "[Follow-up] Not proceeding…") is NOT automated, it is the most important thing to see on
 // the buyer card, so it is exempted here and surfaces as the "most recent message" regardless
 // of the feedback (Luke, 1 Nov). Bulk/automated notes (incl. [followup-sms-sent]) stay hidden.
 const isAutoNote=(t)=>!/^\s*\[Follow-up\]/i.test(t||"")&&/^\s*(\[[a-z0-9_ -]+\]|Text sent:|Emailed |Checked in at|Inspected |Attended inspection|Enquiry via|Register to bid (SMS|email|text) sent|Offer form (SMS|email|text) sent|Contract sent|Contract requested)/i.test(t||"");
@@ -4005,7 +4005,7 @@ const BM_EXAMPLES = [
 ];
 
 // Bulk personalised text to a set of buyers (e.g. everyone in the current open-screen
-// filter — all contract-holders, all hot, etc). Reuses the same send path as Buyer Match.
+// filter, all contract-holders, all hot, etc). Reuses the same send path as Buyer Match.
 // Bulk text to the buyers on a property. Three modes: a custom message, or the
 // "Register to bid" / "Offer form" links, where every buyer gets THEIR OWN per-
 // inspection link ({link} token). Link modes preselect the interested buyers
@@ -4121,7 +4121,7 @@ function BulkTextSheet({ open, onClose, buyers, agentName, label, address, subur
 }
 
 /* ════════════════════════════════════════════
-   EMAIL BUYERS — compose ONE personalised email in-app, then open each buyer's
+   EMAIL BUYERS, compose ONE personalised email in-app, then open each buyer's
    draft in Outlook one at a time so every buyer gets their own individual email
    (not a BCC blast). Luke reviews + hits Send in Outlook for each.
    ════════════════════════════════════════════ */
@@ -4136,7 +4136,7 @@ function EmailBuyersSheet({ open, onClose, buyers, agentName, label, address, su
   const bodyRef=useRef(null);
   const emailable=(buyers||[]).filter(b=>b.email);
   useEffect(()=>{ if(open){
-    setSubject(`${shortAddr} — update from Savvi`);
+    setSubject(`${shortAddr}, update from Savvi`);
     setBody(`Hi {first_name},\n\n\n\nKind regards,\n${first}\n${sig}\nSavvi Real Estate`);
     const s={}; emailable.forEach(b=>{ s[b.id]=true; }); setSel(s); setOpened({});
   } },[open]);
@@ -4216,7 +4216,7 @@ function EmailBuyersSheet({ open, onClose, buyers, agentName, label, address, su
 }
 
 /* ════════════════════════════════════════════
-   BUYER MATCH — natural-language buyer search + bulk personalised SMS.
+   BUYER MATCH, natural-language buyer search + bulk personalised SMS.
    Replaces the old "Ask your CRM" bar: describe the buyer you want, it reads
    every buyer's notes/history (aiQuery backend), pulls the matches, then you
    pick who's in and send each a personalised text about a new listing.
@@ -4233,7 +4233,7 @@ function MatchSheet({ open, onClose, openHome, excludeIds = [], agentName, propI
       <div style={{overflowY:"auto"}}>
         <div style={{padding:"2px 14px 4px"}}>
           <div style={{fontFamily:"var(--font-display)",fontSize:21,fontWeight:700,color:ESPRESSO}}>Buyers who match</div>
-          <div style={{fontSize:13,color:BROWN_L,margin:"2px 0 4px",lineHeight:1.45}}>{streetLine(openHome.address,openHome.suburb)} — ranked on price, area &amp; beds from what they've actually inspected. Not already registered here. Text the right ones in one go.</div>
+          <div style={{fontSize:13,color:BROWN_L,margin:"2px 0 4px",lineHeight:1.45}}>{streetLine(openHome.address,openHome.suburb)}, ranked on price, area &amp; beds from what they've actually inspected. Not already registered here. Text the right ones in one go.</div>
         </div>
         <BuyerMatch propIndex={propIndex} agentName={agentName} initialQuery={q} autoRun excludeIds={excludeIds} embedded/>
         <div style={{height:20}}/>
@@ -4267,7 +4267,7 @@ function BuyerMatch({ propIndex, agentName, initialQuery = "", autoRun = false, 
       setMatches(res);
       const s = {}; res.forEach(b => { s[b.id] = !!b.mobile; }); // preselect everyone we can actually text
       setSel(s);
-    } catch (e) { setErr("Search failed — please try again."); }
+    } catch (e) { setErr("Search failed, please try again."); }
     setBusy(false);
   };
   // Contextual mode: auto-run the property-derived query once on mount.
@@ -4312,7 +4312,7 @@ function BuyerMatch({ propIndex, agentName, initialQuery = "", autoRun = false, 
   return (
     <div className="bm-wrap">
       {!embedded && <div className="bm-intro">
-        Describe the property you've got (or the criteria) and I'll find the buyers most likely to want it — matched on what they've actually inspected (price range, area, beds), not just notes. Then text them all in one go.
+        Describe the property you've got (or the criteria) and I'll find the buyers most likely to want it, matched on what they've actually inspected (price range, area, beds), not just notes. Then text them all in one go.
       </div>}
 
       <div style={{ display:"flex", gap:8 }}>
@@ -4353,11 +4353,11 @@ function BuyerMatch({ propIndex, agentName, initialQuery = "", autoRun = false, 
                   {b.interest && <span className={`ibadge ${iCl(b.interest)}`}>{iLbl(b.interest)}</span>}
                 </div>
                 {b.reason && <div style={{ fontSize:12.5, color:BROWN_M, fontStyle:"italic", margin:"3px 0 0", lineHeight:1.45 }}>“{b.reason}”</div>}
-                <div style={{ fontSize:11.5, color:b.mobile?BROWN_L:"#C0392B", marginTop:4 }}>{b.mobile || "⚠ No mobile on file — can't text"}</div>
+                <div style={{ fontSize:11.5, color:b.mobile?BROWN_L:"#C0392B", marginTop:4 }}>{b.mobile || "⚠ No mobile on file, can't text"}</div>
               </div>
             </div>
           ))}
-          {noMobile>0 && <div style={{ fontSize:11.5, color:BROWN_L, marginTop:8, lineHeight:1.4 }}>{noMobile} match{noMobile!==1?"es have":" has"} no mobile — add one from their profile to include them.</div>}
+          {noMobile>0 && <div style={{ fontSize:11.5, color:BROWN_L, marginTop:8, lineHeight:1.4 }}>{noMobile} match{noMobile!==1?"es have":" has"} no mobile, add one from their profile to include them.</div>}
         </div>
 
         <div className="bm-card">
@@ -4385,7 +4385,7 @@ function BuyerMatch({ propIndex, agentName, initialQuery = "", autoRun = false, 
   );
 }
 /* ════════════════════════════════════════════
-   CONTACT SEARCH — simple lookup over every contact by name / mobile / email.
+   CONTACT SEARCH, simple lookup over every contact by name / mobile / email.
    For quickly finding someone to call, text, or check their notes. (Distinct
    from Buyer Match, which is AI criteria-matching + bulk SMS.)
 ════════════════════════════════════════════ */
@@ -4436,7 +4436,7 @@ function ContactSearch({ onOpen, q, setQ }){
     </div>
   );
 }
-/* ════ BUYER FILTER — single dropdown (replaces the row of chips) ════ */
+/* ════ BUYER FILTER, single dropdown (replaces the row of chips) ════ */
 function BuyerFilter({ options, active, onSelect }){
   const [open,setOpen]=useState(false);
   // Multi-select: `active` is an array of selected keys ([] = All). Tap toggles; you can
@@ -4468,7 +4468,7 @@ function BuyerFilter({ options, active, onSelect }){
     </div>
   );
 }
-/* ════ BUYER VIEW — single-select dropdown: Interest · Inspections · Contracts · Enquiries ════ */
+/* ════ BUYER VIEW, single-select dropdown: Interest · Inspections · Contracts · Enquiries ════ */
 function ViewFilter({ view, onChange, options }){
   const [open,setOpen]=useState(false);
   const cur=options.find(o=>o.k===view)||options[0];
@@ -4537,14 +4537,14 @@ function BuyerFacetFilter({ filter, setFilter, opens }){
   );
 }
 /* ════════════════════════════════════════════
-   DESKTOP CRM  (wide screens only — the phone layout is untouched)
+   DESKTOP CRM  (wide screens only, the phone layout is untouched)
    A HubSpot-style shell: left sidebar + a main pane with Dashboard, Opens,
    Listings, Contacts and Buyer Match tabs. Reuses every existing data function
    (getOpenHomesThisWeek / getAllActiveListings / getBuyersFor / getAllContacts /
    getContactProfile) and opens the existing DetailSheet for a full contact view.
 ════════════════════════════════════════════ */
 /* ════════════════════════════════════════════
-   DESKTOP CRM (≥1000px) — v2, 10 Sep 2026
+   DESKTOP CRM (≥1000px), v2, 10 Sep 2026
    Same features as the phone app, laid out for a big screen: sidebar shell,
    a Today action feed, Opens/Listings workspaces with a toolbar + buyer table,
    a Contacts table with filters / bulk text / duplicate finder, and a proper
@@ -4806,7 +4806,7 @@ const CRM_CSS = `
 .crm-mode .sh{border-radius:18px;max-width:560px;max-height:88vh;transform:none;box-shadow:0 24px 64px rgba(49,30,16,.28);}
 .crm-mode .ov.s .sh{transform:none;}
 .crm-mode .hndl{display:none;}
-/* Prepare contract from offer — wide two-pane workspace on desktop: editable offer
+/* Prepare contract from offer, wide two-pane workspace on desktop: editable offer
    details on the left, the full scrollable contract preview on the right. */
 .crm-mode .sh.offer-sh{max-width:min(1180px,95vw);width:100%;max-height:92vh;display:flex;flex-direction:column;overflow:hidden;padding-bottom:0;}
 .crm-mode .sh.offer-sh .offer-body{flex:1 1 auto;min-height:0;display:flex;align-items:stretch;}
@@ -4816,7 +4816,7 @@ const CRM_CSS = `
 `;
 
 /* ═══════════════════════════════════════════════════════════════════
-   SAVVI DESIGN SYSTEM — Today + Targets (approved "Option B").
+   SAVVI DESIGN SYSTEM, Today + Targets (approved "Option B").
    Scoped under .crm so the phone layout is untouched. Four colours,
    two typefaces, square corners by default, no shadows, no gradients.
 ═══════════════════════════════════════════════════════════════════ */
@@ -5132,7 +5132,7 @@ const SV_CRM_SKIN = `
 .feed-r .dt,.feed-r .when{color:var(--ink-muted);}
 .feed-gh{color:var(--ink);}.feed-gh .why{color:var(--ink-muted);}
 
-/* record drawer — rendered OUTSIDE .crm, so it needs its own token definitions or every
+/* record drawer, rendered OUTSIDE .crm, so it needs its own token definitions or every
    var() background resolves to invalid (transparent). Define them on the overlay root. */
 .rec-ov{
   --savvi-brown:#311E10; --savvi-butter:#FFF4D5; --savvi-sky:#8AACE3; --savvi-orange:#FE5310;
@@ -5193,14 +5193,14 @@ function crmBuildFeed(index, auctionByProp, isExchanged){
       const ex=isExchanged&&isExchanged(i.address,i.suburb);
       if(ex){ const key=i.propertyRef||streetLine(i.address,i.suburb); if(!exSeen.has(key)){ exSeen.add(key); const when=ex.completedAt||null; if(!when||now-new Date(when)<30*day) out.push({k:"exchanged",c,i,when:when||now,reason:"Contracts exchanged"}); } return; }
       const notes=i.notes||[];
-      // 1) Contract opened (genuine link clicks only) — EVERY recent open is logged here live,
+      // 1) Contract opened (genuine link clicks only), EVERY recent open is logged here live,
       //    whether or not a call has been logged since. A note "Called since" just annotates it.
       const opens=contractClicks(i.contractOpens,i.resendId);
       if(opens.length){ const last=opens[opens.length-1]; if(now-new Date(last)<2*day){ const calledSince=notes.some(n=>after(n.ts,last)&&/^(Called|Spoke|Call)/i.test(n.text||"")); out.push({k:"contract",c,i,when:last,calledSince,reason:`Opened the contract${opens.length>1?` ${opens.length}×`:""}${calledSince?" · called since":""}`}); } }
-      // 2) Offer submitted — a buyer action, logged live.
+      // 2) Offer submitted, a buyer action, logged live.
       const offerNote=notes.filter(n=>/^\s*\[Offer\]/i.test(n.text||"")).pop();
       if(offerNote&&offerNote.ts&&now-new Date(offerNote.ts)<2*day) out.push({k:"offer",c,i,when:offerNote.ts,reason:"Submitted an offer"});
-      // 3) Registered to bid — any recent registration; name the auction when we know it.
+      // 3) Registered to bid, any recent registration; name the auction when we know it.
       const bidNote=notes.filter(n=>/^\s*\[Bid registration\]/i.test(n.text||"")).pop();
       if(bidNote&&bidNote.ts&&now-new Date(bidNote.ts)<2*day){ const auct=auctionByProp[i.propertyRef]; out.push({k:"bid",c,i,when:bidNote.ts,reason:auct?`Registered to bid · auction ${fmtAuction(auct)}`:"Registered to bid"}); }
       // 4) Offer / bid form opened but never submitted (a nudge to finish it off).
@@ -5550,7 +5550,7 @@ function DesktopRecord({open,onClose,buyer,openHome,propId,propIndex,opens,onUpd
 function DetailHost(props){ const {desktop,...rest}=props; return desktop?<DesktopRecord {...rest}/>:<DetailSheet {...rest}/>; }
 
 /* ════════════════════════════════════════════════════════════════════
-   SAVVI DESIGN-SYSTEM PRIMITIVES — shared by the Today and Targets screens.
+   SAVVI DESIGN-SYSTEM PRIMITIVES, shared by the Today and Targets screens.
    Money: svK = compact ($1.03M / $898k / $11.8k); svFull = $1,027,535.
 ════════════════════════════════════════════════════════════════════ */
 const svFull = n => "$"+Math.round(n||0).toLocaleString("en-AU");
@@ -5562,7 +5562,7 @@ const svK = n => { n=Math.round(n||0);
   if(n>=1e3) return "$"+(n/1e3).toFixed(1).replace(/\.0$/,"")+"k";
   return "$"+n; };
 
-// Savvi 2026 targets — confirmed by Luke 27 Nov 2026. Per-agent sold-value target is the
+// Savvi 2026 targets, confirmed by Luke 27 Nov 2026. Per-agent sold-value target is the
 // sales target × Luke's stated average-price target (Luke 90×$700k, Sam 15×$550k). avgGci
 // target is team-level only (Luke's stretch figure, not netGci/sales); agents carry an
 // avg-price target instead.
@@ -5686,7 +5686,7 @@ function MetricTable({groups}){
   </tr>;
   const colhead=<tr className="colh"><td className="m">Metric</td><td>Actual</td><td>Target</td><td>Remaining</td><td className="prog">Progress</td><td>%</td></tr>;
   // When rows are grouped by agent, each agent's name heads its own block with the
-  // column labels sitting beneath the name — not one shared header above everything.
+  // column labels sitting beneath the name, not one shared header above everything.
   if(grouped) return <table className="sv-mt grouped">
     <tbody>{groups.map((g,gi)=><Fragment key={gi}>
       {g.header&&<tr className="grp"><td colSpan={6}>{g.header}</td></tr>}
@@ -5755,7 +5755,7 @@ function MonthBars({monthly,monthlyTarget,forecast,stacked}){
   })}</div>;
 }
 
-/* ── Targets tiles (desktop Today) — team + per-agent Sold 2026 CY stats ── */
+/* ── Targets tiles (desktop Today), team + per-agent Sold 2026 CY stats ── */
 function TargetsTiles({activeCount,onListings}){
   const [t,setT]=useState(undefined);   // undefined = loading, null = unavailable
   useEffect(()=>{ let on=true; (async()=>{ try{ const j=await call("getTargets"); if(!on) return; setT(j&&j.ok?(j.data||null):null); }catch(e){ if(on) setT(null); } })(); return ()=>{on=false;}; },[]);
@@ -5787,7 +5787,7 @@ function TargetsTiles({activeCount,onListings}){
   </div>);
 }
 
-/* ── Pipeline / GCI dashboard (desktop) — banked commission by month + forecast ── */
+/* ── Pipeline / GCI dashboard (desktop), banked commission by month + forecast ── */
 function GciPanel(){
   const [g,setG]=useState(null); const [err,setErr]=useState(false); const [upd,setUpd]=useState(null);
   useEffect(()=>{ let on=true; (async()=>{ try{ const j=await call("getGci"); if(!on) return; if(j&&j.ok){ setG(j.data||{}); setUpd(j.updatedAt||null); } else setErr(true); }catch(e){ if(on) setErr(true); } })(); return ()=>{on=false;}; },[]);
@@ -5837,7 +5837,7 @@ function GciPanel(){
 }
 
 /* ════════════════════════════════════════════════════════════════════
-   MOBILE SHELL — brings the desktop CRM's branded screens to phone width
+   MOBILE SHELL, brings the desktop CRM's branded screens to phone width
    under a bottom tab bar (Today · Opens · To-do · Contacts · More).
    Opens stays the fast field flow (the phone app); this renders the rest.
    Reuses the module primitives + buildSvModel so it never drifts from desktop.
@@ -5897,7 +5897,7 @@ const SV_MOBILE_CSS = `
 .svm-mrow .ch{color:var(--ink-muted);font-size:18px;}
 .svm-logout{width:100%;padding:13px;background:none;border:1px solid var(--hairline);color:var(--savvi-brown);font-weight:600;font-size:14px;font-family:var(--font-sans);cursor:pointer;}
 
-/* Bottom tab bar — a solid bar pinned flush to the bottom edge of the phone frame
+/* Bottom tab bar, a solid bar pinned flush to the bottom edge of the phone frame
    (#root is the positioned ancestor), spanning full width and filling the home-indicator
    safe area so it reads as part of the bottom of the screen, not floating above it. */
 .svm-tabbar{position:absolute;left:0;right:0;bottom:0;z-index:60;display:grid;grid-template-columns:repeat(5,1fr);align-items:stretch;padding:7px 2px calc(7px + env(safe-area-inset-bottom,0px));background:${ESPRESSO};box-shadow:0 -1px 0 color-mix(in srgb, ${CREAM} 12%, transparent);}
@@ -6003,7 +6003,7 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
   const titles={today:"Today",contacts:"Contacts",listings:"Listings",more:"More",targets:"Targets"};
   // Split live listings into on-market vs under-offer so this count reconciles with the
   // Active-listings KPI instead of contradicting it (section 3.4 / check #7: mobile said
-  // "32 on the market", desktop "20 active" — same data, one counted under-offer, one did not).
+  // "32 on the market", desktop "20 active", same data, one counted under-offer, one did not).
   const _uoCount=liveListings.filter(p=>String(p.statusText||"").toLowerCase()==="under offer").length;
   const _onMarket=liveListings.length-_uoCount;
   const subt={today:new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"}),contacts:contacts?`${contacts.length} people · ${hotCount} hot`:"loading…",listings:`${_onMarket} on the market${_uoCount>0?` · ${_uoCount} under offer`:""}`,more:"Everything else",targets:"Pace against the 2026 plan"};
@@ -6027,7 +6027,7 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
       </div>
       <div className="gres">
         {gq.trim().length<2&&<div className="sv-empty">Search by name, mobile, email or address.</div>}
-        {gq.trim().length>=2&&!gres.people.length&&!gres.props.length&&<div className="sv-empty">No matches{!contacts?" — people are still loading":""}.</div>}
+        {gq.trim().length>=2&&!gres.people.length&&!gres.props.length&&<div className="sv-empty">No matches{!contacts?", people are still loading":""}.</div>}
         {gres.people.length>0&&<div className="ghdr">People</div>}
         {gres.people.map(c=><button key={c.contactId} className="svm-crow" onClick={()=>gopenPerson(c)}>
           <div className="av" style={{background:crmColor(c.name)}}>{crmInitials(c.name)}</div>
@@ -6214,20 +6214,20 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
   const gopen=(r)=>{ setGq(""); setGqOpen(false); if(r.kind==="p"){ onOpenContact(r.c.contactId,r.c.insps[0]?.propertyRef||null); } else { setTab("listings"); select(listingOh(r.p)); } };
   const gflat=[...gres.people.map(c=>({kind:"p",c})),...gres.props.map(p=>({kind:"l",p}))];
 
-  // ── Listing workspace (opens / listings) — reads the App's open-scoped state ──
+  // ── Listing workspace (opens / listings), reads the App's open-scoped state ──
   // The listing IS the page: a slim header, every action across the top, then the
   // buyers as a full-width table that scrolls with the page (no nested scroll boxes).
   const pb=crm.pb||[], propAll=crm.propAll||[], propReal=crm.propReal||[], enquiries=crm.enquiries||[];
   const isLive=sel&&!sel._listing;
   const [wsel,setWsel]=useState({}); const [wbulk,setWbulk]=useState(false); const [webuyers,setWebuyers]=useState(null);
-  const [wview,setWview]=useState("list");   // "list" | "insp" — group the buyer table by inspection session
+  const [wview,setWview]=useState("list");   // "list" | "insp", group the buyer table by inspection session
   const [wOpenF,setWOpenF]=useState({});      // multi-select "came through which open" filter {openId:true}
   const [reportMode,setReportMode]=useState(false); // selecting buyers ON the table for a campaign report
   const [wsort,setWsort]=useState(null);      // click-to-sort on the buyer table columns: {k,d}; null = default (interest then heat)
   const WSORT_DIR={buyer:1,mobile:1,interest:-1,heat:-1,contract:-1,offer:-1,visits:-1,note:-1}; // first-click direction per column (names A→Z, everything else best-first)
   const toggleSort=(k)=>setWsort(s=> s&&s.k===k ? {k,d:-s.d} : {k,d:WSORT_DIR[k]||-1});
   useEffect(()=>{ setWsel({}); setWOpenF({}); setWview("list"); setReportMode(false); setWsort(null); },[sel?.id]);
-  // This property's opens (past + upcoming), newest first — powers the Inspections view + came-through filter.
+  // This property's opens (past + upcoming), newest first, powers the Inspections view + came-through filter.
   const wsOpens=useMemo(()=>(crm.propOpens||[]).slice().sort((a,b)=>{const da=openStartAt(a),db=openStartAt(b);return (db?db.getTime():0)-(da?da.getTime():0);}),[crm.propOpens]);
   // Click-to-sort: map each column to a comparable value; default (no column picked) stays interest-then-heat.
   const _IR={hot:3,watching:2,cool:1};
@@ -6254,7 +6254,7 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
       <td className="num">{b.mobile||<span className="mut">—</span>}</td>
       <td><IBadge v={b.interest} dash/></td>
       <td><HeatBadge b={b}/></td>
-      <td>{b.contractSent?<span className={`chip ${co?"ok":"info"}`} style={{fontSize:10.5,fontWeight:800,padding:"2px 8px",borderRadius:100}}>{co?`Opened ${co}×`:"Sent"}</span>:reqC?<span className="chip warn" style={{fontSize:10.5,fontWeight:800,padding:"2px 8px",borderRadius:100}} title="Buyer asked for the contract — sends automatically once it's uploaded">Requested</span>:<span className="mut">—</span>}</td>
+      <td>{b.contractSent?<span className={`chip ${co?"ok":"info"}`} style={{fontSize:10.5,fontWeight:800,padding:"2px 8px",borderRadius:100}}>{co?`Opened ${co}×`:"Sent"}</span>:reqC?<span className="chip warn" style={{fontSize:10.5,fontWeight:800,padding:"2px 8px",borderRadius:100}} title="Buyer asked for the contract, sends automatically once it's uploaded">Requested</span>:<span className="mut">—</span>}</td>
       <td>{fs?(fs.t==="Offer in"?<button className={`chip ${fs.c}`} onClick={e=>{e.stopPropagation();crm.openOfferContract(b);}} title="Prepare contract from this offer" style={{fontSize:10.5,fontWeight:800,padding:"2px 8px",borderRadius:100,border:"none",cursor:"pointer"}}>{fs.t} →</button>:<span className={`chip ${fs.c}`} style={{fontSize:10.5,fontWeight:800,padding:"2px 8px",borderRadius:100}}>{fs.t}</span>):<span className="mut">—</span>}</td>
       <td className="num">{b.isEnquiry?<span className="mut">enquiry</span>:(b.visits||1)}</td>
       <td className="wrap" style={{minWidth:260,maxWidth:520}}><div className="mut" style={{whiteSpace:"normal",lineHeight:1.4,display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflow:"hidden"}}>{ln?ln.text:"—"}</div>{ln&&ln.ts&&<div className="mut" style={{fontSize:11,marginTop:2}}>{crmAgo(ln.ts)}{ln.agent?` · ${ln.agent}`:""}</div>}</td>
@@ -6658,7 +6658,7 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
       onLogNote={(b,sent,mode)=>{ if(crm.addNote&&crm.openHome?.id&&b?.id) crm.addNote(crm.openHome.id,b.id,mode&&mode!=="custom"?formSentNote(mode,"text"):`Text sent: "${sent}"`); }}/>}
     {sel&&<EmailBuyersSheet open={!!webuyers} onClose={()=>setWebuyers(null)} buyers={webuyers||[]} agentName={agentName} label={sel?streetLine(sel.address,sel.suburb):""} address={sel.address} suburb={sel.suburb}
       onLogNote={(b,subj)=>{ if(crm.addNote&&crm.openHome?.id&&b?.id) crm.addNote(crm.openHome.id,b.id,`Emailed: "${subj}"`); }}/>}
-    {/* Contact-level bulk text (custom message only — link templates need a listing context) */}
+    {/* Contact-level bulk text (custom message only, link templates need a listing context) */}
     <BulkTextSheet open={cbulk} onClose={()=>setCbulk(false)} buyers={bulkContacts} agentName={agentName} label="Contacts" address="" templates={false}
       onLogNote={(b,sent)=>{ if(!b._attioInspectionId) return; const agentFull=AGENT_FULL[agentName]||agentName||""; const enc=n=>(n.ts&&/^\d{4}-/.test(n.ts))?`${n.ts}\t${n.agent||""}\t${n.text}`:n.text; const notes=[...(b._inspNotes||[]),{ts:new Date().toISOString(),agent:agentFull,text:`Text sent: "${sent}"`}]; Attio.updateInspection(b._attioInspectionId,{notes:notes.map(enc).join("\n---\n")}).catch(()=>{}); }}/>
   </div>;
@@ -6930,7 +6930,7 @@ function schedTotal(sched){ return SCHED_SECS.reduce((a,s)=>a+schedSubtotal(sche
 
 // Append the REAL Savvi-branded Realtair schedule (public/schedule-chrome.pdf = the genuine
 // doc with item rows + values blanked) and DRAW the items / subtotals / total dynamically in
-// the brand font (Neue Haas Unica Pro, 9pt, Savvi brown) at the form's exact positions — so
+// the brand font (Neue Haas Unica Pro, 9pt, Savvi brown) at the form's exact positions, so
 // any item set (3 templates + custom add/remove) stays pixel-on-brand.
 // CAV 80 "Notice of commission sharing" (Consumer Affairs Victoria, approved under
 // s48 Estate Agents Act 1980). Appended when the vendor engages a vendor's advocate
@@ -7019,11 +7019,11 @@ async function appendSchedulePage(doc,rgb,{ propertyAddr, campaignName, sched, i
 }
 
 // ============ Calendar of Events ============
-// Fill the REAL Canva artwork (4 variant masters in /public) with dates or Day numbers — do NOT
+// Fill the REAL Canva artwork (4 variant masters in /public) with dates or Day numbers, do NOT
 // rebuild the calendar in HTML, the PP Editorial serif banners only exist inside these PDFs. Each
 // day cell gets either the real date (campaign start snapped to the Monday of that week) or "Day N",
 // centred in the cell, in Neue Haas Medium (the artwork's own day-label font), at the original baseline.
-// ============ Calendar of Events — data-driven rebuild (v156) ============
+// ============ Calendar of Events, data-driven rebuild (v156) ============
 // Drawn entirely in code (no baked Canva master): one uniform cream page, no darker frame, no
 // bottom rule, no top-right date. Events are DATA, so the on-screen editor can drag / delete / add
 // them and the very same model renders to PDF. Keep: logo, serif title, method label (no date),
@@ -7038,7 +7038,7 @@ const CAL_METHOD_LABEL = { "auction":"Auction", "private-sale":"Private Sale", "
 // fonts) are the PDF base; only day labels + activities are drawn on top in Neue Haas. Geometry is in
 // the frame's own top-origin points. gl/gr = the grid's left + right vertical rule x (measured straight
 // off the Canva artwork by rendering the frame and detecting the column rules), so every cell centre is
-// gl+(c+0.5)*(gr-gl)/7 — a true uniform grid, NOT per-column hand-measured label positions (those drifted
+// gl+(c+0.5)*(gr-gl)/7, a true uniform grid, NOT per-column hand-measured label positions (those drifted
 // the text ~3px left of centre). rows = each week's day-label top y.
 // rowH = cell height (for vertical-centring the activity). cover = cream strips (top-origin [x0,y0,x1,y1])
 // painted over the faint decorative edge rules the Canva masters bake into the background image, so the
@@ -7144,7 +7144,7 @@ async function buildCalendarPdfV2({ variant, events, anchorDate, labelMode }){
   const INK=rgb(49/255,30/255,16/255), CREAM=rgb(1,0.9569,0.8353);
   // Erase the faint decorative edge rules baked into the Canva master so the sheet is one uniform cream.
   (cfg.cover||[]).forEach(([x0,y0,x1,y1])=> page.drawRectangle({ x:x0, y:H-y1, width:x1-x0, height:y1-y0, color:CREAM }));
-  // Pull in only the Canva circle art actually needed, and only while its text still matches — so a moved
+  // Pull in only the Canva circle art actually needed, and only while its text still matches, so a moved
   // circle stays the exact Canva art, a renamed one falls back to a drawn circle below.
   const cimg={};
   for(const ev of events){ const cc=CIRC[ev.shape]; if(cc && !cimg[ev.shape] && calNorm(ev.text)===calNorm(cc.text)){ try{ cimg[ev.shape]=await doc.embedPng(await fetch(cc.url).then(r=>r.arrayBuffer())); }catch(_){} } }
@@ -7194,7 +7194,7 @@ function CalendarSheet({ open, onClose }){
   const [method,setMethod]=useState("private-sale");  // private-sale | auction
   const [offMarket,setOffMarket]=useState(false);     // true → add an Off Market first stage (6 weeks)
   const [staging,setStaging]=useState(true);
-  const [labelMode,setLabelMode]=useState("day");     // day (Day 1, Day 2…) | date (real campaign dates) — the two Canva options
+  const [labelMode,setLabelMode]=useState("day");     // day (Day 1, Day 2…) | date (real campaign dates), the two Canva options
   const [anchorDate,setAnchorDate]=useState("");
   const [addr,setAddr]=useState("");
   const [events,setEvents]=useState(()=>calDefaults("private-sale",true));
@@ -7472,7 +7472,7 @@ function ScheduleSheet({ open, onClose, agentName }){
   );
 }
 
-// ============ Address matching — tie a signed doc to a listing ============
+// ============ Address matching, tie a signed doc to a listing ============
 // Read the address off an uploaded PDF and match it to a listing, tolerating ranges
 // (154-164 vs 154), street-type abbreviations (Road vs Rd), and units (5/124 vs 7/124).
 const _ADDR_TYPE=[["road","rd"],["street","st"],["avenue","ave"],["av","ave"],["parade","pde"],["court","ct"],["place","pl"],["drive","dr"],["lane","ln"],["terrace","tce"],["crescent","cres"],["cr","cres"],["boulevard","blvd"],["highway","hwy"],["grove","gr"],["close","cl"]];
@@ -7538,7 +7538,7 @@ function SignAnythingSheet({ open, onClose, agentName, listings=[] }){
   const [sendState,setSendState]=useState("idle");
   const [showSigners,setShowSigners]=useState(true);
   const [dragOver,setDragOver]=useState(false);
-  const [attachTo,setAttachTo]=useState(null);           // {id,address,suburb} — signed doc files to this listing's contract on completion
+  const [attachTo,setAttachTo]=useState(null);           // {id,address,suburb}, signed doc files to this listing's contract on completion
   const [attachAuto,setAttachAuto]=useState(false);      // true = we matched it from the PDF (vs picked by hand)
   const [attachCandidates,setAttachCandidates]=useState([]);
   const [showAttachPicker,setShowAttachPicker]=useState(false);
@@ -7726,7 +7726,7 @@ function SignAnythingSheet({ open, onClose, agentName, listings=[] }){
                 {attachTo ? (
                   <div>
                     <div style={{fontSize:12.5,color:BROWN,fontWeight:700,lineHeight:1.4}}><span style={{color:"#1E7A46"}}>✓</span> When signed, this saves to <span style={{fontWeight:800}}>{attachTo.address}</span> as the listing's contract.</div>
-                    <div style={{fontSize:11.5,color:BROWN_L,marginTop:3}}>{attachAuto?"Matched from the document — change it if that's not right.":"Chosen by you."}</div>
+                    <div style={{fontSize:11.5,color:BROWN_L,marginTop:3}}>{attachAuto?"Matched from the document, change it if that's not right.":"Chosen by you."}</div>
                     <div style={{display:"flex",gap:14,marginTop:7}}>
                       <button onClick={()=>{ setShowAttachPicker(true); setAttachQ(""); }} style={{background:"transparent",border:"none",color:BLUE_D,fontWeight:700,fontSize:12,cursor:"pointer",fontFamily:"inherit",padding:0}}>Change listing</button>
                       <button onClick={()=>{ setAttachTo(null); setAttachAuto(false); setShowAttachPicker(false); }} style={{background:"transparent",border:"none",color:BROWN_L,fontWeight:600,fontSize:12,cursor:"pointer",fontFamily:"inherit",padding:0}}>Don't save to a listing</button>
@@ -7764,7 +7764,7 @@ function SignAnythingSheet({ open, onClose, agentName, listings=[] }){
   );
 }
 
-// ============ Sent to sign — list & void outstanding e-sign documents ============
+// ============ Sent to sign, list & void outstanding e-sign documents ============
 function SignoutsSheet({ open, onClose }){
   const [rows,setRows]=useState(null);   // null = loading
   const [err,setErr]=useState("");
@@ -8022,14 +8022,14 @@ function NetProceedsPanel(){
   const canShare = typeof navigator!=="undefined" && !!navigator.share;
   const doShare=()=>{ try{ navigator.share({title:"Selling comparison",text:buildText()}).catch(()=>{}); }catch(e){} };
   return (<>
-    <div style={{fontSize:12.5,fontWeight:700,color:BROWN,margin:"2px 0 8px"}}>Vacant &amp; staged — on market</div>
+    <div style={{fontSize:12.5,fontWeight:700,color:BROWN,margin:"2px 0 8px"}}>Vacant &amp; staged, on market</div>
     <label className="fl">Expected sale price</label>
     <MoneyInput value={priceVac} onChange={setPriceVac} placeholder="$950,000"/>
     <div style={{display:"flex",gap:10,marginTop:12}}>
       <div style={{flex:1}}><label className="fl">Staging</label><MoneyInput value={staging} onChange={setStaging} placeholder="$3,500"/></div>
       <div style={{flex:1}}><label className="fl">Advertising</label><MoneyInput value={advertising} onChange={setAdvertising} placeholder="$8,372"/></div>
     </div>
-    <div style={{fontSize:12.5,fontWeight:700,color:BROWN,margin:"18px 0 8px"}}>Tenant in place — off market</div>
+    <div style={{fontSize:12.5,fontWeight:700,color:BROWN,margin:"18px 0 8px"}}>Tenant in place, off market</div>
     <label className="fl">Expected sale price</label>
     <MoneyInput value={priceTen} onChange={setPriceTen} placeholder="$900,000"/>
     <label className="fl" style={{marginTop:12}}>Weekly rent (kept until settlement)</label>
@@ -8045,8 +8045,8 @@ function NetProceedsPanel(){
     </div>
     <ResultCard
       rows={[
-        ["Vacant & staged — net", ready?money(netVac):"—", true],
-        ["Tenant in place — net", ready?money(netTen):"—", true],
+        ["Vacant & staged, net", ready?money(netVac):"—", true],
+        ["Tenant in place, net", ready?money(netTen):"—", true],
         stg>0&&["  Staging","− "+calcMoney(stg)],
         adv>0&&["  Advertising","− "+calcMoney(adv)],
         rp>0&&["  Holding ("+Math.round(days)+" days vacant)","− "+calcMoney(holding)],
@@ -8141,7 +8141,7 @@ function CalculatorsSheet({ open, onClose }){
   );
 }
 
-// Address autocomplete (OpenStreetMap Nominatim — keyless, CORS-enabled). Fills in
+// Address autocomplete (OpenStreetMap Nominatim, keyless, CORS-enabled). Fills in
 // suburb + state + postcode so the authority address is complete and the schedule's
 // REA/Domain lookup can read the postcode. Preserves a typed unit prefix like "2/".
 const AU_STATES={ "Victoria":"VIC","New South Wales":"NSW","Queensland":"QLD","South Australia":"SA","Western Australia":"WA","Tasmania":"TAS","Northern Territory":"NT","Australian Capital Territory":"ACT" };
@@ -8359,7 +8359,7 @@ function AuthoritySheet({ open, onClose, agentName }){
         {Xclose}
         <div className="hndl"/>
         <div className="sh-ttl">{pdfUrl?"Authority ready":stage==="schedule"?"Advertising schedule":"New authority"}</div>
-        <div className="sh-sub">{pdfUrl?"Preview, then send to the owner(s) to sign":stage==="schedule"?"Signed together with the authority":(authType==="auction"?"Exclusive Auction Authority (Code 003)":"Exclusive Sale Authority (Code 002)")+" — the quick details"}</div>
+        <div className="sh-sub">{pdfUrl?"Preview, then send to the owner(s) to sign":stage==="schedule"?"Signed together with the authority":(authType==="auction"?"Exclusive Auction Authority (Code 003)":"Exclusive Sale Authority (Code 002)")+", the quick details"}</div>
 
         {pdfUrl ? (
           <div style={{padding:"4px 16px 16px"}}>
@@ -8391,7 +8391,7 @@ function AuthoritySheet({ open, onClose, agentName }){
               <div style={{margin:"0 16px 12px",background:LINEN,borderRadius:10,padding:"12px 14px",fontSize:12.5,color:BROWN_M,lineHeight:1.5}}>Off market, no advertising. The authority's marketing expenses show NIL ($0).</div>
             ) : sched ? (<>
               {domainNeeds && <div style={{margin:"0 16px 10px",background:"#FDECEA",color:"#C0392B",borderRadius:10,padding:"10px 13px",fontSize:12.5,lineHeight:1.4}}>
-                {band==="b3"?"This property is over $2.25m. ":""}Domain Platinum Edge isn't priced yet — phone Domain for the correct figure and enter it to continue.
+                {band==="b3"?"This property is over $2.25m. ":""}Domain Platinum Edge isn't priced yet, phone Domain for the correct figure and enter it to continue.
                 <input className="fi" type="text" inputMode="numeric" placeholder="Domain Platinum Edge  $" value={domItem&&domItem.amt?domItem.amt:""} onChange={e=>setDomainAmt(e.target.value)} style={{marginTop:8}}/>
               </div>}
               <div style={{margin:"0 16px 12px",border:`1px solid ${SAND_D}`,borderRadius:12,overflow:"hidden"}}>
@@ -8474,7 +8474,7 @@ function AuthoritySheet({ open, onClose, agentName }){
             </div>
           </div>
           <div className="fg"><label className="fl">Listing property address</label>
-            <AddressInput value={propertyAddr} onChange={setPropertyAddr} placeholder="Start typing — e.g. 12/5 Berkeley St Hawthorn"/></div>
+            <AddressInput value={propertyAddr} onChange={setPropertyAddr} placeholder="Start typing, e.g. 12/5 Berkeley St Hawthorn"/></div>
           {vendorType==="individual" && <label style={{display:"flex",alignItems:"center",gap:9,padding:"0 16px 10px",fontSize:13,color:BROWN,cursor:"pointer"}}>
             <input type="checkbox" checked={sameAddr} onChange={e=>setSameAddr(e.target.checked)} style={{width:18,height:18,accentColor:BLUE_D}}/>
             Owner currently lives at this property
@@ -8572,7 +8572,7 @@ function AuthoritySheet({ open, onClose, agentName }){
           </div>
           <div style={{padding:"6px 16px 10px",borderTop:`1px solid #EFE8DC`}}>
             <label style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,cursor:"pointer"}} onClick={()=>setAdvocate(a=>!a)}>
-              <span style={{fontSize:13,fontWeight:600,color:BROWN}}>Vendor advocate<span style={{fontSize:11.5,fontWeight:500,color:BROWN_L}}> — adds the commission-sharing page</span></span>
+              <span style={{fontSize:13,fontWeight:600,color:BROWN}}>Vendor advocate<span style={{fontSize:11.5,fontWeight:500,color:BROWN_L}}>, adds the commission-sharing page</span></span>
               <span style={{flex:"0 0 auto",width:42,height:24,borderRadius:12,background:advocate?BLUE_D:SAND_D,position:"relative",transition:"background .15s"}}>
                 <span style={{position:"absolute",top:2,left:advocate?20:2,width:20,height:20,borderRadius:10,background:"#fff",boxShadow:"0 1px 2px rgba(0,0,0,.2)",transition:"left .15s"}}/>
               </span>
@@ -8632,7 +8632,7 @@ function ContractSheet({ open, onClose, agentName, listings }){
     try{
       const mod = await import("./contractDetect.js");
       const res = await mod.detectContractFields(buf.slice(0));
-      if(!res.fields.length){ setErr("No standard signing blocks were found in that PDF. It may be a scanned contract or an unusual format — tell Luke and we'll add it."); }
+      if(!res.fields.length){ setErr("No standard signing blocks were found in that PDF. It may be a scanned contract or an unusual format, tell Luke and we'll add it."); }
       setDetected(res);
       if(res.fields.length && res._doc){
         try{ setPreviews(await mod.renderPreviews(res._doc, res.fields)); }catch(e){}
@@ -8653,7 +8653,7 @@ function ContractSheet({ open, onClose, agentName, listings }){
   async function onUpload(e){
     const f=e.target.files&&e.target.files[0]; if(!f) return;
     e.target.value="";
-    if(f.size > 9*1024*1024){ setErr(`That PDF is ${Math.round(f.size/1048576)}MB — too large to upload. Add it to the listing and send it from there.`); return; }
+    if(f.size > 9*1024*1024){ setErr(`That PDF is ${Math.round(f.size/1048576)}MB, too large to upload. Add it to the listing and send it from there.`); return; }
     setErr(""); setDetecting(true); setDetected(null);
     try{
       const buf=new Uint8Array(await f.arrayBuffer());
@@ -8741,13 +8741,13 @@ function ContractSheet({ open, onClose, agentName, listings }){
               <div style={{fontSize:14,fontWeight:700,color:ESPRESSO}}>{propertyAddr||docName}</div>
               <div style={{fontSize:12.5,color:BROWN_L,marginTop:4,lineHeight:1.5}}>
                 {detected.numPages} pages · found {detected.fields.length} signing {detected.fields.length===1?"spot":"spots"}
-                {detected.fields.length>0 && <> — purchaser {roleCount("Purchaser")}, vendor {roleCount("Vendor")}</>}
+                {detected.fields.length>0 && <>, purchaser {roleCount("Purchaser")}, vendor {roleCount("Vendor")}</>}
               </div>
               <button onClick={reset} style={{marginTop:8,background:"none",border:"none",color:BLUE_D,fontSize:12.5,fontWeight:700,cursor:"pointer",padding:0,fontFamily:"inherit"}}>Choose a different contract</button>
             </div>
             {detected.fields.length>0 && <>
               {previews.length>0 && <div style={{marginBottom:14}}>
-                <div style={label}>We found these signing spots — check they look right before sending. <b>Tap a page to zoom.</b></div>
+                <div style={label}>We found these signing spots, check they look right before sending. <b>Tap a page to zoom.</b></div>
                 <div style={{display:"flex",gap:10,overflowX:"auto",paddingBottom:4}}>
                   {previews.map((pv,idx)=><div key={pv.page} style={{flex:"0 0 auto"}}>
                     <img src={pv.url} alt={"Page "+pv.page} onClick={()=>setZoomPv(idx)} style={{width:Math.min(pv.w,250),borderRadius:8,border:`1px solid ${SAND_D}`,display:"block",cursor:"zoom-in"}}/>
@@ -9047,7 +9047,7 @@ function ProposalView({ d }){
           loaded at the app root via @font-face, so no external font <link> is needed here. */}
       <style>{PP_CSS}</style>
 
-      {/* 1 — hero */}
+      {/* 1, hero */}
       <div className="sec blue"><div className="col">
         <div className="top">
           <img className="wm" src={WM} alt="Savvi"/>
@@ -9068,7 +9068,7 @@ function ProposalView({ d }){
         <p style={{fontSize:15,marginBottom:0}}>{heroPara}</p>
       </div></div>
 
-      {/* 2 — comps */}
+      {/* 2, comps */}
       <div className="sec cream"><div className="col">
         <h2>What&rsquo;s sold<br/>nearby.</h2>
         <p className="sub">Apartments like yours, sold in {d.suburb||"the area"} this year.</p>
@@ -9082,7 +9082,7 @@ function ProposalView({ d }){
         {d.compsNote&&<p style={{marginTop:22,fontSize:14}}>{d.compsNote}</p>}
       </div></div>
 
-      {/* 3 — method */}
+      {/* 3, method */}
       <div className="sec espr"><div className="col">
         <h2>How we&rsquo;d<br/>sell it.</h2>
         <p className="sub">{m.twostage?"Two stages. Around half of everything we list sells in the first, before it reaches the open market.":"One focused campaign, managed end to end from launch through to sale."}</p>
@@ -9102,7 +9102,7 @@ function ProposalView({ d }){
         <p style={{fontSize:14.5,marginBottom:0}} className="mut">All of that before a cent of advertising is spent.</p>
       </div></div>
 
-      {/* 4 — staging (optional) */}
+      {/* 4, staging (optional) */}
       {d.staging?.on&&<div className="sec espr"><div className="col">
         <h2>Should we<br/>style it?</h2>
         <p className="serif" style={{fontSize:24,marginBottom:16}}>Yes.</p>
@@ -9115,7 +9115,7 @@ function ProposalView({ d }){
         <div className="cost" style={{borderTop:"1px solid var(--ln)",borderBottom:0}}><div><div className="cl">Furniture hire</div><div className="cs">Five weeks, delivered and collected. Paid direct to them, nothing in it for us.</div></div><div className="cv">{ppFmt$(d.staging.cost)||"$3,500"}</div></div>
       </div></div>}
 
-      {/* 5 — why it works */}
+      {/* 5, why it works */}
       <div className="sec espr"><div className="col">
         <h2>Why it works.</h2>
         <p className="sub">Apartments only, across Melbourne&rsquo;s eastern suburbs, for over fifteen years.</p>
@@ -9132,7 +9132,7 @@ function ProposalView({ d }){
         <p style={{marginTop:18,marginBottom:0}}>If the other agents you are speaking to are carrying two and three million dollar houses, that is where their week goes. Savvi exists because of it, and your apartment is the biggest thing on our desk.</p>
       </div></div>
 
-      {/* 6 — calendar */}
+      {/* 6, calendar */}
       <div className="sec cream"><div className="col">
         <h2>What happens,<br/>and when.</h2>
         <p className="sub">{m.twostage?"Six weeks from go to sold, if it runs the full distance.":"Five weeks from launch to sold."}</p>
@@ -9152,7 +9152,7 @@ function ProposalView({ d }){
         </div>
       </div></div>
 
-      {/* 7 — costs + fee */}
+      {/* 7, costs + fee */}
       <div className="sec espr"><div className="col">
         <h2>What it costs.</h2>
         {costRows.map((r,i)=>(
@@ -9165,7 +9165,7 @@ function ProposalView({ d }){
         <div className="feebox"><div className="lbl">{feeLbl}</div><div className="fv">{feeStr}</div><p style={{margin:0,fontSize:15}}>Payable on settlement, out of the proceeds. Nothing if it does not sell.</p></div>
       </div></div>
 
-      {/* 8 — team */}
+      {/* 8, team */}
       <div className="sec blue"><div className="col">
         <h2>Who you&rsquo;re<br/>dealing with.</h2>
         {team.map((t,i)=>(
@@ -9194,7 +9194,7 @@ function propSuburb(addr){ const a=String(addr||""); let m=a.match(/,\s*([^,]+?)
 // Default agency fee by price bracket (spec table; $650-750k=2.2, $750-800k=2.0 per Luke).
 function feeForPrice(v){ const n=Number(String(v==null?"":v).replace(/[^0-9.]/g,""))||0; if(!n) return "2"; if(n<500000) return "2.5"; if(n<650000) return "2.2"; if(n<750000) return "2.2"; if(n<800000) return "2.0"; return "1.85"; }
 const PP_COMP_METHODS=["Private sale","Auction","Sold before auction","Expressions of interest"];
-// Sample proposal (the template's Auburn Road example) — seeds the builder and the #ppreview route.
+// Sample proposal (the template's Auburn Road example), seeds the builder and the #ppreview route.
 const PP_SAMPLE={
   address:"2/178 Auburn Road", suburb:"Hawthorn", vendorNames:"Sarah & James",
   beds:"3", baths:"1", car:"1", sqm:"94", floorNote:"Top floor",
@@ -9375,7 +9375,7 @@ function ProposalSheet({ open, onClose, agentName }){
 export default function App(){
   // Only treat a STILL-LIVE signed token as "logged in" on mount. An expired/stale stored token must
   // go straight to the PIN screen, not flash the app for a split second and then fire a doomed data
-  // burst whose "unauthorized" bounces us back to PIN — that flash + bounce is the logout complaint.
+  // burst whose "unauthorized" bounces us back to PIN, that flash + bounce is the logout complaint.
   // DEV-only visual-preview bypass: open the app at #mob with demo data and no PIN, so the
   // phone screens can be design-reviewed without a login. import.meta.env.DEV is statically
   // false in the production bundle, so this whole branch is dead-code-eliminated at build.
@@ -9383,7 +9383,7 @@ export default function App(){
   const[agentName,setAgentName]=useState(()=> _devPreview ? "Luke" : (_tokLiveLocally(SESSION_TOKEN) ? (_storeGet("savvi_who")||_whoFromTok(SESSION_TOKEN)||"") : ""));
   const[screen,setScreen]=useState("home");
   // Desktop CRM: on a genuinely wide screen (computer), show a HubSpot-style CRM shell
-  // instead of the phone layout. A phone in portrait is ≤460px — well under this — so the
+  // instead of the phone layout. A phone in portrait is ≤460px, well under this, so the
   // phone experience is completely untouched. ≥1000px = computer.
   // Optional ?view=mobile / ?view=desktop override. Lets a design-review tool (or Luke)
   // force either layout regardless of the browser's width, so the SAME login/link can be
@@ -9410,11 +9410,11 @@ export default function App(){
   // phone width. "Opens" stays the fast field flow (the phone app) below. Remembered per device.
   const[mtab,setMtabRaw]=useState(()=>{ try{ const s=localStorage.getItem("savvi_mtab"); return ["today","opens","targets","listings","more","contacts"].includes(s)?s:"today"; }catch(e){ return "today"; } });
   const setMtab=useCallback((t)=>{ setMtabRaw(t); try{ localStorage.setItem("savvi_mtab",t); }catch(e){} },[]);
-  // Mount the mobile CRM shell lazily (its first getCrmIndex is heavy) — only once the agent opens
+  // Mount the mobile CRM shell lazily (its first getCrmIndex is heavy), only once the agent opens
   // a CRM tab; keep it mounted thereafter (hidden on Opens) so switching back is instant.
   const[mcrmMounted,setMcrmMounted]=useState(false);
   useEffect(()=>{ if(!isDesktop && mtab!=="opens") setMcrmMounted(true); },[isDesktop,mtab]);
-  const[homeTab,setHomeTab]=useState("opens"); // opens | match — swipeable tabs on the home screen
+  const[homeTab,setHomeTab]=useState("opens"); // opens | match, swipeable tabs on the home screen
   // Active listings under the opens collapse by default (Luke: they're rarely needed and push the
   // authority/contract buttons far down). Choice persists per device; a search force-expands them.
   const[showActive,setShowActive]=useState(()=>{ try{ return localStorage.getItem("savvi_show_active")==="1"; }catch(e){ return false; } });
@@ -9438,7 +9438,7 @@ export default function App(){
   const[buyersLoading,setBuyersLoading]=useState(false);
   const[showAdd,setShowAdd]=useState(false);
   const[showDetail,setShowDetail]=useState(false);
-  const[bFilters,setBFilters]=useState([]); // active keys: hot|watching|cool|contract|repeat (empty = all) — desktop CRM
+  const[bFilters,setBFilters]=useState([]); // active keys: hot|watching|cool|contract|repeat (empty = all), desktop CRM
   const[bView,setBView]=useState("interest"); // phone buyer-list view: interest|inspections|contracts|enquiries
   const[pFilter,setPFilter]=useState({}); // phone open-screen multi-select filter: {hot,watching,cool,none,contract,offer,open:<id>}
   const[propOpens,setPropOpens]=useState([]);   // all opens for the current property (for the Inspections view grouping)
@@ -9503,7 +9503,7 @@ export default function App(){
   const today=new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long",timeZone:"Australia/Melbourne"});
   // Both agents see all opens, but FINISHED days drop off: anything before today, and
   // yesterday's from midday Melbourne time (Luke: "remove Thursday opens off the dashboard
-  // on a Friday lunchtime" — the morning after is still follow-up time). If nothing current
+  // on a Friday lunchtime", the morning after is still follow-up time). If nothing current
   // is loaded yet (Mon/Tue before Box+Dice has the new times) keep last week's, flagged stale.
   const visibleOpens = (() => {
     const today = melbToday();
@@ -9517,7 +9517,7 @@ export default function App(){
   const propAll=openHome?(propBuyers[openHome.id]||[]):[];
   const propExtra=propAll.filter(b=>!pb.some(x=>(x.contactId&&x.contactId===b.contactId)||x.id===b.id));
   // Online enquiries (REA/Domain) are lower-priority than people who've physically
-  // inspected — split them into their own subsection + filter, and keep them out of
+  // inspected, split them into their own subsection + filter, and keep them out of
   // the main buyer lists and counts.
   const enquiries=propAll.filter(b=>b.isEnquiry);
   const propReal=propAll.filter(b=>!b.isEnquiry);
@@ -9534,7 +9534,7 @@ export default function App(){
   const VIEW_LABEL={interest:"Interest",inspections:"Inspections",contracts:"Contracts",enquiries:"Enquiries"};
   // Sort used by the "everyone" views (Interest / Inspections).
   const viewSort = bView==="inspections" ? byInspection : byInterest;
-  // Multi-select filter (interest / contract / which open) — narrows whatever view shows.
+  // Multi-select filter (interest / contract / which open), narrows whatever view shows.
   // Within a facet = OR (Hot OR Watching); across facets = AND (warm AND contract AND this open).
   const _pfK=Object.keys(pFilter).filter(k=>pFilter[k]);
   const _pfInt=_pfK.filter(k=>k==="hot"||k==="watching"||k==="cool"||k==="none");
@@ -9574,12 +9574,12 @@ export default function App(){
           <div className="bs">{b.mobile}{b.time?` · ${b.time}`:""}</div>
           <div style={{display:"flex",flexWrap:"wrap",gap:4}}>
             {b.isEnquiry&&<span className="sms-badge" style={{background:"color-mix(in srgb,var(--savvi-sky) 22%,transparent)",color:"var(--ink)"}}>Online enquiry</span>}
-            {b._error&&<span className="sms-badge" style={{background:"#FDECEA",color:"#C0392B"}}>⚠ Not saved — re-add</span>}
+            {b._error&&<span className="sms-badge" style={{background:"#FDECEA",color:"#C0392B"}}>⚠ Not saved, re-add</span>}
             {b._pending&&!b._error&&<span className="sms-badge" style={{background:LINEN,color:BROWN_L}}>Saving…</span>}
             {b.contractSent&&(()=>{
               // Once the buyer clicks through to VIEW the contract, the green pill shows the
               // MOST RECENT view (date + time) and how many times, instead of the send date
-              // (Luke, 12 Oct). GENUINE CLICKS ONLY — email "opened" pixels are ignored because
+              // (Luke, 12 Oct). GENUINE CLICKS ONLY, email "opened" pixels are ignored because
               // Apple Mail / Gmail auto-open mail and inflate the count. Falls back to the send
               // date until the first real click. Covers every listing (shared buyer card).
               const views=contractClicks(b.contractOpens,b.resendId);
@@ -9601,7 +9601,7 @@ export default function App(){
 
   // Session watchdog: if any backend call returns "unauthorized" (token expired,
   // or n8n restarted and dropped its session store), drop straight to the PIN
-  // screen so the agent knows to log back in — never a silent, empty app.
+  // screen so the agent knows to log back in, never a silent, empty app.
   useEffect(()=>{
     if(_devPreview) return; // DEV preview: keep the demo session alive even when backend calls 401
     onUnauthorized = ()=>{ logout(); setAgentName(""); setScreen("home"); };
@@ -9621,7 +9621,7 @@ export default function App(){
       }catch(e){}
       if(!hadCache) setLoading(true);
       setLoadErr("");
-      // Only this-week opens are needed to render the home screen — fetch them
+      // Only this-week opens are needed to render the home screen, fetch them
       // first. Box+Dice listings load in the background (only used later for the
       // "add from listings" flow), so the opens list no longer waits on them.
       const r = await Attio.getOpenHomesThisWeek();
@@ -9672,7 +9672,7 @@ export default function App(){
   // Merge fresh Attio buyers into state WITHOUT dropping optimistic rows (a buyer just
   // registered here that hasn't finished persisting yet). Keyed by contactId/id.
   // Guard optimistic edits (interest / notes / contract-sent) against a background refresh
-  // that reads Attio BEFORE the write has propagated — without this, a refresh overwrote the
+  // that reads Attio BEFORE the write has propagated, without this, a refresh overwrote the
   // change you just made with the old server value, so it only "took" after leaving and
   // re-entering. Edits from the last 60s are re-applied on top of any fresh server row.
   const recentEdits=useRef({}); // key(contactId|id) -> { interest?, contractSent?, contractSentTime?, addedNotes:[{ts,text}], ts }
@@ -9728,12 +9728,12 @@ export default function App(){
     }
     if(!hadCache) setBuyersLoading(true);
     // Refresh fresh from the backend in the BACKGROUND so another agent's registrations show
-    // up — without blocking the paint, and without nuking the whole-CRM cache (that keeps the
+    // up, without blocking the paint, and without nuking the whole-CRM cache (that keeps the
     // NEXT listing's instant paint fast). This is what cut open-a-listing from 3-6s to instant.
     Attio.getBuyersFor(oh.id, oh.propertyId).then(r=>{ if(r&&r.ok) applyFreshBuyers(oh.id,r); }).catch(()=>{}).finally(()=>setBuyersLoading(false));
   };
 
-  // Manual refresh (tap ↻) — pulls the very latest buyers for the current open.
+  // Manual refresh (tap ↻), pulls the very latest buyers for the current open.
   const refreshBuyers=useCallback(async()=>{
     if(!openHome||openHome._demo)return;
     invalidateBuyerCache();
@@ -9744,7 +9744,7 @@ export default function App(){
   },[openHome,buyers]);
 
   // Keep the open you're in fresh so another agent's notes / interest changes appear
-  // without leaving and coming back — every 60s while the app is foregrounded, plus on
+  // without leaving and coming back, every 60s while the app is foregrounded, plus on
   // refocus. The recent-edit overlay above stops this reverting your own just-made change.
   useEffect(()=>{
     if(!openHome||openHome._demo||isDemo) return;
@@ -9782,14 +9782,14 @@ export default function App(){
     if(!openHome||openHome._demo||openHome._listing||isDemo) return;
     const end=openEndAt(openHome); if(!end) return;
     const delay=(end.getTime()-60000)-Date.now(); // ~1 min before the scheduled end
-    if(delay<-10*60000) return; // open ended well over 10 min ago — skip
+    if(delay<-10*60000) return; // open ended well over 10 min ago, skip
     const t=setTimeout(()=>genVendor(openHome), Math.max(1000,delay));
     return ()=>clearTimeout(t);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[openHome?.id,isDemo]);
 
   // Fetch this property's full open-home list (past + upcoming) when the Inspections view is
-  // opened — it groups buyers under each dated inspection session.
+  // opened, it groups buyers under each dated inspection session.
   // Loaded on open-enter (not just the Inspections view) so the "Came through which open"
   // filter chips are ready the moment the Filter dropdown is opened.
   useEffect(()=>{
@@ -9801,7 +9801,7 @@ export default function App(){
   },[openHome?.id]);
 
   // "Add to this open" (buyer card): someone already on the listing from an earlier open or
-  // an enquiry has turned up again — create their inspection for THIS open (a repeat visit,
+  // an enquiry has turned up again, create their inspection for THIS open (a repeat visit,
   // interest carried over, no welcome SMS), log it, then reload so they show under "At this open".
   const checkInBuyer=useCallback(async(pid,b,target)=>{
     const propId2=openHome?.propertyId||openHome?.id;
@@ -9819,7 +9819,7 @@ export default function App(){
     return {ok:true};
   },[openHome,agentName,refreshBuyers]);
 
-  // Take a buyer OFF one specific open (a mis-add) — deletes just that open's inspection
+  // Take a buyer OFF one specific open (a mis-add), deletes just that open's inspection
   // record; their other opens, notes and the contact stay. Uses insByOpen from the card.
   const removeFromOpen=useCallback(async(pid,buyer,openHomeId)=>{
     const inspId=buyer?.insByOpen?.[openHomeId];
@@ -9846,11 +9846,11 @@ export default function App(){
     return {ok:true};
   },[openHome,agentName,refreshBuyers]);
 
-  // All mutations take explicit propId — no stale closure risk
+  // All mutations take explicit propId, no stale closure risk
   const updateInterest=useCallback((pid,id,val)=>{
     if(!pid)return;
     setBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(b=>b.id===id?{...b,interest:val}:b);return u;});
-    // Also update propBuyers — the listing's buyer list reads from this, so without it the
+    // Also update propBuyers, the listing's buyer list reads from this, so without it the
     // interest change didn't show on the property until a full reload (Luke's live-update bug).
     setPropBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(b=>b.id===id?{...b,interest:val}:b);return u;});
     recordEdit([id],{interest:val});
@@ -9879,13 +9879,13 @@ export default function App(){
     }
   },[isDemo,buyers]);
 
-  // Reel link saved on the open screen — reflect it on the open in state + cache so
+  // Reel link saved on the open screen, reflect it on the open in state + cache so
   // the very next registration SMS includes it (Attio write already done in ReelLink).
   const updateOpenReel=useCallback((openId,url)=>{
     setOpenHome(p=>p&&p.id===openId?{...p,igUrl:url}:p);
     setOpenHomes(prev=>{const u=prev.map(o=>o.id===openId?{...o,igUrl:url}:o); try{localStorage.setItem("savvi_opens",JSON.stringify(u));}catch(e){} return u;});
   },[]);
-  // Reel link saved on a listing card — reflect it on the listing in state.
+  // Reel link saved on a listing card, reflect it on the listing in state.
   const updateListingReel=useCallback((pid,url)=>{
     setAllListings(prev=>prev.map(p=>((p.propertyId||p.id)===pid?{...p,igUrl:url}:p)));
   },[]);
@@ -9938,7 +9938,7 @@ export default function App(){
     setTimeout(()=>setShowCtr(true),220);
     if(b.mobile && openHome?.contractUrl){
       // Send a Savvi tracking link (logs each open, then redirects to the PDF) so text
-      // contracts get the same opened/last-viewed tracking as emailed ones — falls back
+      // contracts get the same opened/last-viewed tracking as emailed ones, falls back
       // to the raw URL for a not-yet-synced local buyer with no inspection id.
       const trackUrl = (!isDemo && b._attioInspectionId) ? `https://go.getsavvi.com.au/c/${b._attioInspectionId.slice(0,13)}` : openHome.contractUrl;
       const ctrMsg = buildContractSms({ firstName:(b.name||"").split(" ")[0], address:openHome.address, contractUrl:trackUrl, agent:agentName });
@@ -10045,11 +10045,11 @@ export default function App(){
   // (a note the auto-send workflow watches for) and text a quick acknowledgement.
   const requestContract=useCallback((pid,buyer)=>{
     if(!pid||!buyer)return;
-    addNote(pid,buyer.id,"Contract requested — will send the contract of sale as soon as it's uploaded to this listing.");
+    addNote(pid,buyer.id,"Contract requested, will send the contract of sale as soon as it's uploaded to this listing.");
     if(!isDemo&&buyer.mobile){
       const first=(buyer.name||"").split(" ")[0]||"there";
       const sig=smsSig(agentName);
-      MM.sendMessage({ toPhone:buyer.mobile, agent:agentName, message:`Hi ${first},\n\nThanks — I'll send the contract of sale for ${openHome?.address||"the property"} through to you as soon as it's ready.\n\nThanks,\n${sig}` }).catch(()=>{});
+      MM.sendMessage({ toPhone:buyer.mobile, agent:agentName, message:`Hi ${first},\n\nThanks, I'll send the contract of sale for ${openHome?.address||"the property"} through to you as soon as it's ready.\n\nThanks,\n${sig}` }).catch(()=>{});
     }
   },[isDemo,agentName,openHome,addNote]);
 
@@ -10075,12 +10075,12 @@ export default function App(){
     const noteObj={ id:"n"+Date.now(), text:noteText, ts:noteTs, agent:agentFull };
     const noteLine=`${noteTs}\t${agentFull}\t${noteText}`;
     const enc=n=>(n.ts&&/^\d{4}-/.test(n.ts))?`${n.ts}\t${n.agent||""}\t${n.text}`:n.text;
-    // Dedup — already registered against THIS property?
+    // Dedup, already registered against THIS property?
     const existing=(propBuyers[pid]||[]).find(b=>
       (enq.mobile&&digits(b.mobile)&&digits(b.mobile)===digits(enq.mobile)) ||
       (enq.email&&b.email&&String(b.email).toLowerCase()===String(enq.email).toLowerCase()));
     let contactId=existing?existing.contactId:null, inspectionId=existing?existing._attioInspectionId:null, rowId;
-    // Resolved identity for the row + reply — starts from whatever the AI parsed off the
+    // Resolved identity for the row + reply, starts from whatever the AI parsed off the
     // screenshot, then gets filled in from the matched CRM buyer. A screenshot of a bare
     // "send me the Section 32" text has no name in it, so without this the row showed a
     // nameless "Enquiry" sitting next to that same person = looked like a duplicate mobile.
@@ -10093,7 +10093,7 @@ export default function App(){
       setPropBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(addNote);return u;});
       setBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(addNote);return u;});
       if(!isDemo&&inspectionId) Attio.updateInspection(inspectionId,{notes:[...(existing.notes||[]),noteObj].map(enc).join("\n---\n")}).catch(()=>{});
-      done.push(`${first} was already registered here — added their enquiry note`);
+      done.push(`${first} was already registered here, added their enquiry note`);
     } else {
       if(!isDemo){
         let found=enq.mobile?await Attio.findPersonByPhone(enq.mobile).catch(()=>null):null;
@@ -10106,10 +10106,10 @@ export default function App(){
       rowId=inspectionId||("local"+Date.now());
       // Build with the note included so it flags as an enquiry (isEnquiry) right away.
       const row=normBuyer({ id:rowId, contactId, _attioInspectionId:inspectionId, name:rName||"Enquiry", mobile:enq.mobile||"", email:rEmail||"", interest:"", notes:noteLine });
-      // Enquiries live at property level (Enquiries filter) — NOT counted "at this open".
+      // Enquiries live at property level (Enquiries filter), NOT counted "at this open".
       setPropBuyers(p=>({...p,[pid]:[row,...(p[pid]||[])]}));
       invalidateBuyerCache();
-      done.push(rName?(matchedExisting?`Matched to ${rName.split(" ")[0]} in the CRM — logged their enquiry`:`Logged ${rName.split(" ")[0]}'s enquiry on this listing`):"Registered as an enquiry on this listing");
+      done.push(rName?(matchedExisting?`Matched to ${rName.split(" ")[0]} in the CRM, logged their enquiry`:`Logged ${rName.split(" ")[0]}'s enquiry on this listing`):"Registered as an enquiry on this listing");
     }
 
     // Auto-reply text
@@ -10121,7 +10121,7 @@ export default function App(){
     // if they asked to be texted in their message, or if there's no email on file.
     if(enq.wantsContract){
       if(!openHome?.contractUrl){
-        done.push("⚠️ No contract on file for this listing yet — send it once it's uploaded");
+        done.push("⚠️ No contract on file for this listing yet, send it once it's uploaded");
       } else if(isDemo){
         done.push("Contract ready to send (demo mode)");
       } else {
@@ -10141,7 +10141,7 @@ export default function App(){
             .then(res=>{ if(inspectionId) Attio.updateInspection(inspectionId,{contractSent:true,contractSentTime:t,...(res&&res.id?{resendId:res.id}:{})}).catch(()=>{}); }).catch(()=>{});
           mark(); done.push(`Emailed the contract to ${enq.email}`);
         } else {
-          done.push("⚠️ No email or mobile captured — add one to send the contract");
+          done.push("⚠️ No email or mobile captured, add one to send the contract");
         }
       }
     }
@@ -10162,7 +10162,7 @@ export default function App(){
       const brief="[Buyer brief] Budget "+(g.budgetLow||"?")+" - "+(g.budgetHigh||"?")+". Areas: "+((g.suburbs||[]).join(", ")||"?")+". "+(g.beds||"?")+" bed. "+(g.requirements||"")+(g.questions?(" | Asked: "+g.questions):"");
       try{ const ins=await Attio.createInspection({contactId,interest:"watching",agent:agentName}); if(ins&&ins.ok&&ins.id){ genInspId=ins.id; Attio.updateInspection(ins.id,{notes:fmtDateTime()+"\t"+(agentName||"Savvi")+"\t"+brief}).catch(()=>{}); } }catch(e){}
       done.push("Saved "+(g.name||"the buyer")+" with their brief");
-    } else { done.push("⚠️ Couldn't save the buyer — add a name and a mobile or email"); }
+    } else { done.push("⚠️ Couldn't save the buyer, add a name and a mobile or email"); }
     const reply=(g.reply||"").trim();
     if(reply){
       const signed=reply+"\n"+(agentName||"Savvi");
@@ -10170,14 +10170,14 @@ export default function App(){
       // send fire-and-forget with no note, so there was no record of it (Luke, 6 Oct). Await the send
       // so the note reflects whether it actually went.
       const logReply=txt=>{ if(genInspId) Attio.updateInspection(genInspId,{notes:fmtDateTime()+"\t"+(agentName||"Savvi")+"\t"+txt}).catch(()=>{}); };
-      if(g.email){ const r=await call("sendEmail",{toEmail:g.email,subject:"Thanks for reaching out — Savvi",body:signed}).catch(()=>({ok:false})); const ok=r&&r.ok; done.push(ok?("Emailed the reply to "+g.email):"⚠️ The email didn't send"); logReply(ok?("Emailed reply to "+g.email+": "+reply):("Reply email FAILED to send: "+reply)); }
+      if(g.email){ const r=await call("sendEmail",{toEmail:g.email,subject:"Thanks for reaching out, Savvi",body:signed}).catch(()=>({ok:false})); const ok=r&&r.ok; done.push(ok?("Emailed the reply to "+g.email):"⚠️ The email didn't send"); logReply(ok?("Emailed reply to "+g.email+": "+reply):("Reply email FAILED to send: "+reply)); }
       else if(g.mobile){ const r=await MM.sendMessage({toPhone:g.mobile,message:reply,agent:agentName}).catch(()=>({ok:false})); const ok=r&&r.ok; done.push(ok?("Texted the reply to "+g.mobile):"⚠️ The text didn't send"); logReply(ok?("Texted reply to "+g.mobile+": "+reply):("Reply text FAILED to send: "+reply)); }
-      else { done.push("No email or mobile — reply not sent"); }
+      else { done.push("No email or mobile, reply not sent"); }
     }
     return { done, name:g.name, email:g.email, mobile:g.mobile };
   },[isDemo,agentName]);
   // Patch an optimistically-added buyer once its Attio write finishes (real ids), or
-  // flag it if the write failed — keyed by the temp id used at registration.
+  // flag it if the write failed, keyed by the temp id used at registration.
   const reconcileBuyer=useCallback((pid,tempId,patch)=>{
     if(!pid)return;
     setBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(b=>b.id===tempId?{...b,...patch}:b);return u;});
@@ -10233,14 +10233,14 @@ export default function App(){
   const fmtDay = dateStr => {
     if (!dateStr || dateStr === "unknown") return "Scheduled";
     try {
-      // Parse the YYYY-MM-DD as a plain calendar date (local midnight) — do NOT
+      // Parse the YYYY-MM-DD as a plain calendar date (local midnight), do NOT
       // force a +11:00 offset: in winter Melbourne is AEST (+10), so that offset
       // rolled the displayed day back by one.
       const [yy, mm, dd] = dateStr.split("-").map(Number);
       const d = new Date(yy, (mm || 1) - 1, dd || 1);
       const today = melbToday();
       const todayFmt = d.toLocaleDateString("en-AU", { weekday:"long", day:"numeric", month:"long" });
-      if (dateStr === today) return "Today — " + todayFmt;
+      if (dateStr === today) return "Today, " + todayFmt;
       return todayFmt;
     } catch { return dateStr; }
   };
@@ -10260,7 +10260,7 @@ export default function App(){
 
     {isDesktop&&<DesktopCRM agentName={agentName} opens={visibleOpens} openDays={openDays} opensByDay={opensByDay} opensStale={opensStale} allListings={allListings} listingsOnly={listingsOnly} propIndex={propIndex} onOpenContact={openContact} onLogout={()=>{logout();setAgentName("");}} searchLoadingId={searchLoadingId} crm={crm}/>}
 
-    {/* Mobile CRM shell (Today/To-do/Contacts/More/Targets) — hidden while Opens (the field flow) is active */}
+    {/* Mobile CRM shell (Today/To-do/Contacts/More/Targets), hidden while Opens (the field flow) is active */}
     {!isDesktop&&mcrmMounted&&<div className="svm-host" style={{display:(mtab==="opens"||(mtab==="listings"&&screen==="open"))?"none":"block"}}>
       <MobileShell agentName={agentName} opens={visibleOpens} allListings={allListings} propIndex={propIndex} onOpenContact={openContact} onLogout={()=>{logout();setAgentName("");}} crm={crm} mtab={mtab} setMtab={setMtab} searchLoadingId={searchLoadingId}/>
     </div>}
@@ -10430,7 +10430,7 @@ export default function App(){
         {openHome.auctionDate&&<div className="prop-sub" style={{color:"#FE5310",fontWeight:700,marginTop:2}}>Auction {fmtAuction(openHome.auctionDate)}</div>}
       </div>
       {/* Campaign-wide tally (Luke's call): everyone who has inspected at ANY open of this
-          listing, and hot/watching across all of them incl. enquiries — not just this session. */}
+          listing, and hot/watching across all of them incl. enquiries, not just this session. */}
       <div className="stats">
         <div className="st"><div className="sn">{propReal.length}</div><div className="sl">{openHome._listing?"Buyers":"Registered"}</div></div>
         <div className="st"><div className="sn h">{propAll.filter(b=>b.interest==="hot").length}</div><div className="sl">Hot</div></div>
@@ -10491,19 +10491,19 @@ export default function App(){
             <div className="sec-lbl" style={{padding:"2px 0 10px"}}>At this open{pbRealF.length?` · ${pbRealF.length}`:""}</div>
             {pbRealF.length===0&&!pfActive&&<div style={{textAlign:"center",padding:"36px 16px",color:BROWN_L}}>
               <div style={{width:34,height:34,margin:"0 auto 12px",border:`1.5px solid ${SAND_D}`,borderRadius:"50%"}}/>
-              <div style={{fontSize:14,lineHeight:1.5}}>No buyers yet — tap Add buyer to register the first.</div>
+              <div style={{fontSize:14,lineHeight:1.5}}>No buyers yet, tap Add buyer to register the first.</div>
             </div>}
             {pbRealF.slice().sort(byInterest).map(b=>rowOf(b,"o"))}
           </>}
           {(propExtraRealF.length>0||(openHome._listing&&!pfActive))&&<>
             <div className="sec-lbl" style={{padding:openHome._listing?"2px 0 4px":"20px 0 4px"}}>{openHome._listing?"Buyers · this property":"All buyers · this property"}</div>
-            <div style={{fontSize:12,color:BROWN_L,padding:"0 0 10px",lineHeight:1.4}}>Everyone registered to this property to date — call back, add notes or send a contract any day.</div>
-            {propExtraRealF.length===0&&openHome._listing&&!pfActive&&<div style={{textAlign:"center",padding:"30px 16px",color:BROWN_L}}><div style={{width:34,height:34,margin:"0 auto 12px",border:`1.5px solid ${SAND_D}`,borderRadius:"50%"}}/><div style={{fontSize:14,lineHeight:1.5}}>No buyers registered on this listing yet — tap Add buyer to add one.</div></div>}
+            <div style={{fontSize:12,color:BROWN_L,padding:"0 0 10px",lineHeight:1.4}}>Everyone registered to this property to date, call back, add notes or send a contract any day.</div>
+            {propExtraRealF.length===0&&openHome._listing&&!pfActive&&<div style={{textAlign:"center",padding:"30px 16px",color:BROWN_L}}><div style={{width:34,height:34,margin:"0 auto 12px",border:`1.5px solid ${SAND_D}`,borderRadius:"50%"}}/><div style={{fontSize:14,lineHeight:1.5}}>No buyers registered on this listing yet, tap Add buyer to add one.</div></div>}
             {propExtraRealF.slice().sort(byInterest).map(b=>rowOf(b,"p"))}
           </>}
           {enquiriesF.length>0&&<>
             <div className="sec-lbl" style={{padding:"24px 0 4px"}}>Enquiries · {enquiriesF.length}</div>
-            <div style={{fontSize:12,color:BROWN_L,padding:"0 0 10px",lineHeight:1.4}}>Online enquiries from realestate.com.au &amp; Domain — lower priority than buyers who've inspected.</div>
+            <div style={{fontSize:12,color:BROWN_L,padding:"0 0 10px",lineHeight:1.4}}>Online enquiries from realestate.com.au &amp; Domain, lower priority than buyers who've inspected.</div>
             {enquiriesF.map(b=>rowOf(b,"e"))}
           </>}
         </>}
@@ -10540,7 +10540,7 @@ export default function App(){
     </>}
 
     {/* ── SHEETS ── */}
-    {/* Thumb-reachable Add buyer — pinned to the frame on the open screen */}
+    {/* Thumb-reachable Add buyer, pinned to the frame on the open screen */}
     {!isDesktop&&(mtab==="opens"||mtab==="listings")&&screen==="open"&&<button onClick={()=>setShowAdd(true)} aria-label="Add buyer" style={{position:"absolute",right:18,bottom:`calc(84px + env(safe-area-inset-bottom,0px))`,zIndex:45,width:58,height:58,borderRadius:"50%",border:"none",background:"var(--savvi-brown)",color:"var(--savvi-butter)",boxShadow:"0 6px 18px rgba(49,30,16,.30)",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>
       <svg width="26" height="26" viewBox="0 0 24 24" fill="white"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
     </button>}
