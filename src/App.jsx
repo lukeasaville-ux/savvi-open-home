@@ -1325,9 +1325,9 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .pc-body{padding:11px 14px;}
 .pc-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:7px;}
 /* Time leads the card in PP Editorial (section 3.1): it is what an agent scans for. */
-.pc-time{font-family:var(--font-display);font-size:16.5px;font-weight:400;font-synthesis:none;letter-spacing:-.01em;color:${BROWN};line-height:1;}
+.pc-time{font-family:'Neue Haas Unica Pro',sans-serif;font-size:16.5px;font-weight:700;color:${BROWN};line-height:1;}
 .pc-addr{font-family:var(--font-display);font-size:14.5px;font-weight:700;color:${BROWN};line-height:1.2;margin-bottom:1px;}
-.pc-suburb{font-size:11.5px;color:${BROWN_L};}
+.pc-suburb{font-family:var(--font-display);font-size:12px;color:${BROWN_L};}
 .pc-chip{background:${LINEN};border:1px solid ${SAND_D};border-radius:var(--radius-sm);padding:5px 10px;font-size:11px;font-weight:600;color:${BROWN};white-space:nowrap;flex-shrink:0;}
 .pc-bot{display:flex;align-items:center;justify-content:space-between;padding-top:9px;border-top:1px solid ${SAND_D};}
 .pc-type{font-size:11.5px;color:${BROWN_M};}
