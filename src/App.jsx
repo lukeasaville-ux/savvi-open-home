@@ -4769,7 +4769,7 @@ const CRM_CSS = `
 .rec-head h2{font-family:var(--font-display);font-size:26px;font-weight:700;color:${ESPRESSO};margin:0;line-height:1.1;}
 .rec-head .meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:7px;}
 .rec-head .x{margin-left:auto;width:34px;height:34px;border-radius:50%;border:none;background:${SAND};color:${BROWN};font-size:16px;cursor:pointer;}
-.rec-body{flex:1;min-height:0;display:grid;grid-template-columns:320px minmax(0,1fr);gap:16px;padding:16px 24px 24px;overflow:hidden;}
+.rec-body{flex:1;min-height:0;display:grid;grid-template-columns:320px minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:16px;padding:16px 24px 24px;overflow:hidden;}
 .rec-col{min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding-right:2px;}
 .rec-sec{background:${WHITE};border:1px solid ${SAND_D};border-radius:13px;overflow:hidden;}
 .rec-sec .sh2{display:flex;align-items:center;gap:8px;padding:10px 14px 8px;font-size:10.5px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:${BROWN_L};}
