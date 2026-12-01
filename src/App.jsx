@@ -1210,6 +1210,14 @@ const DEMO_LISTINGS=[
   {id:"dl5",propertyId:"dl5",address:"9/5 Power Street",suburb:"Hawthorn",beds:1,baths:1,car:1,price:"$495k",statusText:"under offer",_demo:true},
   {id:"dl6",propertyId:"dl6",address:"2/178 Auburn Road",suburb:"Hawthorn East",beds:3,baths:1,car:1,price:"$1.1m–$1.2m",statusText:"current",_demo:true},
 ];
+// Demo targets snapshot so the Targets tab renders in DEV preview (real data needs a token).
+const DEMO_TARGETS={
+  team:{netComm:1060000,sales:92,totalValue:55936000},
+  agents:[
+    {code:"LS",name:"Luke",netComm:921000,sales:78,totalValue:48906000,listingsWon:88,avgNet:11800,avgPrice:627000,activeListings:16,offMktPct:35},
+    {code:"SR",name:"Sam",netComm:139000,sales:14,totalValue:7000000,listingsWon:15,avgNet:9900,avgPrice:500000,activeListings:4,offMktPct:28},
+  ],
+};
 const DEMO_BUYERS={"demo1":[
   {id:"b1",contactId:"c1",name:"Sarah Chen",mobile:"0412 345 678",email:"sarah.chen@gmail.com",interest:"hot",time:"10:04am",initials:"SC",col:"#C75B3A",contractSent:true,contractSentTime:"10:28am",offered:false,smsSent:true,aiProfile:null,firstSeen:"12 Feb 2025",notes:[{id:"n1",text:"First home buyer. Loves the reno — especially kitchen. Inspecting with partner David. Happy with price guide.",ts:"10:09am"}]},
   {id:"b2",contactId:"c2",name:"James Whitfield",mobile:"0423 456 789",email:"j.whitfield@me.com",interest:"watching",time:"10:11am",initials:"JW",col:"#5A7FBF",contractSent:false,contractSentTime:null,offered:false,smsSent:true,aiProfile:null,firstSeen:"3 Mar 2025",notes:[{id:"n2",text:"Investor. Owns 3 properties already. Thinks price is 20k too high.",ts:"10:15am"}]},
@@ -4849,7 +4857,7 @@ const SV_CSS = `
 .sv-agent .hero-val{font-family:var(--font-display);font-weight:400;font-synthesis:none;letter-spacing:-.01em;font-size:54px;line-height:.9;margin-top:8px;}
 .sv-agent .hero-sub{font-size:12px;color:var(--ink-muted);margin-top:7px;}
 .sv-stats{display:grid;grid-template-columns:1fr 1fr;gap:0 26px;border-top:1px solid var(--hairline-on-butter);margin-top:20px;}
-.sv-stats .st{display:flex;justify-content:space-between;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--hairline-on-butter);min-width:0;}
+.sv-stats .st{display:flex;justify-content:space-between;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--hairline-on-butter);min-width:0;background:transparent;text-align:left;}
 .sv-stats .st .v{font-size:16px;white-space:nowrap;}
 
 /* Panel */
@@ -5921,7 +5929,7 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
   const [lq,setLq]=useState("");                                           // Listings tab search
   const [gq,setGq]=useState(""); const [gqOpen,setGqOpen]=useState(false);  // universal search overlay
 
-  useEffect(()=>{ if(demoData) return; let on=true; (async()=>{ try{ const j=await call("getTargets"); if(on) setTdata(j&&j.ok?(j.data||null):null); }catch(e){ if(on) setTdata(null); } })(); return ()=>{on=false;}; },[]);
+  useEffect(()=>{ if(demoData) return; if(import.meta.env.DEV && (window.location.hash||"").startsWith("#mob")){ setTdata(DEMO_TARGETS); return; } let on=true; (async()=>{ try{ const j=await call("getTargets"); if(on) setTdata(j&&j.ok?(j.data||null):null); }catch(e){ if(on) setTdata(null); } })(); return ()=>{on=false;}; },[]);
   useEffect(()=>{ if(demoData) return; let on=true; (async()=>{ try{ const j=await call("getExchangedContracts"); if(on&&j&&j.ok&&Array.isArray(j.data)) setExch(j.data); }catch(e){} })(); return ()=>{on=false;}; },[]);
   const loadIndex=useCallback(async(force)=>{ if(demoData||indexing) return; if(!force&&index&&Date.now()-indexAt<60*1000) return; setIndexing(true); try{ const ix=await Attio.getCrmIndex(); if(ix){ setIndex(ix); setIndexAt(Date.now()); } }catch(e){} setIndexing(false); },[index,indexAt,indexing,demoData]);
   useEffect(()=>{ loadIndex(false); },[]);
