@@ -1945,7 +1945,7 @@ function AddSheet({open,onClose,openHome,onSave,onReconcile,agentName,propContac
             <div style={{flex:1}}><div className="lk-tag">Known buyer</div><div className="lk-nm">{c.name}</div><div className="lk-dt">{[c.mobile,c.email].filter(Boolean).join(" · ")||"no contact on file"}</div></div>
             <div className="lk-ar">→</div>
           </div>)}</div>}
-        {!nameSearching&&nameQ.trim().length>=2&&nameRes.length===0&&<div className="lk-none"><span style={{fontSize:19}}>🔍</span><span className="lk-nt">No buyer found matching <strong>{nameQ}</strong></span></div>}
+        {!nameSearching&&nameQ.trim().length>=2&&nameRes.length===0&&<div className="lk-none"><span className="lk-nt">No buyer found matching <strong>{nameQ}</strong></span></div>}
         <div className="fg" style={{paddingBottom:0}}><button className="btn-ghost" style={{margin:0}} onClick={()=>{setByName(false);setNameQ("");setNameRes([]);}}>← Back to mobile number</button></div>
       </>}
 
@@ -1953,7 +1953,7 @@ function AddSheet({open,onClose,openHome,onSave,onReconcile,agentName,propContac
         <div className="fg"><label className="fl">Mobile number</label>
           <input ref={ref} className="fi big" type="tel" placeholder="04XX XXX XXX"
             value={mobile} onChange={e=>setMobile(e.target.value)} autoComplete="off"/></div>
-        <div className="fg" style={{paddingTop:0,paddingBottom:0}}><button className="btn-ghost" style={{margin:0}} onClick={()=>setByName(true)}>👤 Find a repeat buyer by name instead</button></div>
+        <div className="fg" style={{paddingTop:0,paddingBottom:0}}><button className="btn-ghost" style={{margin:0}} onClick={()=>setByName(true)}>Find a repeat buyer by name instead</button></div>
         {searching&&<div className="lk-searching"><span className="sp-sm"/>Searching contacts…</div>}
         {!searching&&match&&<><div className="lk">
           <div className="lk-card" onClick={()=>pick(match)}>
@@ -1965,7 +1965,7 @@ function AddSheet({open,onClose,openHome,onSave,onReconcile,agentName,propContac
           <div className="fg" style={{paddingBottom:0}}><button className="btn-ghost" style={{margin:0}} onClick={()=>{setSelected(null);setStep("newdetails");}}>Add as new contact</button></div>
         </>}
         {!searching&&noMatch&&!match&&<>
-          <div className="lk-none"><span style={{fontSize:19}}>🔍</span><span className="lk-nt">No match for <strong>{mobile}</strong> — new buyer</span></div>
+          <div className="lk-none"><span className="lk-nt">No match for <strong>{mobile}</strong> — new buyer</span></div>
           <div className="fg" style={{paddingBottom:0}}><button className="btn-dark" style={{margin:0,width:"100%"}} onClick={()=>{setSelected(null);setStep("newdetails");}}>Add details →</button></div>
         </>}
       </>}
@@ -2296,7 +2296,7 @@ function OpenListingInfo({ openHome, onContractUploaded }){
         </div>}
       </div>}
       {access&&<div style={{background:"#FBF0DC",border:`1px solid ${SAND_D}`,borderRadius:10,padding:"10px 13px",marginBottom:10}}>
-        <div style={{fontSize:10.5,fontWeight:800,color:"#B7770D",textTransform:"uppercase",letterSpacing:.6,marginBottom:3}}>🔑 Keysafe / access</div>
+        <div style={{fontSize:10.5,fontWeight:800,color:"#B7770D",textTransform:"uppercase",letterSpacing:.6,marginBottom:3}}>Keysafe / access</div>
         <div style={{fontSize:13.5,fontWeight:700,color:ESPRESSO,lineHeight:1.45,whiteSpace:"pre-wrap"}}>{access}</div>
       </div>}
       {!contractUrl&&onContractUploaded&&pid&&<div style={{marginBottom:10}}><div style={{fontSize:12,color:BROWN_L,marginBottom:6}}>No contract on this listing yet. Add the PDF and it's ready to send straight away.</div><ContractUpload propertyId={pid} onUploaded={onContractUploaded}/></div>}
@@ -2324,7 +2324,7 @@ function ContractBox({ buyer, propId, onSendContract, onTextContract, hasContrac
     }
   }, [buyer?.resendId, buyer?.contractSent]);
 
-  const statusIcon  = s => ({ delivered:"✅", opened:"👁", clicked:"🔗", bounced:"❌" }[s] || "📨");
+  const statusIcon  = s => ({ delivered:"✓", opened:"◉", clicked:"↗", bounced:"✕" }[s] || "·");
   const statusLabel = s => ({ delivered:"Delivered", opened:"Delivered", clicked:"Contract link clicked", bounced:"Bounced" }[s] || "Sent");
   const fmtTime = ts => { if(!ts) return ""; const d=new Date(ts); if(isNaN(d.getTime())) return ts; try { return d.toLocaleString("en-AU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",hour12:true}); } catch { return ts; } };
 
@@ -2334,7 +2334,7 @@ function ContractBox({ buyer, propId, onSendContract, onTextContract, hasContrac
     const requested = (buyer?.notes||[]).some(n => /contract requested/i.test(n.text||""));
     return (
       <div className="ctr-box unsent">
-        <span style={{fontSize:20}}>{requested?"⏳":"📋"}</span>
+        <span style={{fontSize:20}}>{requested?"○":"▤"}</span>
         <div style={{flex:1}}>
           <div className="ctr-lbl unsent">{requested?"Contract requested":"No contract uploaded yet"}</div>
           <div className="ctr-sub">{requested?"We'll text it automatically once it's uploaded":"Log a request — it sends automatically once uploaded"}</div>
@@ -2379,7 +2379,7 @@ function ContractBox({ buyer, propId, onSendContract, onTextContract, hasContrac
   return (
     <div style={{margin:"0 16px 10px"}}>
       <div className="ctr-box sent" style={{marginBottom:0}}>
-        <span style={{fontSize:20}}>{viewed ? "👀" : "📄"}</span>
+        <span style={{fontSize:20}}>{viewed ? "◉" : "▤"}</span>
         <div style={{flex:1}}>
           {viewed ? <>
             <div className="ctr-lbl sent">{viewedLine}</div>
@@ -4106,7 +4106,7 @@ function BulkTextSheet({ open, onClose, buyers, agentName, label, address, subur
         </div>
         <div style={{padding:"8px 16px calc(12px + env(safe-area-inset-bottom,0px))",borderTop:`1px solid ${SAND_D}`}}>
           {progress&&<div style={{fontSize:12.5,color:BROWN_L,marginBottom:8,textAlign:"center"}}>Sending… {progress.done}/{progress.total}</div>}
-          <button onClick={()=>{ if(blocked)return; if(confirm){setConfirm(false);send();} else setConfirm(true); }} disabled={blocked} style={{width:"100%",padding:"15px",borderRadius:12,border:"none",background:blocked?SAND_D:(confirm?"#C0392B":BLUE_D),color:"#fff",fontSize:15,fontWeight:800,cursor:blocked?"default":"pointer"}}>{sending?"Sending…":confirm?`⚠️ Tap again to send to ${selected.length} buyer${selected.length===1?"":"s"}`:`Send ${what?what+" to ":"to "}${selected.length} buyer${selected.length===1?"":"s"}`}</button>
+          <button onClick={()=>{ if(blocked)return; if(confirm){setConfirm(false);send();} else setConfirm(true); }} disabled={blocked} style={{width:"100%",padding:"15px",borderRadius:12,border:"none",background:blocked?SAND_D:(confirm?"#C0392B":BLUE_D),color:"#fff",fontSize:15,fontWeight:800,cursor:blocked?"default":"pointer"}}>{sending?"Sending…":confirm?`Tap again to send to ${selected.length} buyer${selected.length===1?"":"s"}`:`Send ${what?what+" to ":"to "}${selected.length} buyer${selected.length===1?"":"s"}`}</button>
           {confirm&&!sending&&<button onClick={()=>setConfirm(false)} style={{width:"100%",marginTop:8,padding:"10px",borderRadius:10,border:"none",background:"transparent",color:BROWN_L,fontSize:13,fontWeight:700,cursor:"pointer"}}>Cancel</button>}
         </div>
       </>}
@@ -4370,7 +4370,7 @@ function BuyerMatch({ propIndex, agentName, initialQuery = "", autoRun = false, 
 
           {!done
             ? <button className="btn-dark" style={{ marginTop:12, ...(confirm&&!sending?{background:"#C0392B"}:{}) }} disabled={sending||!selected.length||!msg.trim()} onClick={()=>{ if(sending||!selected.length||!msg.trim())return; if(confirm){setConfirm(false);send();} else setConfirm(true); }}>
-                {sending ? <><span className="sp-sm"/>Sending {progress?`${progress.done}/${progress.total}`:""}…</> : confirm ? `⚠️ Tap again to send to ${selected.length} buyer${selected.length!==1?"s":""}` : `📲 Send to ${selected.length} buyer${selected.length!==1?"s":""}`}
+                {sending ? <><span className="sp-sm"/>Sending {progress?`${progress.done}/${progress.total}`:""}…</> : confirm ? `Tap again to send to ${selected.length} buyer${selected.length!==1?"s":""}` : `📲 Send to ${selected.length} buyer${selected.length!==1?"s":""}`}
               </button>
             : <button className="btn-cream" style={{ marginTop:8 }} onClick={()=>{ setDone(null); setProgress(null); }}>Send another message</button>}
         </div>
@@ -6325,7 +6325,7 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
         {!loading&&(()=>{
           // On the default "All" view, enquiries get their own labelled segment BELOW the inspections.
           const showEnqSeg = tf==="all" && enqRows.length>0;
-          if(tRows.length===0 && !showEnqSeg) return <div className="crm-empty"><div className="em">👥</div><div>{propAll.length?"No buyers match that filter.":"No buyers on this listing yet."}</div></div>;
+          if(tRows.length===0 && !showEnqSeg) return <div className="crm-empty"><div className="em" style={{display:"none"}}/><div>{propAll.length?"No buyers match that filter.":"No buyers on this listing yet."}</div></div>;
           const inspBody = (wview==="insp"&&wsOpens.length>0)
             ? (()=>{ const {gs,orphans}=inspGroups(); return <>
                 {gs.map(({o,bs})=><Fragment key={o.id}>
@@ -10605,7 +10605,7 @@ export default function App(){
 
     {/* ── SUCCESS: CONTRACT SENT ── */}
     <div className={`sov ${showCtr?"on":""}`}><div className="sc">
-      <div className="sic" style={{background:GRN_BG}}>{ctrChannel==="text"?"📱":"📨"}</div>
+      <div className="sic" style={{background:GRN_BG}}>{ctrChannel==="text"?"☎︎":"✉︎"}</div>
       <div className="sttl">Contract sent</div>
       <div className="ssub">{ctrChannel==="text"?`Texted to ${ctrBuyer?.name}.`:`Emailed to ${ctrBuyer?.name}.`}<br/>Logged in CRM automatically.</div>
       <div className="sflex"><button className="btn-cream" onClick={()=>setShowCtr(false)}>Close</button></div>
