@@ -1287,12 +1287,13 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .scr.ol{transform:translateX(-100%);opacity:0;pointer-events:none;}
 .scr.or{transform:translateX(100%);opacity:0;pointer-events:none;}
 /* status */
-.sbar{height:env(safe-area-inset-top,0);min-height:env(safe-area-inset-top,0);background:${ESPRESSO};position:sticky;top:0;z-index:50;}
-/* Phones: paint the iOS status-bar strip solid espresso ABOVE every screen, so iOS 26's
-   translucent (liquid-glass) status bar can never let the light app surface bleed through
-   behind the clock/battery. Fixed to the viewport top, mobile-only so the desktop centred
-   frame is untouched. Height collapses to 0 in plain Safari (no inset), so it's harmless there. */
-@media (max-width:759px){ .app::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:${ESPRESSO};z-index:70;pointer-events:none;} }
+/* The espresso strip behind the iOS status bar. In an installed app with the default
+   status-bar style the inset is 0, but WebKit (iOS 26/27) samples an opaque, full-width
+   sticky element at the very top and paints the status-bar strip that colour, killing its
+   liquid-glass frost. So floor the height at 12px: it stays espresso, seamless with the
+   espresso header below it, and gives WebKit a solid element to sample on the home screen.
+   In Safari/older installs the real inset (>12) wins, so nothing regresses. */
+.sbar{height:max(env(safe-area-inset-top,0px),12px);min-height:max(env(safe-area-inset-top,0px),12px);background:${ESPRESSO};position:sticky;top:0;z-index:50;}
 .sbar-t{color:${CREAM};font-weight:600;font-size:14px;}
 .sbar-i{display:flex;gap:6px;}.sbar-i svg{width:15px;height:15px;fill:${CREAM};}
 /* home */
@@ -5909,7 +5910,8 @@ const SV_MOBILE_CSS = `
 /* Bottom tab bar, a solid bar pinned flush to the bottom edge of the phone frame
    (#root is the positioned ancestor), spanning full width and filling the home-indicator
    safe area so it reads as part of the bottom of the screen, not floating above it. */
-.svm-tabbar{position:absolute;left:0;right:0;bottom:0;z-index:60;display:grid;grid-template-columns:repeat(5,1fr);align-items:stretch;padding:7px 2px calc(7px + env(safe-area-inset-bottom,0px));background:${ESPRESSO};box-shadow:0 -1px 0 color-mix(in srgb, ${CREAM} 12%, transparent);}
+.svm-tabbar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:460px;z-index:60;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;padding:8px 2px calc(8px + env(safe-area-inset-bottom,0px));background:${ESPRESSO};box-shadow:0 -1px 0 color-mix(in srgb, ${CREAM} 12%, transparent);}
+@media(min-width:760px){.svm-tabbar{max-width:700px;}}
 .svm-tabbar button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:5px 0 4px;background:none;border:none;color:${CREAM};opacity:.55;cursor:pointer;font-family:'Neue Haas Unica Pro',sans-serif;}
 .svm-tabbar button .ic{font-size:19px;line-height:1;}
 .svm-tabbar button .lb{display:block;font-size:10px;font-weight:600;letter-spacing:.01em;line-height:1;}
