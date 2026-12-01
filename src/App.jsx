@@ -1324,19 +1324,19 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 /* property card */
 /* Opens read as a divided list, not a stack of cards (section 8): no gap, a single hairline
    between rows, so more opens fit on one Saturday screen. */
-.pc{margin:0 16px 9px;background:${WHITE};border-radius:13px;overflow:hidden;cursor:pointer;border:1px solid ${SAND_D};box-shadow:0 1px 2px rgba(49,30,16,.05);transition:background .13s,box-shadow .13s;}
-.pc:active{background:${LINEN};}
+.pc{margin:0 16px 10px;background:${WHITE};border-radius:12px;overflow:hidden;cursor:pointer;border:1px solid #F0E4CA;box-shadow:none;transition:background .13s,border-color .13s;}
+.pc:active{background:#FFFBF2;}
 .pc-bar{display:none;}
 .pc-body{padding:11px 14px;}
 .pc-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:7px;}
 /* Time leads the card in PP Editorial (section 3.1): it is what an agent scans for. */
-.pc-time{font-family:'Neue Haas Unica Pro',sans-serif;font-size:13px;font-weight:700;color:${BROWN};line-height:1.3;white-space:nowrap;flex:none;}
-.pc-addr{font-size:15px;font-weight:700;color:${BROWN};line-height:1.25;margin-bottom:1px;letter-spacing:-.1px;}
-.pc-suburb{font-size:12.5px;font-weight:500;color:${BROWN_L};}
+.pc-time{font-family:'Neue Haas Unica Pro',sans-serif;font-size:12px;font-weight:700;color:#9A6A38;line-height:1;white-space:nowrap;flex:none;background:#FFFCF4;border:1px solid #E4D3B0;border-radius:6px;padding:4px 8px;}
+.pc-addr{font-size:15px;font-weight:700;color:#3A2416;line-height:1.25;margin-bottom:1px;letter-spacing:-.1px;}
+.pc-suburb{font-size:12.5px;font-weight:500;color:#A68E71;}
 .pc-chip{background:${LINEN};border:1px solid ${SAND_D};border-radius:var(--radius-sm);padding:5px 10px;font-size:11px;font-weight:600;color:${BROWN};white-space:nowrap;flex-shrink:0;}
-.pc-bot{display:flex;align-items:center;justify-content:space-between;padding-top:9px;border-top:1px solid ${SAND_D};}
-.pc-type{font-size:11.5px;color:${BROWN_M};}
-.pc-price{font-size:13px;font-weight:700;color:${BROWN};}
+.pc-bot{display:flex;align-items:center;justify-content:space-between;padding-top:9px;border-top:1px solid #F0E4CA;}
+.pc-type{font-size:11.5px;color:#A68E71;}
+.pc-price{font-size:13px;font-weight:700;color:#3A2416;}
 .pc-buyers{display:flex;align-items:center;gap:9px;font-size:11px;font-weight:600;color:${BROWN_M};}
 .pc-dot{width:5px;height:5px;border-radius:var(--radius-pill);background:${BROWN_M};}
 .pc-q{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;color:${BROWN};font-variant-numeric:tabular-nums;}
@@ -1345,6 +1345,8 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .pc-q.w i{background:${BROWN};}
 .pc-q.c i{background:transparent;box-shadow:inset 0 0 0 1.5px ${SAND_D};}
 .pc-q.c{color:${BROWN_M};font-weight:600;}
+.pc-dayhdr{display:inline-block;margin:6px 0 8px 16px;background:#F0E4CA;color:#6B4A2E;font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;padding:4px 10px;border-radius:5px;}
+.scr.scr-opens{background:#FFF8E6;}
 /* spinner */
 .sp{display:inline-block;width:20px;height:20px;border:2.5px solid ${SAND_D};border-top-color:${BLUE};border-radius:50%;animation:spin .8s linear infinite;}
 .sp-sm{display:inline-block;width:14px;height:14px;border:2px solid ${SAND_D};border-top-color:${BLUE};border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;margin-right:6px;}
@@ -10295,7 +10297,7 @@ export default function App(){
 
     {!isDesktop&&(mtab==="opens"||(mtab==="listings"&&screen==="open"))&&<>
     {/* ── HOME ── */}
-    <div className={`scr ${screen==="home"?"on":"ol"}`} onTouchStart={onHomeTouchStart} onTouchEnd={onHomeTouchEnd}>
+    <div className={`scr scr-opens ${screen==="home"?"on":"ol"}`} onTouchStart={onHomeTouchStart} onTouchEnd={onHomeTouchEnd}>
       <SBar/>
       <div className="home-hdr">
         <div className="hdr-top">
@@ -10335,9 +10337,7 @@ export default function App(){
         {openDays.filter(d=>opensByDay[d].some(_oMatch)).length>0&&<div className="sec-lbl">{opensStale?"Last Week's Open Homes":"This Week's Open Homes"}</div>}
         {openDays.filter(d=>opensByDay[d].some(_oMatch)).map(day => (
           <div key={day}>
-            <div style={{padding:"6px 20px 4px",fontSize:11,fontWeight:700,color:BROWN_M,textTransform:"uppercase",letterSpacing:.8}}>
-              {fmtDay(day)}
-            </div>
+            <div className="pc-dayhdr">{fmtDay(day)}</div>
             {opensByDay[day].filter(_oMatch).map(oh=><div key={oh.id} className="pc" onClick={()=>enterOpenHome(oh)}>
               <div className="pc-body">
                 <div className="pc-top">
