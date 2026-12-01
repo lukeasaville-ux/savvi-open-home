@@ -4771,6 +4771,10 @@ const CRM_CSS = `
 .rec-head .x{margin-left:auto;width:34px;height:34px;border-radius:50%;border:none;background:${SAND};color:${BROWN};font-size:16px;cursor:pointer;}
 .rec-body{flex:1;min-height:0;display:grid;grid-template-columns:320px minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:16px;padding:16px 24px 24px;overflow:hidden;}
 .rec-col{min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding-right:2px;}
+/* Sections must keep their natural height so the column scrolls. Without this they are
+   flex items whose overflow:hidden drops min-height to 0, so they collapse to the column
+   height and clip their own content (the timeline) instead of overflowing it. */
+.rec-col>.rec-sec{flex-shrink:0;}
 .rec-sec{background:${WHITE};border:1px solid ${SAND_D};border-radius:13px;overflow:hidden;}
 .rec-sec .sh2{display:flex;align-items:center;gap:8px;padding:10px 14px 8px;font-size:10.5px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:${BROWN_L};}
 .rec-sec .sh2 .lnk{margin-left:auto;font-size:11.5px;letter-spacing:0;text-transform:none;font-weight:700;color:${BLUE_D};cursor:pointer;}
