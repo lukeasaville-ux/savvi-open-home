@@ -1326,8 +1326,14 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .pc-bot{display:flex;align-items:center;justify-content:space-between;padding-top:10px;border-top:1px solid ${SAND_D};}
 .pc-type{font-size:12px;color:${BROWN_M};}
 .pc-price{font-size:13.5px;font-weight:700;color:${BROWN};}
-.pc-buyers{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:600;color:${BROWN_M};}
+.pc-buyers{display:flex;align-items:center;gap:9px;font-size:11px;font-weight:600;color:${BROWN_M};}
 .pc-dot{width:5px;height:5px;border-radius:var(--radius-pill);background:${BROWN_M};}
+.pc-q{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;color:${BROWN};font-variant-numeric:tabular-nums;}
+.pc-q i{width:7px;height:7px;display:inline-block;flex-shrink:0;}
+.pc-q.h i{background:var(--savvi-orange);}
+.pc-q.w i{background:${BROWN};}
+.pc-q.c i{background:transparent;box-shadow:inset 0 0 0 1.5px ${SAND_D};}
+.pc-q.c{color:${BROWN_M};font-weight:600;}
 /* spinner */
 .sp{display:inline-block;width:20px;height:20px;border:2.5px solid ${SAND_D};border-top-color:${BLUE};border-radius:50%;animation:spin .8s linear infinite;}
 .sp-sm{display:inline-block;width:14px;height:14px;border:2px solid ${SAND_D};border-top-color:${BLUE};border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;margin-right:6px;}
@@ -10312,7 +10318,7 @@ export default function App(){
                 <div className="pc-bot">
                   <span className="pc-type">{[oh.beds&&`${oh.beds}b`,oh.baths&&`${oh.baths}ba`,oh.car&&`${oh.car}c`].filter(Boolean).join(" · ")||"Apartment"}</span>
                   <span className="pc-price">{oh.price}</span>
-                  {allN(oh.id)>0&&<div className="pc-buyers"><div className="pc-dot"/>{allN(oh.id)} registered</div>}
+                  {allN(oh.id)>0&&(()=>{ const bs=buyers[oh.id]||[]; let h=0,w=0,c=0; bs.forEach(b=>{ const i=b.interest; if(i==="hot")h++; else if(i==="watching")w++; else c++; }); return <div className="pc-buyers">{h>0&&<span className="pc-q h"><i/>{h}</span>}{w>0&&<span className="pc-q w"><i/>{w}</span>}{c>0&&<span className="pc-q c"><i/>{c}</span>}</div>; })()}
                 </div>
               </div>
             </div>)}
@@ -10483,8 +10489,8 @@ export default function App(){
           {pfActive&&filteredBuyers.length===0&&enquiriesF.length===0&&<div style={{textAlign:"center",padding:"30px 16px",color:"#C0B8A8",fontSize:14}}>No buyers match this filter. <span onClick={()=>setPFilter({})} style={{color:BLUE_D,fontWeight:800,cursor:"pointer"}}>Clear</span></div>}
           {!openHome._listing&&(pbRealF.length>0||!pfActive)&&<>
             <div className="sec-lbl" style={{padding:"2px 0 10px"}}>At this open{pbRealF.length?` · ${pbRealF.length}`:""}</div>
-            {pbRealF.length===0&&!pfActive&&<div style={{textAlign:"center",padding:"36px 16px",color:"#C0B8A8"}}>
-              <div style={{fontSize:36,marginBottom:10}}>👥</div>
+            {pbRealF.length===0&&!pfActive&&<div style={{textAlign:"center",padding:"36px 16px",color:BROWN_L}}>
+              <div style={{width:34,height:34,margin:"0 auto 12px",border:`1.5px solid ${SAND_D}`,borderRadius:"50%"}}/>
               <div style={{fontSize:14,lineHeight:1.5}}>No buyers yet — tap Add buyer to register the first.</div>
             </div>}
             {pbRealF.slice().sort(byInterest).map(b=>rowOf(b,"o"))}
@@ -10492,7 +10498,7 @@ export default function App(){
           {(propExtraRealF.length>0||(openHome._listing&&!pfActive))&&<>
             <div className="sec-lbl" style={{padding:openHome._listing?"2px 0 4px":"20px 0 4px"}}>{openHome._listing?"Buyers · this property":"All buyers · this property"}</div>
             <div style={{fontSize:12,color:BROWN_L,padding:"0 0 10px",lineHeight:1.4}}>Everyone registered to this property to date — call back, add notes or send a contract any day.</div>
-            {propExtraRealF.length===0&&openHome._listing&&!pfActive&&<div style={{textAlign:"center",padding:"30px 16px",color:"#C0B8A8"}}><div style={{fontSize:36,marginBottom:10}}>👥</div><div style={{fontSize:14,lineHeight:1.5}}>No buyers registered on this listing yet — tap Add buyer to add one.</div></div>}
+            {propExtraRealF.length===0&&openHome._listing&&!pfActive&&<div style={{textAlign:"center",padding:"30px 16px",color:BROWN_L}}><div style={{width:34,height:34,margin:"0 auto 12px",border:`1.5px solid ${SAND_D}`,borderRadius:"50%"}}/><div style={{fontSize:14,lineHeight:1.5}}>No buyers registered on this listing yet — tap Add buyer to add one.</div></div>}
             {propExtraRealF.slice().sort(byInterest).map(b=>rowOf(b,"p"))}
           </>}
           {enquiriesF.length>0&&<>
