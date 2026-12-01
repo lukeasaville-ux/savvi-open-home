@@ -5201,7 +5201,17 @@ function crmBuildFeed(index, auctionByProp, isExchanged){
       // earlier offer/contract-reading chatter is stale. Show one "exchanged" row per property
       // and skip everything else for it.
       const ex=isExchanged&&isExchanged(i.address,i.suburb);
-      if(ex){ const key=i.propertyRef||streetLine(i.address,i.suburb); if(!exSeen.has(key)){ exSeen.add(key); const when=ex.completedAt||null; if(!when||now-new Date(when)<30*day) out.push({k:"exchanged",c,i,when:when||now,reason:"Contracts exchanged"}); } return; }
+      if(ex){
+        const key=i.propertyRef||streetLine(i.address,i.suburb);
+        // Attribute the exchange to the real signer. When the backend returns the buyer
+        // emails on the executed contract, tag ONLY the contact who actually signed, never
+        // an arbitrary other buyer at that address. With no email list (older data), fall
+        // back to the first contact at the property.
+        const emails=Array.isArray(ex.emails)?ex.emails:null;
+        const mine=emails&&emails.length?emails.includes(String(c.email||"").toLowerCase().trim()):true;
+        if(mine&&!exSeen.has(key)){ exSeen.add(key); const when=ex.completedAt||null; if(!when||now-new Date(when)<30*day) out.push({k:"exchanged",c,i,when:when||now,reason:"Contracts exchanged"}); }
+        return;
+      }
       const notes=i.notes||[];
       // 1) Contract opened (genuine link clicks only), EVERY recent open is logged here live,
       //    whether or not a call has been logged since. A note "Called since" just annotates it.
