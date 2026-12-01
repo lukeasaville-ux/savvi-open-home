@@ -1772,7 +1772,7 @@ function AiProfile({profile,onRegen,compact=false}){
       {compact&&profile&&!profile.loading&&pill}
       {profile&&!profile.loading&&<span className="ai-regen" onClick={onRegen}>Refresh ↻</span>}
     </div>
-    {!profile&&<span className="ai-empty">No notes on this contact yet — add one at any listing to build their profile.</span>}
+    {!profile&&<span className="ai-empty">No notes on this contact yet. Add one at any listing to build their profile.</span>}
     {profile?.loading&&<div className="ai-loading"><div className="sp-sm"/>Building profile…</div>}
     {profile&&!profile.loading&&<>
       {!compact&&pill}
@@ -2663,13 +2663,13 @@ function DetailSheet({open,onClose,buyer,openHome,propId,propIndex,opens,onUpdat
         <div style={{flex:1}}><div className="ci-l">MOBILE</div><div className="ci-v">{buyer.mobile||"—"}</div></div>
         {buyer.mobile&&<span className="ci-cp" onClick={e=>{e.preventDefault();e.stopPropagation();navigator.clipboard?.writeText(buyer.mobile).catch(()=>{});setCopied(true);setTimeout(()=>setCopied(false),1500);}}>{copied?"Copied ✓":"Copy"}</span>}
         {buyer.mobile&&<a href={`tel:${toE164AU(buyer.mobile)}`} onClick={()=>{setCallNote("");setCallOpen(true);}} style={{marginLeft:10,fontSize:12,fontWeight:700,color:"var(--ink)",textDecoration:"none"}}>Call</a>}
-        {buyer.mobile&&<a href={`sms:${toE164AU(buyer.mobile)}`} style={{marginLeft:10,fontSize:12,fontWeight:700,color:AMBER,textDecoration:"none"}}>Text ›</a>}
+        {buyer.mobile&&<a href={`sms:${toE164AU(buyer.mobile)}`} style={{marginLeft:10,fontSize:12,fontWeight:700,color:"var(--ink)",textDecoration:"none"}}>Text ›</a>}
       </div>
       <a className="crow" href={buyer.email?`https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(buyer.email)}`:undefined} onClick={buyer.email?(e=>openEmail(e,buyer.email)):undefined} target="_blank" rel="noreferrer" style={{marginBottom:4,textDecoration:"none",color:"inherit",cursor:buyer.email?"pointer":"default"}}>
         <div className="ci" style={{background:"var(--savvi-butter)",color:"var(--savvi-brown)"}}>{"✉︎"}</div>
         <div style={{flex:1}}><div className="ci-l">EMAIL</div><div className="ci-v">{buyer.email||"—"}</div></div>
         {buyer.email&&<span className="ci-cp" onClick={e=>{e.preventDefault();e.stopPropagation();navigator.clipboard?.writeText(buyer.email).catch(()=>{});setCopiedEmail(true);setTimeout(()=>setCopiedEmail(false),1500);}}>{copiedEmail?"Copied ✓":"Copy"}</span>}
-        {buyer.email&&<span style={{marginLeft:10,fontSize:12,fontWeight:700,color:AMBER}}>Email ›</span>}
+        {buyer.email&&<span style={{marginLeft:10,fontSize:12,fontWeight:700,color:"var(--ink)"}}>Email ›</span>}
       </a>
       <div style={{padding:"0 16px 8px",textAlign:"right"}}><span className="qa-edit" style={{fontSize:12}} onClick={startEdit}>Edit name, mobile or email</span></div>
       {callOpen&&<div style={{margin:"0 16px 12px",padding:"12px 13px",border:`1px solid ${SAND_D}`,borderRadius:11,background:LINEN}}>
@@ -2680,7 +2680,7 @@ function DetailSheet({open,onClose,buyer,openHome,propId,propIndex,opens,onUpdat
         <textarea value={callNote} onChange={e=>setCallNote(e.target.value)} placeholder="Or log what you discussed (optional)" style={{width:"100%",minHeight:66,padding:10,border:`1px solid ${SAND_D}`,borderRadius:9,fontSize:14,fontFamily:"'Neue Haas Unica Pro',sans-serif",resize:"vertical",outline:"none",boxSizing:"border-box"}}/>
         <div style={{display:"flex",gap:8,marginTop:8}}>
           <button onClick={()=>{setCallOpen(false);setCallNote("");}} style={{flex:1,padding:"10px",borderRadius:9,border:`1px solid ${SAND_D}`,background:WHITE,color:BROWN_L,fontWeight:700,fontSize:13,cursor:"pointer",fontFamily:"'Neue Haas Unica Pro',sans-serif"}}>Cancel</button>
-          <button onClick={()=>{ const first=(buyer.name||"").split(" ")[0]||""; const txt=callNote.trim()?`Called ${first}: ${callNote.trim()}`:`Called ${first}`; if(onAddNote&&propId) onAddNote(propId,buyer.id,txt); setCallOpen(false); setCallNote(""); }} style={{flex:1,padding:"10px",borderRadius:9,border:"none",background:BLUE_D,color:"#fff",fontWeight:800,fontSize:13,cursor:"pointer",fontFamily:"'Neue Haas Unica Pro',sans-serif"}}>Log call</button>
+          <button onClick={()=>{ const first=(buyer.name||"").split(" ")[0]||""; const txt=callNote.trim()?`Called ${first}: ${callNote.trim()}`:`Called ${first}`; if(onAddNote&&propId) onAddNote(propId,buyer.id,txt); setCallOpen(false); setCallNote(""); }} style={{flex:1,padding:"10px",borderRadius:0,border:"none",background:"var(--savvi-brown)",color:"var(--savvi-butter)",fontWeight:800,fontSize:13,cursor:"pointer",fontFamily:"'Neue Haas Unica Pro',sans-serif"}}>Log call</button>
         </div>
       </div>}
       </>)}
@@ -2722,21 +2722,21 @@ function DetailSheet({open,onClose,buyer,openHome,propId,propIndex,opens,onUpdat
                         : <span style={{fontSize:12,fontWeight:800,color:BROWN_L}}>Already on</span>)
                     : !ok
                     ? <span style={{fontSize:12,fontWeight:800,color:"#B08A4A"}}>from {openOpensFromLabel(o)}</span>
-                    : <span style={{fontSize:12,fontWeight:800,color:BLUE_D}}>Add</span>}
+                    : <span style={{fontSize:12,fontWeight:800,color:"var(--savvi-brown)"}}>Add</span>}
                 </div>;
               })}
-              {checkin==="err"&&<div style={{fontSize:12,color:AMBER_D,fontWeight:600,padding:"2px 0 6px"}}>Couldn't add them — tap Add again.</div>}
+              {checkin==="err"&&<div style={{fontSize:12,color:AMBER_D,fontWeight:600,padding:"2px 0 6px"}}>Couldn't add them. Tap Add again.</div>}
               {onPrivateInspect&&(!privMode
-                ? <button onClick={()=>{ setPrivMode(true); if(!privDate){ const t=new Date(); setPrivDate(t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0")); } }} style={{width:"100%",padding:"10px 12px",margin:"2px 0 6px",borderRadius:10,border:`1px dashed ${BLUE_D}`,background:"#fff",color:BLUE_D,fontWeight:800,fontSize:13,cursor:"pointer",fontFamily:"'Neue Haas Unica Pro',sans-serif"}}>+ Private inspection</button>
+                ? <button onClick={()=>{ setPrivMode(true); if(!privDate){ const t=new Date(); setPrivDate(t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0")); } }} style={{width:"100%",padding:"10px 12px",margin:"2px 0 6px",borderRadius:0,border:`1px dashed var(--savvi-brown)`,background:"#fff",color:"var(--savvi-brown)",fontWeight:800,fontSize:13,cursor:"pointer",fontFamily:"'Neue Haas Unica Pro',sans-serif"}}>+ Private inspection</button>
                 : <div style={{border:`1px solid ${SAND_D}`,borderRadius:10,background:LINEN,padding:"10px 11px",margin:"2px 0 6px"}}>
                     <div style={{fontSize:12,fontWeight:800,color:BROWN,marginBottom:7}}>When did {(buyer.name||"they").split(" ")[0]} inspect privately?</div>
                     <div style={{display:"flex",gap:6,marginBottom:8}}>
-                      {[["Today",0],["Yesterday",-1]].map(([lbl,off])=>{ const d=new Date(); d.setDate(d.getDate()+off); const ds=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); const sel=privDate===ds; return <button key={lbl} onClick={()=>setPrivDate(ds)} style={{flex:1,padding:"7px 0",borderRadius:8,border:`1px solid ${sel?BLUE_D:SAND_D}`,background:sel?BLUE_D:"#fff",color:sel?"#fff":BROWN,fontWeight:700,fontSize:12.5,cursor:"pointer",fontFamily:"'Neue Haas Unica Pro',sans-serif"}}>{lbl}</button>; })}
+                      {[["Today",0],["Yesterday",-1]].map(([lbl,off])=>{ const d=new Date(); d.setDate(d.getDate()+off); const ds=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); const sel=privDate===ds; return <button key={lbl} onClick={()=>setPrivDate(ds)} style={{flex:1,padding:"7px 0",borderRadius:0,border:`1px solid ${sel?"var(--savvi-brown)":SAND_D}`,background:sel?"var(--savvi-brown)":"#fff",color:sel?"var(--savvi-butter)":BROWN,fontWeight:700,fontSize:12.5,cursor:"pointer",fontFamily:"'Neue Haas Unica Pro',sans-serif"}}>{lbl}</button>; })}
                     </div>
                     <input className="fi" type="date" value={privDate} max={(()=>{const t=new Date();return t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0");})()} onChange={e=>setPrivDate(e.target.value)} style={{marginBottom:9}}/>
                     <div style={{display:"flex",gap:8}}>
                       <button onClick={()=>setPrivMode(false)} style={{flex:1,padding:"10px",borderRadius:9,border:`1px solid ${SAND_D}`,background:WHITE,color:BROWN_L,fontWeight:700,fontSize:13,cursor:"pointer",fontFamily:"'Neue Haas Unica Pro',sans-serif"}}>Back</button>
-                      <button disabled={!privDate||privSaving} onClick={async()=>{ setPrivSaving(true); const r=await onPrivateInspect(propId,buyer,privDate); setPrivSaving(false); if(r&&r.ok){ setPrivMode(false); setPickOpen(false); } }} style={{flex:2,padding:"10px",borderRadius:9,border:"none",background:(!privDate||privSaving)?BROWN_L:BLUE_D,color:"#fff",fontWeight:800,fontSize:13,cursor:(!privDate||privSaving)?"default":"pointer",fontFamily:"'Neue Haas Unica Pro',sans-serif"}}>{privSaving?"Adding…":"Add private inspection"}</button>
+                      <button disabled={!privDate||privSaving} onClick={async()=>{ setPrivSaving(true); const r=await onPrivateInspect(propId,buyer,privDate); setPrivSaving(false); if(r&&r.ok){ setPrivMode(false); setPickOpen(false); } }} style={{flex:2,padding:"10px",borderRadius:0,border:"none",background:(!privDate||privSaving)?BROWN_L:"var(--savvi-brown)",color:"var(--savvi-butter)",fontWeight:800,fontSize:13,cursor:(!privDate||privSaving)?"default":"pointer",fontFamily:"'Neue Haas Unica Pro',sans-serif"}}>{privSaving?"Adding…":"Add private inspection"}</button>
                     </div>
                   </div>)}
               <button className="btn-cream" style={{marginTop:2}} onClick={()=>{ setPickOpen(false); setPrivMode(false); setCheckin(""); setCheckinId(""); }}>Cancel</button>
@@ -2773,7 +2773,7 @@ function DetailSheet({open,onClose,buyer,openHome,propId,propIndex,opens,onUpdat
             <div className="note-txt">{n.text}</div>
             <div className="note-ts" style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
               <span>{n.ts?(/^\d{4}-/.test(n.ts)?fmtNoteTime(n.ts):n.ts):""}{n.agent?` — ${n.agent}`:""}</span>
-              <span onClick={()=>{setEditNoteId(n.id);setEditNoteText(n.text);}} style={{color:BLUE_D,fontWeight:700,cursor:"pointer",fontSize:12,paddingLeft:10}}>Edit</span>
+              <span onClick={()=>{setEditNoteId(n.id);setEditNoteText(n.text);}} style={{color:"var(--savvi-brown)",fontWeight:700,cursor:"pointer",fontSize:12,paddingLeft:10}}>Edit</span>
             </div>
           </>}
         </div>)}</div>}
