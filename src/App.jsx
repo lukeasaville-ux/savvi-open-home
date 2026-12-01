@@ -1219,7 +1219,7 @@ const DEMO_TARGETS={
   ],
 };
 const DEMO_BUYERS={"demo1":[
-  {id:"b1",contactId:"c1",name:"Sarah Chen",mobile:"0412 345 678",email:"sarah.chen@gmail.com",interest:"hot",time:"10:04am",initials:"SC",col:"#C75B3A",contractSent:true,contractSentTime:"10:28am",offered:false,smsSent:true,aiProfile:null,firstSeen:"12 Feb 2025",notes:[{id:"n1",text:"First home buyer. Loves the reno — especially kitchen. Inspecting with partner David. Happy with price guide.",ts:"10:09am"}]},
+  {id:"b1",contactId:"c1",name:"Sarah Chen",mobile:"0412 345 678",email:"sarah.chen@gmail.com",interest:"hot",time:"10:04am",initials:"SC",col:"#C75B3A",contractSent:true,contractSentTime:"10:28am",offered:false,smsSent:true,aiProfile:null,firstSeen:"12 Feb 2025",notes:[{id:"n1",text:"First home buyer. Loves the reno, especially the kitchen. Inspecting with partner David. Happy with price guide.",ts:"10:09am"}]},
   {id:"b2",contactId:"c2",name:"James Whitfield",mobile:"0423 456 789",email:"j.whitfield@me.com",interest:"watching",time:"10:11am",initials:"JW",col:"#5A7FBF",contractSent:false,contractSentTime:null,offered:false,smsSent:true,aiProfile:null,firstSeen:"3 Mar 2025",notes:[{id:"n2",text:"Investor. Owns 3 properties already. Thinks price is 20k too high.",ts:"10:15am"}]},
 ],"demo2":[]};
 const DEMO_HISTORY={c1:[{addr:"34/2 Power Street",suburb:"Hawthorn East",date:"5 Mar",interest:"hot",contractSent:true,offered:true,offerAmt:"$830k"}],c3:[{addr:"12 Chrystobel Crescent",suburb:"Hawthorn",date:"22 Mar",interest:"watching",contractSent:true,offered:false}]};
@@ -10153,7 +10153,7 @@ export default function App(){
   // property-less inspection so Buyer Match can find them.
   const handleGeneralEnquiry=useCallback(async(g)=>{
     const done=[];
-    if(isDemo){ return { done:["Demo mode — not saved or sent"], name:g.name, email:g.email, mobile:g.mobile }; }
+    if(isDemo){ return { done:["Demo mode: not saved or sent"], name:g.name, email:g.email, mobile:g.mobile }; }
     let contactId=null;
     try{ if(g.mobile){ const ex=await Attio.findPersonByPhone(g.mobile).catch(()=>null); if(ex) contactId=ex.contactId||ex.id||Attio.id(ex); } }catch(e){}
     if(!contactId){ const r=await Attio.createPerson({name:g.name,email:g.email,mobile:g.mobile}).catch(()=>({ok:false})); if(r&&r.ok) contactId=r.id; }
@@ -10300,7 +10300,7 @@ export default function App(){
 
       {!loading&&homeTab==="opens"&&<>
         {isDemo&&<div className="demo-banner">
-          <strong>Demo mode</strong> — Attio connected but no opens scheduled this week. Add open homes in Attio to see live data here.
+          <strong>Demo mode:</strong> Attio connected but no opens scheduled this week. Add open homes in Attio to see live data here.
         </div>}
 
         {/* ── OPEN HOMES: grouped by day (filtered by the single search bar above) ── */}
@@ -10330,7 +10330,7 @@ export default function App(){
           {listingsOnly.length>0&&(()=>{ const _actOpen=showActive||!!_lq; const _rows=listingsOnly.filter(_lMatch); return <>
           <div className="sec-lbl" style={{paddingTop:22,display:"flex",justifyContent:"space-between",alignItems:"center",cursor:"pointer"}} onClick={()=>setShowActive(v=>!v)}>
             <span>All Active Listings · {_lq?_rows.length:listingsOnly.length}</span>
-            <span style={{fontSize:12,color:BLUE_D,fontWeight:800}}>{_actOpen?"Hide":"Show"}</span>
+            <span style={{fontSize:12,color:"var(--savvi-brown)",fontWeight:800}}>{_actOpen?"Hide":"Show"}</span>
           </div>
           {_actOpen&&<>
           <div style={{padding:"0 20px 10px",fontSize:12,color:BROWN_L}}>Register walk-ins and phone enquiries, or send contracts any time</div>
@@ -10354,7 +10354,7 @@ export default function App(){
                       inspected/enquired on this property to date). */}
                   <div className="pc-top" onClick={()=>enterOpenHome(synthOh)} style={{cursor:"pointer"}}>
                     <div><div className="pc-addr">{streetLine(addr,suburb)}</div><div className="pc-suburb">{suburb}</div>{auctionDate&&<div className="pc-suburb" style={{color:"#FE5310",fontWeight:700,marginTop:1}}>Auction {fmtAuction(auctionDate)}</div>}</div>
-                    <div style={{display:"flex",alignItems:"center",gap:6}}><span style={{fontSize:11,color:BROWN_L,fontWeight:500,background:LINEN,border:`1px solid ${SAND_D}`,borderRadius:6,padding:"4px 9px",whiteSpace:"nowrap"}}>{auctionDate?"Auction":"Listing"}</span><span style={{color:BLUE_D,fontWeight:800,fontSize:18}}>›</span></div>
+                    <div style={{display:"flex",alignItems:"center",gap:6}}><span style={{fontSize:11,color:BROWN_L,fontWeight:500,background:LINEN,border:`1px solid ${SAND_D}`,borderRadius:6,padding:"4px 9px",whiteSpace:"nowrap"}}>{auctionDate?"Auction":"Listing"}</span><span style={{color:"var(--ink-muted)",fontWeight:800,fontSize:18}}>›</span></div>
                   </div>
                   <div className="pc-bot" onClick={()=>enterOpenHome(synthOh)} style={{cursor:"pointer"}}>
                     <span className="pc-type">{[beds&&`${beds}b`,baths&&`${baths}ba`,car&&`${car}c`].filter(Boolean).join(" · ")||"Apartment"}</span>
@@ -10389,7 +10389,7 @@ export default function App(){
             return <>
             <div className="sec-lbl" style={{paddingTop:22,display:"flex",justifyContent:"space-between",alignItems:"center",cursor:"pointer"}} onClick={()=>setShowPast(v=>!v)}>
               <span>Sold &amp; under offer · {_lq?_rows.length:pastListings.length}</span>
-              <span style={{fontSize:12,color:BLUE_D,fontWeight:800}}>{_open?"Hide":"Show"}</span>
+              <span style={{fontSize:12,color:"var(--savvi-brown)",fontWeight:800}}>{_open?"Hide":"Show"}</span>
             </div>
             {_open&&<div style={{padding:"0 20px 8px"}}>
               {!_lq&&<input className="fi" style={{width:"100%",marginBottom:10}} placeholder="Search sold & under offer…" value={pastQ} onChange={e=>setPastQ(e.target.value)}/>}
@@ -10411,7 +10411,7 @@ export default function App(){
       {!loading&&<div style={{padding:"24px 20px 6px",textAlign:"center"}}>
         <div style={{display:"flex",gap:10,justifyContent:"center",flexWrap:"wrap"}}>
           <button onClick={()=>setShowAuthority(true)} style={{background:BROWN,border:"none",color:"#fff",fontSize:13.5,fontWeight:700,cursor:"pointer",fontFamily:"inherit",borderRadius:11,padding:"12px 24px",boxShadow:"0 4px 12px rgba(49,30,16,.18)"}}>+ New authority</button>
-          <button onClick={()=>setShowContract(true)} style={{background:BLUE_D,border:"none",color:"#fff",fontSize:13.5,fontWeight:700,cursor:"pointer",fontFamily:"inherit",borderRadius:11,padding:"12px 24px",boxShadow:"0 4px 12px rgba(138,172,227,.3)"}}>+ Sign a contract</button>
+          <button onClick={()=>setShowContract(true)} style={{background:"var(--surface)",border:"1.5px solid var(--savvi-brown)",color:"var(--ink)",fontSize:13.5,fontWeight:700,cursor:"pointer",fontFamily:"inherit",borderRadius:0,padding:"12px 24px"}}>Sign a contract</button>
           <button onClick={()=>setShowTools(true)} style={{background:LINEN,border:`1px solid ${SAND_D}`,color:BROWN,fontSize:13.5,fontWeight:700,cursor:"pointer",fontFamily:"inherit",borderRadius:11,padding:"12px 24px"}}>⚒ Tools</button>
         </div>
         <div style={{marginTop:12}}><button onClick={()=>setShowAddListing(true)} style={{background:"transparent",border:"none",color:BROWN_L,fontSize:12.5,fontWeight:600,cursor:"pointer",textDecoration:"underline",fontFamily:"inherit",opacity:.8}}>+ Add a listing</button></div>
@@ -10459,7 +10459,7 @@ export default function App(){
 
       <div className="blist">
         {!isDemo&&<div style={{display:"flex",justifyContent:"flex-end",marginBottom:6}}>
-          <button onClick={refreshBuyers} disabled={buyersLoading} style={{display:"inline-flex",alignItems:"center",gap:6,background:"none",border:"none",color:BLUE_D,fontWeight:700,fontSize:12.5,cursor:"pointer",fontFamily:"'Neue Haas Unica Pro',sans-serif",opacity:buyersLoading?0.5:1}}>{buyersLoading?"Refreshing…":"↻ Refresh buyers"}</button>
+          <button onClick={refreshBuyers} disabled={buyersLoading} style={{display:"inline-flex",alignItems:"center",gap:6,background:"none",border:"none",color:"var(--savvi-brown)",fontWeight:700,fontSize:12.5,cursor:"pointer",fontFamily:"'Neue Haas Unica Pro',sans-serif",opacity:buyersLoading?0.5:1}}>{buyersLoading?"Refreshing…":"↻ Refresh buyers"}</button>
         </div>}
         {/* View picker (organise/sort) + multi-select Filter (narrow by interest/contract/open) */}
         {propAll.length>0&&<div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,padding:"4px 0 12px"}}>
@@ -10477,16 +10477,16 @@ export default function App(){
         {/* Contracts / Enquiries = flat filtered list, newest inspection first */}
         {!buyersLoading&&(bView==="contracts"||bView==="enquiries")&&<>
           <div className="sec-lbl" style={{padding:"2px 0 10px"}}>{filteredBuyers.length} {bView==="enquiries"?(filteredBuyers.length===1?"enquiry":"enquiries"):(filteredBuyers.length===1?"buyer":"buyers")}</div>
-          {filteredBuyers.some(b=>b.mobile)&&<button onClick={()=>setShowBulk(true)} style={{width:"100%",padding:"12px",marginBottom:12,fontSize:13.5,fontWeight:800,borderRadius:11,border:"none",background:BLUE_D,color:"#fff",cursor:"pointer",fontFamily:"'Neue Haas Unica Pro',sans-serif"}}>Text these {filteredBuyers.filter(b=>b.mobile).length} buyer{filteredBuyers.filter(b=>b.mobile).length===1?"":"s"}</button>}
+          {filteredBuyers.some(b=>b.mobile)&&<button onClick={()=>setShowBulk(true)} style={{width:"100%",padding:"12px",marginBottom:12,fontSize:13.5,fontWeight:800,borderRadius:0,border:"none",background:"var(--savvi-brown)",color:"var(--savvi-butter)",cursor:"pointer",fontFamily:"'Neue Haas Unica Pro',sans-serif"}}>Text these {filteredBuyers.filter(b=>b.mobile).length} buyer{filteredBuyers.filter(b=>b.mobile).length===1?"":"s"}</button>}
           {filteredBuyers.length===0
-            ? <div style={{textAlign:"center",padding:"30px 16px",color:"#C0B8A8",fontSize:14}}>{pfActive?<>No buyers match this filter. <span onClick={()=>setPFilter({})} style={{color:BLUE_D,fontWeight:800,cursor:"pointer"}}>Clear</span></>:bView==="enquiries"?"No enquiries yet.":"No contracts sent yet."}</div>
+            ? <div style={{textAlign:"center",padding:"30px 16px",color:"var(--ink-muted)",fontSize:14}}>{pfActive?<>No buyers match this filter. <span onClick={()=>setPFilter({})} style={{color:"var(--savvi-brown)",fontWeight:800,cursor:"pointer"}}>Clear</span></>:bView==="enquiries"?"No enquiries yet.":"No contracts sent yet."}</div>
             : filteredBuyers.map(b=>rowOf(b,"f"))}
         </>}
 
         {/* Interest = At this open + all buyers, sorted hottest first */}
         {!buyersLoading&&bView==="interest"&&<>
-          {filteredBuyers.filter(b=>b.mobile).length>0&&<button onClick={()=>setShowBulk(true)} style={{width:"100%",padding:"12px",marginBottom:14,fontSize:13.5,fontWeight:800,borderRadius:11,border:"none",background:BLUE_D,color:"#fff",cursor:"pointer",fontFamily:"'Neue Haas Unica Pro',sans-serif"}}>Text{pfActive?" these":" all"} {filteredBuyers.filter(b=>b.mobile).length} buyer{filteredBuyers.filter(b=>b.mobile).length===1?"":"s"}</button>}
-          {pfActive&&filteredBuyers.length===0&&enquiriesF.length===0&&<div style={{textAlign:"center",padding:"30px 16px",color:"#C0B8A8",fontSize:14}}>No buyers match this filter. <span onClick={()=>setPFilter({})} style={{color:BLUE_D,fontWeight:800,cursor:"pointer"}}>Clear</span></div>}
+          {filteredBuyers.filter(b=>b.mobile).length>0&&<button onClick={()=>setShowBulk(true)} style={{width:"100%",padding:"12px",marginBottom:14,fontSize:13.5,fontWeight:800,borderRadius:0,border:"none",background:"var(--savvi-brown)",color:"var(--savvi-butter)",cursor:"pointer",fontFamily:"'Neue Haas Unica Pro',sans-serif"}}>Text{pfActive?" these":" all"} {filteredBuyers.filter(b=>b.mobile).length} buyer{filteredBuyers.filter(b=>b.mobile).length===1?"":"s"}</button>}
+          {pfActive&&filteredBuyers.length===0&&enquiriesF.length===0&&<div style={{textAlign:"center",padding:"30px 16px",color:"var(--ink-muted)",fontSize:14}}>No buyers match this filter. <span onClick={()=>setPFilter({})} style={{color:"var(--savvi-brown)",fontWeight:800,cursor:"pointer"}}>Clear</span></div>}
           {!openHome._listing&&(pbRealF.length>0||!pfActive)&&<>
             <div className="sec-lbl" style={{padding:"2px 0 10px"}}>At this open{pbRealF.length?` · ${pbRealF.length}`:""}</div>
             {pbRealF.length===0&&!pfActive&&<div style={{textAlign:"center",padding:"36px 16px",color:BROWN_L}}>
@@ -10510,7 +10510,7 @@ export default function App(){
 
         {/* Inspections = grouped by inspection session, most recent first, with buyers under each */}
         {!buyersLoading&&bView==="inspections"&&<>
-          {filteredBuyers.filter(b=>b.mobile).length>0&&<button onClick={()=>setShowBulk(true)} style={{width:"100%",padding:"12px",marginBottom:14,fontSize:13.5,fontWeight:800,borderRadius:11,border:"none",background:BLUE_D,color:"#fff",cursor:"pointer",fontFamily:"'Neue Haas Unica Pro',sans-serif"}}>Text all {filteredBuyers.filter(b=>b.mobile).length} buyer{filteredBuyers.filter(b=>b.mobile).length===1?"":"s"}</button>}
+          {filteredBuyers.filter(b=>b.mobile).length>0&&<button onClick={()=>setShowBulk(true)} style={{width:"100%",padding:"12px",marginBottom:14,fontSize:13.5,fontWeight:800,borderRadius:0,border:"none",background:"var(--savvi-brown)",color:"var(--savvi-butter)",cursor:"pointer",fontFamily:"'Neue Haas Unica Pro',sans-serif"}}>Text all {filteredBuyers.filter(b=>b.mobile).length} buyer{filteredBuyers.filter(b=>b.mobile).length===1?"":"s"}</button>}
           {(()=>{
             const pid=openHome.propertyId||openHome.id;
             if(propOpensFor!==pid) return <div style={{textAlign:"center",padding:"24px"}}><div className="sp"/></div>;
@@ -10518,7 +10518,7 @@ export default function App(){
             const shown=new Set(); const groups=[];
             for(const o of sorted){ const bs=propRealF.filter(b=>(b.openHomeIds||[]).includes(o.id)); if(bs.length){ bs.forEach(b=>shown.add(b.id)); groups.push({o,bs}); } }
             const orphans=propRealF.filter(b=>!shown.has(b.id));
-            if(groups.length===0&&orphans.length===0) return <div style={{textAlign:"center",padding:"30px 16px",color:"#C0B8A8",fontSize:14}}>{pfActive?<>No buyers match this filter. <span onClick={()=>setPFilter({})} style={{color:BLUE_D,fontWeight:800,cursor:"pointer"}}>Clear</span></>:"No inspections recorded yet."}</div>;
+            if(groups.length===0&&orphans.length===0) return <div style={{textAlign:"center",padding:"30px 16px",color:"var(--ink-muted)",fontSize:14}}>{pfActive?<>No buyers match this filter. <span onClick={()=>setPFilter({})} style={{color:"var(--savvi-brown)",fontWeight:800,cursor:"pointer"}}>Clear</span></>:"No inspections recorded yet."}</div>;
             return <>
               {groups.map(({o,bs})=><div key={o.id}>
                 <div className="sec-lbl" style={{padding:"14px 0 8px",display:"flex",justifyContent:"space-between",alignItems:"baseline",gap:8}}>
@@ -10541,7 +10541,7 @@ export default function App(){
 
     {/* ── SHEETS ── */}
     {/* Thumb-reachable Add buyer — pinned to the frame on the open screen */}
-    {!isDesktop&&(mtab==="opens"||mtab==="listings")&&screen==="open"&&<button onClick={()=>setShowAdd(true)} aria-label="Add buyer" style={{position:"absolute",right:18,bottom:`calc(84px + env(safe-area-inset-bottom,0px))`,zIndex:45,width:58,height:58,borderRadius:"50%",border:"none",background:BLUE_D,color:"#fff",boxShadow:"0 6px 18px rgba(49,30,16,.30)",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>
+    {!isDesktop&&(mtab==="opens"||mtab==="listings")&&screen==="open"&&<button onClick={()=>setShowAdd(true)} aria-label="Add buyer" style={{position:"absolute",right:18,bottom:`calc(84px + env(safe-area-inset-bottom,0px))`,zIndex:45,width:58,height:58,borderRadius:"50%",border:"none",background:"var(--savvi-brown)",color:"var(--savvi-butter)",boxShadow:"0 6px 18px rgba(49,30,16,.30)",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>
       <svg width="26" height="26" viewBox="0 0 24 24" fill="white"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
     </button>}
     <AddSheet open={showAdd} onClose={()=>{setShowAdd(false);setAiPrefill(null);}} openHome={openHome} onSave={handleSave} onReconcile={reconcileBuyer} agentName={agentName} propContactIds={propAll.map(b=>b.contactId).filter(Boolean)} prefill={aiPrefill}/>
