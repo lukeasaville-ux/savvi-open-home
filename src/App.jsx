@@ -1291,7 +1291,7 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .sbar-t{color:${CREAM};font-weight:600;font-size:14px;}
 .sbar-i{display:flex;gap:6px;}.sbar-i svg{width:15px;height:15px;fill:${CREAM};}
 /* home */
-.home-hdr{background:${ESPRESSO};padding:16px 20px 22px;border-radius:var(--radius-none);box-shadow:0 8px 24px rgba(49,30,16,.20);}
+.home-hdr{background:${ESPRESSO};padding:16px 20px 22px;border-radius:var(--radius-none);}
 .logo{font-family:var(--font-display);font-size:36px;font-weight:900;color:${CREAM};letter-spacing:-1px;margin-bottom:16px;}
 .logo-img{height:28px;width:auto;display:block;}
 .hdr-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:18px;}
