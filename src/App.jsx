@@ -1232,7 +1232,7 @@ const DEMO_HISTORY={c1:[{addr:"34/2 Power Street",suburb:"Hawthorn East",date:"5
    (BLUE_D), the secondary espresso/orange (ESPRESSO_2/AMBER_D) and the semantic status
    colours (GRN/GRN_BG and the hot/warm/cool literals in the CSS) have no 1:1 token and are
    decided per screen in later sections of the brief (2.1, 3, 8); they stay literal for now. */
-const BLUE="var(--savvi-sky)",BLUE_D="#5A7FBF",BROWN="var(--ink)",BROWN_M="var(--ink-muted)",BROWN_L="var(--ink-muted)",
+const BLUE="var(--savvi-sky)",BLUE_D="var(--ink)",BROWN="var(--ink)",BROWN_M="var(--ink-muted)",BROWN_L="var(--ink-muted)",
       ESPRESSO="var(--savvi-brown)",ESPRESSO_2="#3F2817",AMBER="var(--savvi-orange)",AMBER_D="#D8410A",
       WHITE="var(--surface)",LINEN="var(--surface-muted)",SAND="var(--surface-muted)",SAND_D="var(--hairline)",
       GRN="#2D8A5E",GRN_BG="#E8F7EE",CREAM="var(--savvi-butter)";
@@ -2089,7 +2089,7 @@ function GeneralEnquirySheet({ open, onClose, listings, agentName, onRegister })
         {!item&&<>
           <textarea style={{...inp,minHeight:120,resize:"vertical",lineHeight:1.5}} value={text} onChange={e=>setText(e.target.value)} placeholder="Paste the buyer's enquiry here — budget, areas, bedrooms, what they need…"/>
           <div style={{display:"flex",gap:8,marginTop:10}}>
-            <button disabled={busy||!text.trim()} onClick={()=>analyse({text})} style={{flex:1,padding:"11px 0",borderRadius:10,border:"none",background:BLUE_D,color:"#fff",fontWeight:800,fontSize:14,cursor:"pointer",opacity:(busy||!text.trim())?.6:1}}>{busy?"Working…":"Find matches & draft reply"}</button>
+            <button disabled={busy||!text.trim()} onClick={()=>analyse({text})} style={{flex:1,padding:"11px 0",borderRadius:0,border:"none",background:"var(--savvi-brown)",color:"var(--savvi-butter)",fontWeight:800,fontSize:14,cursor:"pointer",opacity:(busy||!text.trim())?.6:1}}>{busy?"Working…":"Find matches & draft reply"}</button>
             <button disabled={busy} onClick={()=>fileRef.current&&fileRef.current.click()} style={{padding:"11px 15px",borderRadius:10,border:`1px solid ${SAND_D}`,background:"#fff",color:BROWN,fontWeight:700,fontSize:16,cursor:"pointer"}} aria-label="Screenshot">📷</button>
           </div>
         </>}
@@ -2110,7 +2110,7 @@ function GeneralEnquirySheet({ open, onClose, listings, agentName, onRegister })
             <textarea style={{...inp,minHeight:150,resize:"vertical",lineHeight:1.5}} value={item.reply} onChange={e=>upd("reply",e.target.value)}/></label>
           <div style={{fontSize:11.5,color:BROWN_L,marginTop:6,lineHeight:1.45}}>{item.buyer.email?("Reply will be emailed to "+item.buyer.email+"."):item.buyer.mobile?("Reply will be texted to "+item.buyer.mobile+"."):"Add an email or mobile to send the reply."} The buyer is saved with their brief either way.</div>
           <div style={{display:"flex",gap:8,marginTop:14}}>
-            <button disabled={item.status==="working"} onClick={confirm} style={{flex:1,padding:"11px 0",borderRadius:10,border:"none",background:BLUE_D,color:"#fff",fontWeight:800,fontSize:14,cursor:"pointer",opacity:item.status==="working"?.6:1}}>{item.status==="working"?"Saving…":"Register & send"}</button>
+            <button disabled={item.status==="working"} onClick={confirm} style={{flex:1,padding:"11px 0",borderRadius:0,border:"none",background:"var(--savvi-brown)",color:"var(--savvi-butter)",fontWeight:800,fontSize:14,cursor:"pointer",opacity:item.status==="working"?.6:1}}>{item.status==="working"?"Saving…":"Register & send"}</button>
             <button disabled={item.status==="working"} onClick={()=>setItem(null)} style={{padding:"11px 16px",borderRadius:10,border:`1px solid ${SAND_D}`,background:"#fff",color:BROWN,fontWeight:700,fontSize:14,cursor:"pointer"}}>Back</button>
           </div>
         </>}
@@ -2185,9 +2185,9 @@ function AiAssistantSheet({ open, onClose, openHome, onRegister }){
       <div style={{flex:1,overflowY:"auto",padding:"2px 16px 0"}}>
         {thread.length===0&&<>
           <div style={{display:"flex",flexWrap:"wrap",gap:7,padding:"2px 0 10px"}}>
-            {AI_SUGGESTIONS.map(s=><button key={s} onClick={()=>ask(s)} disabled={busy} style={{fontSize:12,fontWeight:600,color:BLUE_D,background:"#eef2fb",border:`1px solid ${SKY_A(20)}`,borderRadius:16,padding:"7px 12px",cursor:"pointer"}}>{s}</button>)}
+            {AI_SUGGESTIONS.map(s=><button key={s} onClick={()=>ask(s)} disabled={busy} style={{fontSize:12,fontWeight:600,color:BLUE_D,background:"var(--surface-muted)",border:`1px solid ${SKY_A(20)}`,borderRadius:16,padding:"7px 12px",cursor:"pointer"}}>{s}</button>)}
           </div>
-          <div style={{fontSize:12.5,color:BROWN_L,lineHeight:1.5}}>Ask anything about the contract & Section 32, or tap <b style={{color:BLUE_D}}>📷</b> to drop in a screenshot of a buyer's text — I'll draft the reply for you to review and confirm before anything sends.</div>
+          <div style={{fontSize:12.5,color:BROWN_L,lineHeight:1.5}}>Ask anything about the contract & Section 32, or tap <b style={{color:BLUE_D}}>📷</b> to drop in a screenshot of a buyer's text. I'll draft the reply for you to review and confirm before anything sends.</div>
         </>}
         {thread.map((x,i)=>x.type==="ask"
           ? <div key={i} style={{marginBottom:14}}>
@@ -2200,7 +2200,7 @@ function AiAssistantSheet({ open, onClose, openHome, onRegister }){
               {x.status==="reading"
                 ? <div style={{fontSize:13,color:BROWN_L,fontStyle:"italic"}}>Reading the screenshot…</div>
                 : x.status==="error"
-                ? <div style={{fontSize:13,color:AMBER,fontWeight:600}}>Couldn't read that screenshot — try a clearer one.</div>
+                ? <div style={{fontSize:13,color:AMBER_D,fontWeight:600}}>Couldn't read that screenshot. Try a clearer one.</div>
                 : x.status==="review"
                 ? <>
                   <div style={{fontSize:12,fontWeight:800,letterSpacing:.5,textTransform:"uppercase",color:BLUE_D,marginBottom:8}}>Review before sending</div>
@@ -2224,7 +2224,7 @@ function AiAssistantSheet({ open, onClose, openHome, onRegister }){
                     {!x.buyer.wantsContract?"":!openHome?.contractUrl?"Contract requested — auto-sends once it's uploaded.":x.buyer.email?"Contract will be emailed.":x.buyer.mobile?"Contract will be texted (no email on file).":"Add an email or mobile to send the contract."}
                   </div>
                   <div style={{display:"flex",gap:8,marginTop:14}}>
-                    <button onClick={()=>confirmSend(i)} style={{flex:1,padding:"11px 0",borderRadius:10,border:"none",background:BLUE_D,color:"#fff",fontWeight:800,fontSize:14,cursor:"pointer"}}>Confirm &amp; send</button>
+                    <button onClick={()=>confirmSend(i)} style={{flex:1,padding:"11px 0",borderRadius:0,border:"none",background:"var(--savvi-brown)",color:"var(--savvi-butter)",fontWeight:800,fontSize:14,cursor:"pointer"}}>Confirm &amp; send</button>
                     <button onClick={()=>discardItem(i)} style={{padding:"11px 16px",borderRadius:10,border:`1px solid ${SAND_D}`,background:"#fff",color:BROWN,fontWeight:700,fontSize:14,cursor:"pointer"}}>Discard</button>
                   </div>
                 </>
@@ -2263,7 +2263,7 @@ function ContractUpload({ propertyId, onUploaded, compact=false, label="Add cont
   const pick=async(e)=>{ const f=e.target.files&&e.target.files[0]; e.target.value=""; if(!f) return; if(!/pdf$/i.test(f.name)&&f.type!=="application/pdf"){ setErr("Please choose a PDF."); return; } if(f.size>10*1024*1024){ setErr("That PDF is over 10 MB. Compress it and try again."); return; } setBusy(true); setErr(""); try{ const url=await Attio.uploadContract({propertyId,file:f}); onUploaded&&onUploaded(propertyId,url); }catch(x){ setErr(x.message||"Upload failed"); } finally{ setBusy(false); } };
   return <span style={{display:compact?"inline-flex":"block"}}>
     <input ref={ref} type="file" accept="application/pdf,.pdf" style={{display:"none"}} onChange={pick}/>
-    <button type="button" disabled={busy} onClick={()=>ref.current&&ref.current.click()} className={compact?"crm-btn":undefined} style={compact?undefined:{width:"100%",padding:"12px",borderRadius:11,border:`1.5px dashed ${BLUE}`,background:"#EEF2FB",color:BLUE_D,fontWeight:800,fontSize:13.5,cursor:busy?"default":"pointer",fontFamily:"'Neue Haas Unica Pro',sans-serif",opacity:busy?.6:1}}>{busy?"Uploading…":label}</button>
+    <button type="button" disabled={busy} onClick={()=>ref.current&&ref.current.click()} className={compact?"crm-btn":undefined} style={compact?undefined:{width:"100%",padding:"12px",borderRadius:11,border:`1.5px dashed ${BLUE}`,background:"var(--surface-muted)",color:BLUE_D,fontWeight:800,fontSize:13.5,cursor:busy?"default":"pointer",fontFamily:"'Neue Haas Unica Pro',sans-serif",opacity:busy?.6:1}}>{busy?"Uploading…":label}</button>
     {err&&<div style={{fontSize:12,color:"#C0392B",marginTop:6}}>{err}</div>}
   </span>;
 }
@@ -4088,8 +4088,8 @@ function BulkTextSheet({ open, onClose, buyers, agentName, label, address, subur
           {isLink&&<div style={{fontSize:12,color:BROWN_L,lineHeight:1.45,margin:"0 2px 8px"}}>Each buyer gets their own {mode==="bid"?"bid registration":"offer form"} link. Their name and details are prefilled, and the card shows when they open or submit it.</div>}
           <textarea ref={msgRef} className="note-area" style={{minHeight:isLink?128:96}} value={msg} onChange={e=>setMsg(e.target.value)} placeholder="Hi {first_name}, we've just received an offer on the property…"/>
           <div style={{display:"flex",alignItems:"center",gap:8,margin:"6px 0 12px",flexWrap:"wrap"}}>
-            <button onClick={()=>insertToken("{first_name}")} style={{fontSize:12,fontWeight:700,color:BLUE_D,background:"#eef2fb",border:`1px solid ${SKY_A(20)}`,borderRadius:8,padding:"6px 10px",cursor:"pointer"}}>+ {"{first_name}"}</button>
-            {isLink&&<button onClick={()=>insertToken("{link}")} style={{fontSize:12,fontWeight:700,color:missingLink?"#C0392B":BLUE_D,background:missingLink?"#FDECEA":"#eef2fb",border:`1px solid ${missingLink?"#C0392B55":SKY_A(20)}`,borderRadius:8,padding:"6px 10px",cursor:"pointer"}}>+ {"{link}"}</button>}
+            <button onClick={()=>insertToken("{first_name}")} style={{fontSize:12,fontWeight:700,color:BLUE_D,background:"var(--surface-muted)",border:`1px solid ${SKY_A(20)}`,borderRadius:8,padding:"6px 10px",cursor:"pointer"}}>+ {"{first_name}"}</button>
+            {isLink&&<button onClick={()=>insertToken("{link}")} style={{fontSize:12,fontWeight:700,color:missingLink?"#C0392B":BLUE_D,background:missingLink?"#FDECEA":"var(--surface-muted)",border:`1px solid ${missingLink?"#C0392B55":SKY_A(20)}`,borderRadius:8,padding:"6px 10px",cursor:"pointer"}}>+ {"{link}"}</button>}
             <span style={{fontSize:11.5,color:BROWN_L}}>{missingLink?"Add {link} so each buyer gets their form":`${preview.length} chars · ${segs} SMS${segs>1?"s":""} each`}</span>
           </div>
           <div style={{background:LINEN,border:`1px solid ${SAND_D}`,borderRadius:10,padding:"10px 12px",fontSize:13,color:ESPRESSO,whiteSpace:"pre-wrap",marginBottom:14,wordBreak:"break-word"}}><b style={{color:BROWN_L,fontSize:11}}>PREVIEW{pb.name&&pb.name!=="there"?` · TO ${(pb.name||"").split(" ")[0].toUpperCase()}`:""}</b><br/>{preview}</div>
@@ -4099,7 +4099,7 @@ function BulkTextSheet({ open, onClose, buyers, agentName, label, address, subur
           </div>
           {(buyers||[]).map(b=>{ const ok=canText(b,mode), on=ok&&!!sel[b.id], dn=formDone(b,mode), st=!dn&&linkSent(b,mode); const note=(b.notes||[]).filter(n=>!isAutoNote(n.text)).slice(-1)[0];
             return <div key={b.id} onClick={()=>ok&&toggle(b.id)} style={{display:"flex",alignItems:"flex-start",gap:10,padding:"10px 4px",opacity:ok?1:.45,cursor:ok?"pointer":"default",borderBottom:`1px solid ${SAND}`}}>
-              <div style={{width:20,height:20,marginTop:1,borderRadius:6,border:`2px solid ${on?BLUE_D:SAND_D}`,background:on?BLUE_D:"#fff",color:"#fff",fontSize:12,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{on?"✓":""}</div>
+              <div style={{width:20,height:20,marginTop:1,borderRadius:4,border:`2px solid ${on?"var(--savvi-brown)":SAND_D}`,background:on?"var(--savvi-brown)":"#fff",color:"#fff",fontSize:12,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{on?"✓":""}</div>
               <div style={{flex:1,minWidth:0}}>
                 <div style={{fontSize:13.5,color:ESPRESSO,fontWeight:600,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{b.name}<span style={{color:BROWN_L,fontWeight:400,fontSize:12}}> · {b.mobile||"no mobile"}{!b._attioInspectionId&&isLink&&b.mobile?" · no link":""}</span></div>
                 {note&&<div style={{fontSize:12,color:BROWN_L,lineHeight:1.4,marginTop:3,display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflow:"hidden"}}>{note.text}</div>}
@@ -4182,7 +4182,7 @@ function EmailBuyersSheet({ open, onClose, buyers, agentName, label, address, su
           <div style={lbl}>MESSAGE</div>
           <textarea ref={bodyRef} className="note-area" style={{minHeight:150}} value={body} onChange={e=>setBody(e.target.value)} placeholder="Hi {first_name}, …"/>
           <div style={{display:"flex",alignItems:"center",gap:8,margin:"6px 0 12px",flexWrap:"wrap"}}>
-            <button onClick={()=>insertToken("{first_name}")} style={{fontSize:12,fontWeight:700,color:BLUE_D,background:"#eef2fb",border:`1px solid ${SKY_A(20)}`,borderRadius:8,padding:"6px 10px",cursor:"pointer"}}>+ {"{first_name}"}</button>
+            <button onClick={()=>insertToken("{first_name}")} style={{fontSize:12,fontWeight:700,color:BLUE_D,background:"var(--surface-muted)",border:`1px solid ${SKY_A(20)}`,borderRadius:8,padding:"6px 10px",cursor:"pointer"}}>+ {"{first_name}"}</button>
             <span style={{fontSize:11.5,color:BROWN_L}}>Personalised per buyer. Opens in Outlook so you send from your own account.</span>
           </div>
           <div style={{background:LINEN,border:`1px solid ${SAND_D}`,borderRadius:10,padding:"10px 12px",fontSize:13,color:ESPRESSO,marginBottom:14,wordBreak:"break-word"}}>
@@ -4197,7 +4197,7 @@ function EmailBuyersSheet({ open, onClose, buyers, agentName, label, address, su
           {emailable.length===0&&<div style={{fontSize:13,color:BROWN_L,padding:"6px 2px 14px"}}>None of these buyers have an email on file.</div>}
           {emailable.map(b=>{ const on=!!sel[b.id], op=opened[b.id]; return (
             <div key={b.id} onClick={()=>toggle(b.id)} style={{display:"flex",alignItems:"center",gap:10,padding:"9px 4px",cursor:"pointer",borderBottom:`1px solid ${SAND}`}}>
-              <div style={{width:20,height:20,borderRadius:6,border:`2px solid ${on?BLUE_D:SAND_D}`,background:on?BLUE_D:"#fff",color:"#fff",fontSize:12,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{on?"✓":""}</div>
+              <div style={{width:20,height:20,borderRadius:4,border:`2px solid ${on?"var(--savvi-brown)":SAND_D}`,background:on?"var(--savvi-brown)":"#fff",color:"#fff",fontSize:12,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{on?"✓":""}</div>
               <div style={{flex:1,minWidth:0}}>
                 <div style={{fontSize:13.5,color:ESPRESSO,fontWeight:600,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{b.name}</div>
                 <div style={{fontSize:12,color:BROWN_L,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{b.email}</div>
@@ -4459,7 +4459,7 @@ function BuyerFilter({ options, active, onSelect }){
             return (
             <button key={o.k} onClick={()=>{onSelect(o.k); if(exclusive) setOpen(false);}} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,width:"100%",border:"none",borderTop:i?`1px solid ${SAND}`:"none",background:on?LINEN:"#fff",padding:"12px 16px",fontSize:14,fontWeight:on?700:500,color:BROWN,cursor:"pointer",fontFamily:"'Neue Haas Unica Pro',sans-serif",textAlign:"left"}}>
               <span>{on&&o.k!=="all"?"✓ ":""}{o.l}</span>
-              {o.n!=null&&<span style={{fontSize:12.5,color:on?BLUE_D:BROWN_L,fontWeight:700}}>{o.n}</span>}
+              {o.n!=null&&<span style={{fontSize:12.5,color:on?"var(--savvi-brown)":BROWN_L,fontWeight:700}}>{o.n}</span>}
             </button>
           );})}
           {act.length>0&&<button onClick={()=>{onSelect("all");setOpen(false);}} style={{width:"100%",border:"none",borderTop:`1px solid ${SAND}`,background:"#fff",padding:"11px 16px",fontSize:13,fontWeight:700,color:BLUE_D,cursor:"pointer",fontFamily:"'Neue Haas Unica Pro',sans-serif",textAlign:"center"}}>Clear filters</button>}
@@ -4484,7 +4484,7 @@ function ViewFilter({ view, onChange, options }){
           {options.map((o,i)=>{ const on=o.k===view; return (
             <button key={o.k} onClick={()=>{onChange(o.k);setOpen(false);}} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,width:"100%",border:"none",borderTop:i?`1px solid ${SAND}`:"none",background:on?LINEN:"#fff",padding:"12px 16px",fontSize:14,fontWeight:on?700:500,color:BROWN,cursor:"pointer",fontFamily:"'Neue Haas Unica Pro',sans-serif",textAlign:"left"}}>
               <span>{on?"✓ ":""}{o.l}</span>
-              {o.n!=null&&<span style={{fontSize:12.5,color:on?BLUE_D:BROWN_L,fontWeight:700}}>{o.n}</span>}
+              {o.n!=null&&<span style={{fontSize:12.5,color:on?"var(--savvi-brown)":BROWN_L,fontWeight:700}}>{o.n}</span>}
             </button>
           );})}
         </div>
@@ -4656,7 +4656,7 @@ const CRM_CSS = `
 .feed-r .dt{font-size:12px;color:${BROWN_L};margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .feed-r .when{font-size:11.5px;color:${BROWN_L};white-space:nowrap;font-variant-numeric:tabular-nums;}
 .feed-r .chip{font-size:10.5px;font-weight:800;border-radius:100px;padding:2px 8px;margin-left:8px;}
-.chip.hot{background:#FDECEA;color:#C0392B;}.chip.wat{background:#FEF9E7;color:#B7770D;}.chip.cool{background:#EEF1F4;color:#5B6B78;}.chip.ok{background:${GRN_BG};color:${GRN};}.chip.info{background:#EEF2FB;color:${BLUE_D};}.chip.warn{background:#FFF0E8;color:#C2410C;}
+.chip.hot{background:#FDECEA;color:#C0392B;}.chip.wat{background:#FEF9E7;color:#B7770D;}.chip.cool{background:#EEF1F4;color:#5B6B78;}.chip.ok{background:${GRN_BG};color:${GRN};}.chip.info{background:var(--surface-muted);color:${BLUE_D};}.chip.warn{background:#FFF0E8;color:#C2410C;}
 /* Split lists */
 .crm-split{display:grid;grid-template-columns:340px minmax(0,1fr);gap:18px;height:100%;}
 .crm-list{background:${WHITE};border:1px solid ${SAND_D};border-radius:14px;display:flex;flex-direction:column;min-height:0;}
@@ -4788,7 +4788,7 @@ const CRM_CSS = `
 .tl{padding:4px 0 8px;}
 .tl-i{display:grid;grid-template-columns:26px minmax(0,1fr);gap:10px;padding:10px 14px;border-top:1px solid ${SAND};}
 .tl-i .dot{width:26px;height:26px;border-radius:50%;background:${LINEN};border:1px solid ${SAND_D};display:flex;align-items:center;justify-content:center;font-size:12px;}
-.tl-i .dot.ev{background:#EEF2FB;border-color:#D6DFF5;}
+.tl-i .dot.ev{background:var(--surface-muted);border-color:var(--hairline);}
 .tl-i .dot.ok{background:${GRN_BG};border-color:#A9DFBF;}
 .tl-i .txt{font-size:13.5px;color:${BROWN};line-height:1.5;white-space:pre-wrap;word-break:break-word;}
 .tl-i .txt.ev{color:${BROWN_M};font-size:12.5px;}
@@ -5123,7 +5123,7 @@ const SV_CRM_SKIN = `
 
 /* chips + heat (semantic, squared) */
 .chip,.heat,.ibadge{border-radius:0;}
-.chip.info{background:#EEF2FB;color:#3A5894;}
+.chip.info{background:var(--surface-muted);color:var(--ink);}
 
 /* old feed rows (if rendered) */
 .feed-r{border-top-color:var(--hairline);}
@@ -7653,7 +7653,7 @@ function SignAnythingSheet({ open, onClose, agentName, listings=[] }){
           <div style={{padding:"10px 16px 18px"}}>
             <button onClick={()=>fileRef.current&&fileRef.current.click()} disabled={rendering}
               onDragOver={onDragOver} onDragEnter={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}
-              style={{width:"100%",border:`2px dashed ${dragOver?BLUE:SAND_D}`,borderRadius:14,background:dragOver?"#EEF2FB":LINEN,padding:"34px 16px",cursor:"pointer",fontFamily:"inherit",color:BROWN,display:"flex",flexDirection:"column",alignItems:"center",gap:8,transition:"background .12s,border-color .12s"}}>
+              style={{width:"100%",border:`2px dashed ${dragOver?BLUE:SAND_D}`,borderRadius:14,background:dragOver?"var(--surface-muted)":LINEN,padding:"34px 16px",cursor:"pointer",fontFamily:"inherit",color:BROWN,display:"flex",flexDirection:"column",alignItems:"center",gap:8,transition:"background .12s,border-color .12s"}}>
               <span style={{fontSize:30}}>{rendering?"…":"⬆"}</span>
               <span style={{fontWeight:700,fontSize:15}}>{rendering?"Reading the PDF":dragOver?"Drop the PDF to upload":"Drop a PDF here, or click to browse"}</span>
               <span style={{fontSize:12.5,color:BROWN_L,textAlign:"center",lineHeight:1.5}}>Any document: a deposit release, a variation, a letter of offer. You place the signing fields yourself on the next screen.</span>
@@ -7805,7 +7805,7 @@ function SignoutsSheet({ open, onClose }){
               return (
                 <div key={r.id} style={{background:"#fff",border:`1px solid ${SAND_D}`,borderRadius:13,padding:"12px 14px"}}>
                   <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:5}}>
-                    <span style={{flex:"0 0 auto",fontSize:10.5,fontWeight:800,letterSpacing:.3,textTransform:"uppercase",color:BLUE_D,background:"#EEF2FB",borderRadius:6,padding:"2px 7px"}}>{KIND[r.kind]||"Document"}</span>
+                    <span style={{flex:"0 0 auto",fontSize:10.5,fontWeight:800,letterSpacing:.3,textTransform:"uppercase",color:BLUE_D,background:"var(--surface-muted)",borderRadius:6,padding:"2px 7px"}}>{KIND[r.kind]||"Document"}</span>
                     {done && <span style={{flex:"0 0 auto",fontSize:10.5,fontWeight:800,letterSpacing:.3,textTransform:"uppercase",color:"#1E7A46",background:"#E6F4EA",borderRadius:6,padding:"2px 7px"}}>Signed</span>}
                   </div>
                   <div style={{fontWeight:700,fontSize:14,color:BROWN,lineHeight:1.3}}>{r.name}</div>
@@ -10290,7 +10290,7 @@ export default function App(){
       </div>}
 
       {!loading&&loadErr==="server"&&<div className="demo-banner" onClick={()=>{setLoadErr("");setReloadNonce(n=>n+1);}} style={{cursor:"pointer",background:"#FDECEA",borderColor:"#F1B0A8",color:"#B23B2E"}}>
-        <strong>⚠️ Can't reach the server.</strong> Showing your last saved data — some info may be out of date. <strong>Tap to retry</strong> (if it keeps failing, check n8n).
+        <strong>Can't reach the server.</strong> Showing your last saved data, some info may be out of date. <strong>Tap to retry</strong> (if it keeps failing, check n8n).
       </div>}
 
       {loading&&<div className="state-box">
