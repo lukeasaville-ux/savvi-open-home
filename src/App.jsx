@@ -1319,19 +1319,19 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 /* property card */
 /* Opens read as a divided list, not a stack of cards (section 8): no gap, a single hairline
    between rows, so more opens fit on one Saturday screen. */
-.pc{margin:0;background:${WHITE};border-radius:var(--radius-none);overflow:hidden;cursor:pointer;border-bottom:1px solid ${SAND_D};transition:background .13s;}
+.pc{margin:0 16px 9px;background:${WHITE};border-radius:13px;overflow:hidden;cursor:pointer;border:1px solid ${SAND_D};box-shadow:0 1px 2px rgba(49,30,16,.05);transition:background .13s,box-shadow .13s;}
 .pc:active{background:${LINEN};}
 .pc-bar{display:none;}
-.pc-body{padding:12px 15px 12px;}
-.pc-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:8px;}
+.pc-body{padding:11px 14px;}
+.pc-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:7px;}
 /* Time leads the card in PP Editorial (section 3.1): it is what an agent scans for. */
-.pc-time{font-family:var(--font-display);font-size:19px;font-weight:400;font-synthesis:none;letter-spacing:-.01em;color:${BROWN};line-height:1;}
-.pc-addr{font-family:var(--font-display);font-size:16px;font-weight:700;color:${BROWN};line-height:1.25;margin-bottom:1px;}
-.pc-suburb{font-size:12px;color:${BROWN_L};}
+.pc-time{font-family:var(--font-display);font-size:16.5px;font-weight:400;font-synthesis:none;letter-spacing:-.01em;color:${BROWN};line-height:1;}
+.pc-addr{font-family:var(--font-display);font-size:14.5px;font-weight:700;color:${BROWN};line-height:1.2;margin-bottom:1px;}
+.pc-suburb{font-size:11.5px;color:${BROWN_L};}
 .pc-chip{background:${LINEN};border:1px solid ${SAND_D};border-radius:var(--radius-sm);padding:5px 10px;font-size:11px;font-weight:600;color:${BROWN};white-space:nowrap;flex-shrink:0;}
-.pc-bot{display:flex;align-items:center;justify-content:space-between;padding-top:10px;border-top:1px solid ${SAND_D};}
-.pc-type{font-size:12px;color:${BROWN_M};}
-.pc-price{font-size:13.5px;font-weight:700;color:${BROWN};}
+.pc-bot{display:flex;align-items:center;justify-content:space-between;padding-top:9px;border-top:1px solid ${SAND_D};}
+.pc-type{font-size:11.5px;color:${BROWN_M};}
+.pc-price{font-size:13px;font-weight:700;color:${BROWN};}
 .pc-buyers{display:flex;align-items:center;gap:9px;font-size:11px;font-weight:600;color:${BROWN_M};}
 .pc-dot{width:5px;height:5px;border-radius:var(--radius-pill);background:${BROWN_M};}
 .pc-q{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;color:${BROWN};font-variant-numeric:tabular-nums;}
