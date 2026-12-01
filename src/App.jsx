@@ -1325,7 +1325,7 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .pc-body{padding:11px 14px;}
 .pc-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:7px;}
 /* Time leads the card in PP Editorial (section 3.1): it is what an agent scans for. */
-.pc-time{font-family:'Neue Haas Unica Pro',sans-serif;font-size:16.5px;font-weight:700;color:${BROWN};line-height:1;}
+.pc-time{font-family:'Neue Haas Unica Pro',sans-serif;font-size:13px;font-weight:700;color:${BROWN};line-height:1.3;white-space:nowrap;flex:none;}
 .pc-addr{font-family:var(--font-display);font-size:14.5px;font-weight:700;color:${BROWN};line-height:1.2;margin-bottom:1px;}
 .pc-suburb{font-family:var(--font-display);font-size:12px;color:${BROWN_L};}
 .pc-chip{background:${LINEN};border:1px solid ${SAND_D};border-radius:var(--radius-sm);padding:5px 10px;font-size:11px;font-weight:600;color:${BROWN};white-space:nowrap;flex-shrink:0;}
@@ -10334,7 +10334,8 @@ export default function App(){
             {opensByDay[day].filter(_oMatch).map(oh=><div key={oh.id} className="pc" onClick={()=>enterOpenHome(oh)}>
               <div className="pc-body">
                 <div className="pc-top">
-                  <div><div className="pc-time">{oh.time}</div><div className="pc-addr" style={{marginTop:5}}>{streetLine(oh.address,oh.suburb)}</div><div className="pc-suburb">{oh.suburb}</div>{oh.auctionDate&&<div className="pc-suburb" style={{color:AMBER,fontWeight:700,marginTop:1}}>Auction {fmtAuction(oh.auctionDate)}</div>}</div>
+                  <div><div className="pc-addr">{streetLine(oh.address,oh.suburb)}</div><div className="pc-suburb">{oh.suburb}</div>{oh.auctionDate&&<div className="pc-suburb" style={{color:AMBER,fontWeight:700,marginTop:1}}>Auction {fmtAuction(oh.auctionDate)}</div>}</div>
+                  <div className="pc-time">{oh.time}</div>
                 </div>
                 <div className="pc-bot">
                   <span className="pc-type">{[oh.beds&&`${oh.beds}b`,oh.baths&&`${oh.baths}ba`,oh.car&&`${oh.car}c`].filter(Boolean).join(" · ")||"Apartment"}</span>
