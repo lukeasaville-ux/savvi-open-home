@@ -5307,13 +5307,20 @@ function SvTodo({agent,index,indexing,suggestions,onOpenContact}){
         if(cf.note.trim()) await call("addPersonNote",{contactId:cid,text:cf.note.trim(),title:"Conversation summary"});
         if(cf.date) await call("addTodo",{kind:"followup",name:cf.name.trim(),mobile:cf.mobile.trim(),sub:cf.note.trim()?("Follow up · "+cf.note.trim().slice(0,120)):("Follow up with "+cf.name.trim()),contactId:cid,forDate:cf.date});
         await call("removeTodo",{id:x.id});
+        setItems(xs=>xs.filter(it=>it.id!==x.id));   // optimistic remove; no reread (eventually consistent store would re-show it)
         setCrmId(null);
       }
-      setCSaving(false); refresh();
+      setCSaving(false);
     }catch(e){ setCSaving(false); } };
   useEffect(()=>{ setDone(_doneLoad(agent)); refresh(); },[agent]); // eslint-disable-line react-hooks/exhaustive-deps
-  const add=()=>{ const t=txt.trim(); if(!t) return; setTxt(""); setItems(xs=>[...xs,{id:"tmp"+Date.now(),text:t,kind:"manual",done:false}]); call("addTodo",{text:t,kind:"manual"}).then(refresh).catch(refresh); };
-  const toggle=id=>{ setItems(xs=>xs.map(x=>x.id===id?{...x,done:!x.done}:x)); call("toggleTodo",{id}).then(refresh).catch(()=>{}); };
+  // Optimistic add: keep the typed item on screen and swap in the server id when it returns, instead of
+  // re-reading getTodos (which, being eventually consistent, can come back WITHOUT the just-added item
+  // and make it vanish). Drop the item only if the write failed.
+  const add=()=>{ const t=txt.trim(); if(!t) return; setTxt(""); const _tmp="tmp"+Date.now(); setItems(xs=>[...xs,{id:_tmp,text:t,kind:"manual",done:false,createdAt:Date.now()}]); call("addTodo",{text:t,kind:"manual"}).then(r=>{ if(r&&r.ok&&r.id) setItems(xs=>xs.map(x=>x.id===_tmp?{...x,id:r.id}:x)); else setItems(xs=>xs.filter(x=>x.id!==_tmp)); }).catch(()=>setItems(xs=>xs.filter(x=>x.id!==_tmp))); };
+  // Optimistic tick only. Do NOT re-read getTodos here: the store is eventually consistent (n8n
+  // staticData flushes to the DB after the execution ends), so an immediate reread returns the
+  // pre-toggle list and clobbers the tick, making the item reappear. Revert locally only on failure.
+  const toggle=id=>{ setItems(xs=>xs.map(x=>x.id===id?{...x,done:!x.done}:x)); call("toggleTodo",{id}).catch(()=>setItems(xs=>xs.map(x=>x.id===id?{...x,done:!x.done}:x))); };
   const del=id=>{ setItems(xs=>xs.filter(x=>x.id!==id)); call("removeTodo",{id}).catch(()=>{}); };
   const toggleS=id=>{ const n=new Set(done); n.has(id)?n.delete(id):n.add(id); setDone(n); _doneSave(agent,n); };
   const tel=m=>"tel:"+(toE164AU(m)||m), sms=m=>"sms:"+(toE164AU(m)||m);
