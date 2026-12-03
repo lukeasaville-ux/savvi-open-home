@@ -5994,7 +5994,144 @@ const SV_MOBILE_CSS = `
 .svm-gsearch .ghdr{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-muted);margin:16px 0 2px;}
 
 @media (max-width:999px){ .app .scr{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px));} }
+
+/* ── Chasing / appraisals board ── */
+.chs{display:flex;flex-direction:column;gap:14px;padding:2px 0 8px;}
+.chs-tools{display:flex;align-items:center;gap:10px;}
+.chs-add{margin-left:auto;background:var(--savvi-brown);color:var(--savvi-butter);border:none;border-radius:10px;padding:9px 14px;font-weight:600;font-size:13px;cursor:pointer;font-family:var(--font-sans);}
+.chs-cols{display:flex;flex-direction:column;gap:12px;}
+.chs-col{background:#fff;border:1px solid var(--hairline);border-radius:14px;padding:12px 12px 14px;transition:box-shadow .12s,border-color .12s;}
+.chs-col.over{border-color:var(--savvi-orange);box-shadow:0 0 0 2px color-mix(in srgb,var(--savvi-orange) 38%,transparent);}
+.chs-colh{display:flex;align-items:center;gap:8px;margin-bottom:10px;}
+.chs-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0;background:#B9AE9C;}
+.chs-colh .nm{font-weight:700;font-size:14px;color:var(--savvi-brown);letter-spacing:-.01em;}
+.chs-colh .ct{font-size:12px;color:var(--ink-muted);font-variant-numeric:tabular-nums;}
+.chs-colh .hint{margin-left:auto;font-size:10.5px;letter-spacing:.03em;text-transform:uppercase;color:var(--ink-muted);}
+.chs-col[data-b="hot"] .chs-dot{background:var(--savvi-orange);}
+.chs-col[data-b="warm"] .chs-dot{background:#E2912F;}
+.chs-col[data-b="lukewarm"] .chs-dot{background:var(--savvi-sky);}
+.chs-cards{display:flex;flex-direction:column;gap:8px;min-height:34px;}
+.chs-empty{font-size:12.5px;color:var(--ink-muted);padding:7px 2px;}
+.chs-card{display:flex;gap:9px;align-items:stretch;background:${LINEN};border:1px solid var(--hairline);border-left:3px solid #B9AE9C;border-radius:11px;padding:10px 11px;}
+.chs-card[data-b="hot"]{border-left-color:var(--savvi-orange);}
+.chs-card[data-b="warm"]{border-left-color:#E2912F;}
+.chs-card[data-b="lukewarm"]{border-left-color:var(--savvi-sky);}
+.chs-grip{flex-shrink:0;width:22px;display:flex;align-items:center;justify-content:center;color:var(--ink-muted);cursor:grab;touch-action:none;font-size:14px;user-select:none;-webkit-user-select:none;letter-spacing:-2px;}
+.chs-grip:active{cursor:grabbing;}
+.chs-main{min-width:0;flex:1;}
+.chs-addr{font-weight:650;font-size:14px;color:var(--savvi-brown);letter-spacing:-.01em;line-height:1.25;}
+.chs-own{font-size:12.5px;color:var(--ink);margin-top:2px;}
+.chs-meta{font-size:11px;color:var(--ink-muted);margin-top:4px;display:flex;flex-wrap:wrap;gap:7px;align-items:center;}
+.chs-src{display:inline-flex;align-items:center;padding:1px 6px;border-radius:20px;background:color-mix(in srgb,var(--savvi-brown) 8%,transparent);color:var(--savvi-brown);font-weight:700;letter-spacing:.03em;text-transform:uppercase;font-size:9px;}
+.chs-note{font-size:12px;color:var(--ink-muted);margin-top:5px;line-height:1.35;}
+.chs-acts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center;}
+.chs-cta{font-size:12px;font-weight:600;text-decoration:none;padding:5px 10px;border-radius:8px;background:color-mix(in srgb,var(--savvi-brown) 7%,transparent);color:var(--savvi-brown);border:none;cursor:pointer;font-family:var(--font-sans);}
+.chs-cta.x{margin-left:auto;background:none;color:var(--ink-muted);}
+.chs-drag{position:fixed;z-index:200;pointer-events:none;background:#fff;border:1px solid var(--savvi-orange);border-radius:11px;padding:9px 12px;box-shadow:0 14px 34px rgba(0,0,0,.22);max-width:240px;transform:translate(-16px,-12px);}
+.chs-drag .a{font-weight:650;font-size:13px;color:var(--savvi-brown);}
+.chs-drag .o{font-size:12px;color:var(--ink-muted);margin-top:1px;}
+.chs-addform{background:#fff;border:1px solid var(--hairline);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;}
+.chs-addform input{font-family:var(--font-sans);font-size:14px;padding:9px 11px;border:1px solid var(--hairline);border-radius:8px;background:${LINEN};color:var(--ink);}
+.chs-addform input:focus{outline:2px solid var(--savvi-sky);outline-offset:-1px;}
+.chs-addform .row{display:flex;gap:8px;}
+.chs-addform .row input{flex:1;min-width:0;}
+.chs-addform .row button{flex:1;padding:9px;border-radius:8px;border:none;font-weight:600;cursor:pointer;font-family:var(--font-sans);}
+.chs-addform .pri{background:var(--savvi-brown);color:var(--savvi-butter);}
+.chs-addform .pri:disabled{opacity:.5;}
+.chs-addform .sec{background:color-mix(in srgb,var(--savvi-brown) 8%,transparent);color:var(--savvi-brown);}
+@media(min-width:1000px){
+  .chs-cols{flex-direction:row;align-items:flex-start;gap:14px;}
+  .chs-col{flex:1 1 0;min-width:0;}
+}
 `;
+
+// ── Chasing / appraisals board ───────────────────────────────────────────────
+// A shared drag-and-drop board (phone = stacked sections, desktop = columns) for
+// chasing appraisals. Cards flow in from the calendar + email intake scan, land in
+// "New", and we drag each into Hot / Warm / Luke-warm to track where the seller is at.
+const CHS_BUCKETS=[
+  {k:"new",l:"New",hint:"to sort"},
+  {k:"hot",l:"Hot",hint:"under 30 days"},
+  {k:"warm",l:"Warm",hint:"30 to 90 days"},
+  {k:"lukewarm",l:"Luke-warm",hint:"90 days plus"},
+];
+const CHS_SRC={calendar:"Appraisal",email:"Email",manual:"Added",scan:"Lead"};
+function chsAgo(ms){ if(!ms) return ""; const d=Math.floor((Date.now()-ms)/86400000); if(d<=0) return "today"; if(d===1) return "yesterday"; if(d<30) return d+" days ago"; const m=Math.round(d/30.4); if(m<=1) return "about a month ago"; if(m<12) return m+" months ago"; return "over a year ago"; }
+
+function ChasingBoard(){
+  const [items,setItems]=useState(null);
+  const [drag,setDrag]=useState(null);        // {id, card, x, y, over}
+  const [showAdd,setShowAdd]=useState(false);
+  const [af,setAf]=useState({address:"",owner:"",mobile:"",email:""});
+  const [saving,setSaving]=useState(false);
+  const colRefs=useRef({});
+  const load=()=>{ call("getAppraisals").then(r=>{ setItems(r&&r.ok&&Array.isArray(r.data)?r.data:[]); }).catch(()=>setItems([])); };
+  useEffect(()=>{ load(); },[]);
+  const byBucket=b=>(items||[]).filter(a=>(a.bucket||"new")===b);
+  const bucketAt=(x,y)=>{ const keys=Object.keys(colRefs.current); for(const k of keys){ const el=colRefs.current[k]; if(!el) continue; const r=el.getBoundingClientRect(); if(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom) return k; } return null; };
+  const grab=(e,card)=>{ e.preventDefault(); e.stopPropagation(); try{ e.target.setPointerCapture&&e.target.setPointerCapture(e.pointerId); }catch(_){} setDrag({id:card.id,card,x:e.clientX,y:e.clientY,over:card.bucket||"new"}); };
+  useEffect(()=>{
+    if(!drag) return;
+    const mv=(e)=>{ const x=e.clientX,y=e.clientY; setDrag(d=>d?{...d,x,y,over:bucketAt(x,y)}:d); };
+    const up=(e)=>{ const over=bucketAt(e.clientX,e.clientY); setDrag(cur=>{ if(cur&&over&&over!==(cur.card.bucket||"new")){ setItems(xs=>(xs||[]).map(a=>a.id===cur.id?{...a,bucket:over}:a)); call("setAppraisalBucket",{id:cur.id,bucket:over}).catch(()=>{}); } return null; }); };
+    window.addEventListener("pointermove",mv); window.addEventListener("pointerup",up); window.addEventListener("pointercancel",up);
+    return ()=>{ window.removeEventListener("pointermove",mv); window.removeEventListener("pointerup",up); window.removeEventListener("pointercancel",up); };
+  },[drag&&drag.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const remove=(card)=>{ setItems(xs=>(xs||[]).filter(a=>a.id!==card.id)); call("removeAppraisal",{id:card.id}).catch(()=>{}); };
+  const addOne=async()=>{ if(!af.address.trim()&&!af.owner.trim()) return; setSaving(true);
+    const owners=af.owner.trim()?af.owner.split(/,|&|\band\b/i).map(s=>s.trim()).filter(Boolean):[];
+    const contacts=(af.mobile.trim()||af.email.trim())?[{name:owners[0]||"",mobile:af.mobile.trim(),email:af.email.trim()}]:[];
+    try{ const r=await call("upsertAppraisal",{address:af.address.trim(),owners,contacts,source:"manual",bucket:"new",apptAt:Date.now()});
+      if(r&&r.ok){ setAf({address:"",owner:"",mobile:"",email:""}); setShowAdd(false); load(); }
+    }finally{ setSaving(false); }
+  };
+  const tel=m=>"tel:"+(toE164AU(m)||m), sms=m=>"sms:"+(toE164AU(m)||m);
+  const card=(a)=>{ const b=a.bucket||"new"; const c0=(a.contacts||[])[0]||{}; const owners=(a.owners||[]).filter(Boolean).join(" & ");
+    return <div className="chs-card" data-b={b} key={a.id}>
+      <div className="chs-grip" onPointerDown={e=>grab(e,a)} title="Drag to a bucket" aria-label="Drag to a bucket">⠿</div>
+      <div className="chs-main">
+        <div className="chs-addr">{streetLine(a.address,a.suburb)||a.address||"(address to confirm)"}</div>
+        {owners&&<div className="chs-own">{owners}</div>}
+        <div className="chs-meta"><span className="chs-src">{CHS_SRC[a.source]||"Lead"}</span>{a.apptAt?<span>Appraised {chsAgo(a.apptAt)}</span>:null}</div>
+        {a.note&&<div className="chs-note">{a.note}</div>}
+        <div className="chs-acts">
+          {c0.mobile?<><a className="chs-cta" href={tel(c0.mobile)}>Call</a><a className="chs-cta" href={sms(c0.mobile)}>Text</a></>:null}
+          {c0.email?<a className="chs-cta" href={"mailto:"+c0.email}>Email</a>:null}
+          <button className="chs-cta x" onClick={()=>remove(a)}>Remove</button>
+        </div>
+      </div>
+    </div>;
+  };
+  return <div className="chs">
+    <div className="chs-tools">
+      <span className="t-label">{items==null?"Loading…":((items.length||0)+" in play")}</span>
+      <button className="chs-add" onClick={()=>setShowAdd(s=>!s)}>{showAdd?"Close":"+ Appraisal"}</button>
+    </div>
+    {showAdd&&<div className="chs-addform">
+      <input value={af.address} onChange={e=>setAf({...af,address:e.target.value})} placeholder="Property address" autoCapitalize="words"/>
+      <input value={af.owner} onChange={e=>setAf({...af,owner:e.target.value})} placeholder="Owner full name(s)" autoCapitalize="words"/>
+      <div className="row">
+        <input value={af.mobile} onChange={e=>setAf({...af,mobile:e.target.value})} placeholder="Mobile" inputMode="tel"/>
+        <input value={af.email} onChange={e=>setAf({...af,email:e.target.value})} placeholder="Email" inputMode="email"/>
+      </div>
+      <div className="row"><button className="pri" disabled={saving||(!af.address.trim()&&!af.owner.trim())} onClick={addOne}>{saving?"Adding…":"Add to board"}</button><button className="sec" onClick={()=>setShowAdd(false)}>Cancel</button></div>
+    </div>}
+    {items!=null&&items.length===0&&!showAdd&&<div className="sv-empty">No appraisals yet. They flow in from your calendar and email, or add one with “+ Appraisal”.</div>}
+    <div className="chs-cols">
+      {CHS_BUCKETS.map(bk=>{ const list=byBucket(bk.k); return <div key={bk.k} className={"chs-col"+(drag&&drag.over===bk.k?" over":"")} data-b={bk.k} ref={el=>{colRefs.current[bk.k]=el;}}>
+        <div className="chs-colh"><span className="chs-dot"/><span className="nm">{bk.l}</span><span className="ct">{list.length}</span><span className="hint">{bk.hint}</span></div>
+        <div className="chs-cards">
+          {list.length===0&&<div className="chs-empty">{bk.k==="new"?"New appraisals land here.":"Drag a card here."}</div>}
+          {list.map(card)}
+        </div>
+      </div>; })}
+    </div>
+    {drag&&<div className="chs-drag" style={{left:drag.x,top:drag.y}}>
+      <div className="a">{streetLine(drag.card.address,drag.card.suburb)||drag.card.address||"Appraisal"}</div>
+      {(drag.card.owners||[]).length?<div className="o">{(drag.card.owners||[]).join(" & ")}</div>:null}
+    </div>}
+  </div>;
+}
 
 // DEV-ONLY visual-preview bypass (?demo=mob). Stripped from production by import.meta.env.DEV.
 // MobileShell accepts an optional `demoData` ({tdata, index}) so the phone CRM
@@ -6083,16 +6220,17 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
   const gopenProp=(p)=>{ closeSearch(); enterListing(p); };
 
   const synced=indexing?"Syncing…":(index?("Synced "+crmAgo(new Date(indexAt).toISOString())):"Loading…");
-  const titles={today:"Today",contacts:"Contacts",listings:"Listings",more:"More",targets:"Targets"};
+  const titles={today:"Today",contacts:"Contacts",listings:"Listings",more:"More",targets:"Targets",chasing:"Chasing"};
   // Split live listings into on-market vs under-offer so this count reconciles with the
   // Active-listings KPI instead of contradicting it (section 3.4 / check #7: mobile said
   // "32 on the market", desktop "20 active", same data, one counted under-offer, one did not).
   const _uoCount=liveListings.filter(p=>String(p.statusText||"").toLowerCase()==="under offer").length;
   const _onMarket=liveListings.length-_uoCount;
-  const subt={today:new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"}),contacts:contacts?`${contacts.length} people · ${hotCount} hot`:"loading…",listings:`${_onMarket} on the market${_uoCount>0?` · ${_uoCount} under offer`:""}`,more:"Everything else",targets:"Pace against the 2026 plan"};
+  const subt={today:new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"}),contacts:contacts?`${contacts.length} people · ${hotCount} hot`:"loading…",listings:`${_onMarket} on the market${_uoCount>0?` · ${_uoCount} under offer`:""}`,more:"Everything else",targets:"Pace against the 2026 plan",chasing:"Chase and categorise your appraisals"};
   // ︎ forces text (monochrome) presentation: ✍ ✎ ⚒ otherwise render as colour emoji.
   const moreItems=[
     {ic:"◉︎",l:"Contacts",s:"Browse every buyer",on:()=>setMtab("contacts")},
+    {ic:"◱︎",l:"Chasing",s:"Appraisals: hot, warm, luke-warm",on:()=>setMtab("chasing")},
     {ic:"◎︎",l:"Buyer match",s:"Find buyers for a property",on:()=>crm.setShowMatch(true)},
     {ic:"✍︎",l:"Sign a contract",s:"Send a Contract of Sale",on:()=>crm.setShowContract(true)},
     {ic:"✎︎",l:"New authority",s:"Listing authority",on:()=>crm.setShowAuthority(true)},
@@ -6198,6 +6336,8 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
         <button className="svm-logout" onClick={onLogout}>Log out</button>
       </>}
 
+      {mtab==="chasing"&&<ChasingBoard/>}
+
       {mtab==="targets"&&<>
         {!svModel&&<div className="sv-empty" style={{padding:40,textAlign:"center"}}>{tdata===undefined?"Loading targets…":"Targets data isn't available right now. It refreshes each night from the Stocklist."}</div>}
         {svModel&&<>
@@ -6215,7 +6355,7 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
 function MobileTabBar({ mtab, setMtab }){
   // ︎ forces text (monochrome) presentation so no glyph renders as a colour emoji.
   const tabs=[{k:"today",l:"Today",ic:"☀︎"},{k:"opens",l:"Opens",ic:"⌂︎"},{k:"targets",l:"Targets",ic:"◎︎"},{k:"listings",l:"Listings",ic:"▤︎"},{k:"more",l:"More",ic:"⋯︎"}];
-  const on=(k)=> k==="more" ? (mtab==="more"||mtab==="contacts") : mtab===k;
+  const on=(k)=> k==="more" ? (mtab==="more"||mtab==="contacts"||mtab==="chasing") : mtab===k;
   return <nav className="svm-tabbar">{tabs.map(t=><button key={t.k} className={on(t.k)?"on":""} onClick={()=>setMtab(t.k)}>
     <span className="ic">{t.ic}</span><span className="lb">{t.l}</span>
   </button>)}</nav>;
@@ -6563,7 +6703,7 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
   const _paceToDate = _tgtTeam.netGci * _per.elapsedPct/100;
   const _paceDollar = (svModel?svModel.team.netGci:0) - _paceToDate;
 
-  const TABS=[{k:"today",l:"Today",ic:"☀︎",ct:feed.length||null},{k:"opens",l:"Opens",ic:"⌂",ct:opens.length},{k:"listings",l:"Listings",ic:"▤",ct:activeCount},{k:"contacts",l:"Contacts",ic:"◉",ct:contacts?contacts.length:null},{k:"targets",l:"Targets",ic:"◪",ct:teamPct!=null?Math.round(teamPct)+"%":null},{k:"match",l:"Buyer match",ic:"◎"}];
+  const TABS=[{k:"today",l:"Today",ic:"☀︎",ct:feed.length||null},{k:"opens",l:"Opens",ic:"⌂",ct:opens.length},{k:"listings",l:"Listings",ic:"▤",ct:activeCount},{k:"contacts",l:"Contacts",ic:"◉",ct:contacts?contacts.length:null},{k:"chasing",l:"Chasing",ic:"◱"},{k:"targets",l:"Targets",ic:"◪",ct:teamPct!=null?Math.round(teamPct)+"%":null},{k:"match",l:"Buyer match",ic:"◎"}];
   const title={today:"Today",targets:"Targets",opens:"Open homes",listings:"Listings",contacts:"Contacts",owners:"Owners",match:"Buyer match"}[tab];
   const subtitle={today:new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"}),targets:"Pace against the 2026 plan",opens:`${opens.length} this week`,listings:`${activeCount} active`,contacts:contacts?`${contacts.length} people · ${hotCount} hot`:"loading…",owners:index?`${index.owners.length} people who own property with Savvi`:"loading…",match:"Describe a property, find the buyers"}[tab];
   const _q=dq.trim().toLowerCase(); const _m=o=>!_q||((o.address||"")+" "+(o.suburb||"")).toLowerCase().includes(_q);
@@ -6674,6 +6814,8 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
           {(tab==="opens"||tab==="listings")&&(sel?renderWorkspace():renderPicker())}
 
           {tab==="pipeline"&&<GciPanel/>}
+
+          {tab==="chasing"&&<div className="crm-card" style={{padding:"18px 20px"}}><ChasingBoard/></div>}
 
           {tab==="contacts"&&<div className="crm-card">
             <div className="crm-filters">
@@ -9490,7 +9632,7 @@ export default function App(){
   },[isDesktop,agentName]);
   // Mobile CRM shell: a bottom tab bar brings the branded Today/To-do/Contacts/More screens to
   // phone width. "Opens" stays the fast field flow (the phone app) below. Remembered per device.
-  const[mtab,setMtabRaw]=useState(()=>{ try{ const s=localStorage.getItem("savvi_mtab"); return ["today","opens","targets","listings","more","contacts"].includes(s)?s:"today"; }catch(e){ return "today"; } });
+  const[mtab,setMtabRaw]=useState(()=>{ try{ const s=localStorage.getItem("savvi_mtab"); return ["today","opens","targets","listings","more","contacts","chasing"].includes(s)?s:"today"; }catch(e){ return "today"; } });
   const setMtab=useCallback((t)=>{ setMtabRaw(t); try{ localStorage.setItem("savvi_mtab",t); }catch(e){} },[]);
   // Mount the mobile CRM shell lazily (its first getCrmIndex is heavy), only once the agent opens
   // a CRM tab; keep it mounted thereafter (hidden on Opens) so switching back is instant.
