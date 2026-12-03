@@ -5734,6 +5734,20 @@ function MetricTable({groups}){
   </table>;
 }
 
+// Mobile-only rendering of the same metric rows as MetricTable, stacked full-width so
+// a phone never scrolls sideways. Each metric is one line: label + % on top, the actual
+// alongside its target, a progress rule, and (for paced metrics) a pace line underneath.
+function MetricList({rows}){
+  return <div className="sv-ml">
+    {rows.map((r,i)=>{ const c=r.cells; return <div className={"sv-ml-row"+(c.lead?" lead":"")} key={i}>
+      <div className="mlh"><span className="t-label">{r.label}</span>{c.pctTxt!=="—"&&<span className="mlpc">{c.pctTxt}</span>}</div>
+      <div className="mlv"><span className="a">{c.actual}</span>{c.target!=="—"&&<span className="t">of {c.target} target</span>}</div>
+      {c.prog&&<div className="mlbar">{c.prog}</div>}
+      {c.prog&&<div className="mlpace">{c.pace}</div>}
+    </div>; })}
+  </div>;
+}
+
 // Build the standard metric rows for a scope (team or an agent) from live actuals + targets.
 function svMetricRows(a, t){
   const avgGci = a.sales? a.netGci/a.sales : 0;
@@ -5898,9 +5912,18 @@ const SV_MOBILE_CSS = `
 .crm.mob .sv-scope{font-family:var(--font-sans);font-size:12px;font-weight:600;color:var(--ink);background:#fff;border:1px solid var(--hairline);border-radius:0;padding:6px 8px;}
 
 .crm.mob .sv-panel{width:100%;}
-.svm-mtwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;}
-.crm.mob .sv-mt{min-width:520px;}
 .svm-agentpanels{display:flex;flex-direction:column;gap:14px;}
+.sv-ml{display:flex;flex-direction:column;}
+.sv-ml-row{padding:15px 16px;border-bottom:1px solid var(--hairline);}
+.sv-ml-row:last-child{border-bottom:none;}
+.sv-ml-row .mlh{display:flex;align-items:baseline;justify-content:space-between;gap:10px;}
+.sv-ml-row .mlh .mlpc{font-size:13px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;}
+.sv-ml-row .mlv{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:5px;}
+.sv-ml-row .mlv .a{font-family:var(--font-display);font-weight:400;font-synthesis:none;letter-spacing:-.01em;font-size:27px;line-height:1;}
+.sv-ml-row.lead .mlv .a{font-size:33px;}
+.sv-ml-row .mlv .t{font-size:12px;color:var(--ink-muted);white-space:nowrap;}
+.sv-ml-row .mlbar{margin-top:10px;}
+.sv-ml-row .mlpace{margin-top:7px;font-size:11.5px;color:var(--ink-muted);}
 
 .svm-filters{display:flex;gap:7px;flex-wrap:wrap;}
 .crm.mob .fchip{font-family:var(--font-sans);font-size:12px;font-weight:600;padding:7px 13px;border:1px solid var(--hairline);background:#fff;color:var(--ink);cursor:pointer;border-radius:0;}
@@ -6012,7 +6035,6 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
     return <AgentPanel key={a.code||a.name} name={full} role={a.name==="Luke"?"Director":"Sales executive"} period={_per.year+" CY"} color={crmColor(a.name)} init={crmInitials(full)} heroVal={svK(a.netGci)} heroSub={t.netGci?("of "+svK(t.netGci)+" target"):"net to the business"} pct={t.netGci?a.netGci/t.netGci*100:0} elapsedPct={_per.elapsedPct} stats={[{l:"Listings",v:svNum(a.listingsWon)},{l:"Sales",v:svNum(a.sales)},{l:"Avg GCI",v:svK(a.avgGci)},{l:"Avg price",v:svK(a.avgPrice)},{l:"Off-market",v:(a.offMarketPct||0)+"%"}]}/>;
   });
   const teamRows=svModel?svMetricRows(svModel.team,_tgtTeam):[];
-  const byAgentGroups=svModel?svModel.agents.map(a=>({header:(AGENT_FULL[a.name]||a.name),rows:svMetricRows(a,SV_TARGETS[String(a.name).toLowerCase()]||null)})):[];
 
   const cRows=useMemo(()=>{ let r=contacts||[]; const q=cq.trim().toLowerCase();
     if(cf==="hot") r=r.filter(c=>c.liveInterest==="hot"); else if(cf==="watching") r=r.filter(c=>c.liveInterest==="watching"); else if(cf==="cool") r=r.filter(c=>c.liveInterest==="cool");
@@ -6154,9 +6176,8 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
         {!svModel&&<div className="sv-empty" style={{padding:40,textAlign:"center"}}>{tdata===undefined?"Loading targets…":"Targets data isn't available right now. It refreshes each night from the Stocklist."}</div>}
         {svModel&&<>
           <SvBand cells={targetsBandCells}/>
+          <SvPanel title={"Team · "+_per.year}><MetricList rows={teamRows}/></SvPanel>
           <div className="svm-agentpanels">{agentPanels}</div>
-          <SvPanel title={"Team · "+_per.year}><div className="svm-mtwrap"><MetricTable groups={[{rows:teamRows}]}/></div></SvPanel>
-          <SvPanel title="By agent"><div className="svm-mtwrap"><MetricTable groups={byAgentGroups}/></div></SvPanel>
           <div className="sv-note">Actuals refresh nightly from the Stocklist · Sold {_per.year} CY.</div>
         </>}
       </>}
