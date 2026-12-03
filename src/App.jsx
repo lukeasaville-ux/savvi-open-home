@@ -4959,7 +4959,9 @@ const SV_CSS = `
 .sv-crm-add .sec{border:1px solid var(--hairline);background:#fff;color:var(--ink);font-size:12px;font-weight:600;padding:9px 14px;cursor:pointer;}
 .sv-todo-x{flex:0 0 auto;border:none;background:none;color:var(--ink-muted);font-size:18px;line-height:1;cursor:pointer;padding:0 2px;}
 .sv-todo-x:hover{color:var(--savvi-orange);}
-.sv-todo-divider{padding:12px 20px 6px;border-top:1px solid var(--hairline);}
+.sv-todo-divider{padding:12px 20px 6px;border-top:1px solid var(--hairline);display:flex;align-items:center;justify-content:space-between;gap:10px;}
+.sv-done-sel{font:inherit;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-muted);background:transparent;border:1px solid var(--hairline);border-radius:7px;padding:3px 8px;cursor:pointer;-webkit-appearance:none;appearance:none;}
+.sv-done-sel:hover{color:var(--ink);border-color:var(--ink-muted);}
 
 /* Targets page head */
 .sv-head{display:flex;align-items:flex-end;gap:18px;}
@@ -5320,11 +5322,18 @@ function SvTodo({agent,index,indexing,suggestions,onOpenContact}){
   // Optimistic tick only. Do NOT re-read getTodos here: the store is eventually consistent (n8n
   // staticData flushes to the DB after the execution ends), so an immediate reread returns the
   // pre-toggle list and clobbers the tick, making the item reappear. Revert locally only on failure.
-  const toggle=id=>{ setItems(xs=>xs.map(x=>x.id===id?{...x,done:!x.done}:x)); call("toggleTodo",{id}).catch(()=>setItems(xs=>xs.map(x=>x.id===id?{...x,done:!x.done}:x))); };
+  const toggle=id=>{ setItems(xs=>xs.map(x=>x.id===id?{...x,done:!x.done,doneAt:!x.done?Date.now():null}:x)); call("toggleTodo",{id}).catch(()=>setItems(xs=>xs.map(x=>x.id===id?{...x,done:!x.done,doneAt:!x.done?Date.now():null}:x))); };
   const del=id=>{ setItems(xs=>xs.filter(x=>x.id!==id)); call("removeTodo",{id}).catch(()=>{}); };
   const toggleS=id=>{ const n=new Set(done); n.has(id)?n.delete(id):n.add(id); setDone(n); _doneSave(agent,n); };
   const tel=m=>"tel:"+(toE164AU(m)||m), sms=m=>"sms:"+(toE164AU(m)||m);
   const _today=new Date().toISOString().slice(0,10);
+  // Done list clears overnight: by default it shows only what was ticked TODAY (Melbourne time).
+  // A little dropdown lets you look back at what was done/not done on previous days.
+  const [doneView,setDoneView]=useState("");
+  const _mel=t=>{ try{ return new Date(t).toLocaleDateString("en-CA",{timeZone:"Australia/Melbourne"}); }catch(e){ return new Date(t).toISOString().slice(0,10); } };
+  const _todayMel=_mel(Date.now());
+  const _doneDate=x=>x.doneAt?_mel(x.doneAt):null;
+  const _fmtDoneDay=d=>{ try{ return new Date(d+"T00:00:00").toLocaleDateString("en-AU",{weekday:"short",day:"numeric",month:"short"}); }catch(e){ return d; } };
   // A dated follow-up stays hidden until its due date, then lands here and turns overdue if the
   // day passes without a tick. Undated items (emails, texts, voicemails, manual lines) always show.
   const _due=x=>!x.forDate||x.forDate<=_today;
@@ -5334,7 +5343,9 @@ function SvTodo({agent,index,indexing,suggestions,onOpenContact}){
     if(ra<2) return (a.forDate||"")<(b.forDate||"")?-1:1;              // within dated buckets: earliest due first
     return (b.createdAt||0)-(a.createdAt||0);                         // undated: newest first
   });
-  const doneI=items.filter(x=>x.done&&_due(x));
+  const _doneDatesAll=[...new Set(items.filter(x=>x.done&&_doneDate(x)).map(_doneDate))].sort().reverse();
+  const _pastDoneDates=_doneDatesAll.filter(d=>d!==_todayMel);
+  const doneI=items.filter(x=>x.done&&(doneView?_doneDate(x)===doneView:_doneDate(x)===_todayMel));
   const openS=suggestions.filter(s=>!done.has(s.id)), doneS=suggestions.filter(s=>done.has(s.id));
   const empty=loaded&&!openI.length&&!openS.length&&!doneI.length&&!doneS.length;
   const itemRow=(x)=>{
@@ -5388,9 +5399,15 @@ function SvTodo({agent,index,indexing,suggestions,onOpenContact}){
     <div className="sv-todo-list">
       {openI.map(itemRow)}
       {openS.map(s=>sugRow(s,false))}
-      {(doneI.length||doneS.length)>0&&<div className="sv-todo-divider t-label">Done</div>}
+      {(doneI.length||doneS.length||_pastDoneDates.length>0)?<div className="sv-todo-divider t-label">
+        <span>Done{doneView?" · "+_fmtDoneDay(doneView):""}</span>
+        {_pastDoneDates.length>0?<select className="sv-done-sel" value={doneView} onChange={e=>setDoneView(e.target.value)}>
+          <option value="">Today</option>
+          {_pastDoneDates.map(d=><option key={d} value={d}>{_fmtDoneDay(d)}</option>)}
+        </select>:null}
+      </div>:null}
       {doneI.map(itemRow)}
-      {doneS.map(s=>sugRow(s,true))}
+      {!doneView&&doneS.map(s=>sugRow(s,true))}
     </div>
   </SvPanel>;
 }
@@ -5743,16 +5760,15 @@ function MetricList({rows}){
       <div className="mlh"><span className="t-label">{r.label}</span>{c.pctTxt!=="—"&&<span className="mlpc">{c.pctTxt}</span>}</div>
       <div className="mlv"><span className="a">{c.actual}</span>{c.target!=="—"&&<span className="t">of {c.target} target</span>}</div>
       {c.prog&&<div className="mlbar">{c.prog}</div>}
-      {c.prog&&<div className="mlpace">{c.pace}</div>}
     </div>; })}
   </div>;
 }
 
 // Build the standard metric rows for a scope (team or an agent) from live actuals + targets.
-function svMetricRows(a, t){
+function svMetricRows(a, t, noTick){
   const avgGci = a.sales? a.netGci/a.sales : 0;
   const avgPrice = a.sales? a.soldValue/a.sales : 0;
-  const ep=a.elapsedPct;
+  const ep=noTick?null:a.elapsedPct;   // noTick: drop the pace marker (mobile Targets shows plain % instead)
   return [
     { label:"Net GCI",      cells:svCells({actual:a.netGci,      target:t&&t.netGci,      paced:true, fmt:svFull, elapsedPct:ep, lead:true}) },
     { label:"Sales",        cells:svCells({actual:a.sales,       target:t&&t.sales,       paced:true, fmt:svNum,  elapsedPct:ep}) },
@@ -6025,16 +6041,26 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
     {label:"Active listings",value:(_tIsTeam?activeCount:(_tAgent&&_tAgent.activeListings!=null?_tAgent.activeListings:0)),sub:"on the market now"},
   ]:[{label:"Net GCI",lead:true,value:"—",sub:"loading…"},{label:_tIsTeam?"Team sales":"Sales",value:"—",sub:""},{label:"Avg price",value:"—",sub:""},{label:"Active listings",value:activeCount,sub:"on the market now"}];
 
+  // Targets page: show the plain percentage of the way to each target (no pace tick, no
+  // "pts ahead of pace" line). The headline band leads with the % so it reads at a glance.
+  const _teamPct=svModel?Math.round(svModel.team.netGci/_tgtTeam.netGci*100):0;
   const targetsBandCells=svModel?[
-    {label:"Net GCI",lead:true,value:svK(svModel.team.netGci),sub:"of "+svK(_tgtTeam.netGci)+" target",pct:svModel.team.netGci/_tgtTeam.netGci*100,elapsedPct:_per.elapsedPct},
-    {label:"Team sales",value:svNum(svModel.team.sales),sub:"of "+_tgtTeam.sales+" target",pct:svModel.team.sales/_tgtTeam.sales*100,elapsedPct:_per.elapsedPct},
+    {label:"Net GCI",lead:true,value:svK(svModel.team.netGci),sub:_teamPct+"% of "+svK(_tgtTeam.netGci)+" target",pct:svModel.team.netGci/_tgtTeam.netGci*100},
+    {label:"Team sales",value:svNum(svModel.team.sales),sub:"of "+_tgtTeam.sales+" target",pct:svModel.team.sales/_tgtTeam.sales*100},
     {label:"Avg price",value:svK(svModel.team.soldValue/Math.max(1,svModel.team.sales)),sub:"of "+svK(_tgtTeam.avgPrice)+" target",pct:(svModel.team.soldValue/Math.max(1,svModel.team.sales))/_tgtTeam.avgPrice*100},
-    {label:"Listings won",value:svNum(svModel.team.listingsWon),sub:"of "+_tgtTeam.listingsWon+" target",pct:svModel.team.listingsWon/_tgtTeam.listingsWon*100,elapsedPct:_per.elapsedPct},
+    {label:"Listings won",value:svNum(svModel.team.listingsWon),sub:"of "+_tgtTeam.listingsWon+" target",pct:svModel.team.listingsWon/_tgtTeam.listingsWon*100},
   ]:[];
-  const agentPanels=(svModel?svModel.agents:[]).map(a=>{ const t=SV_TARGETS[String(a.name||"").toLowerCase()]||{}; const full=AGENT_FULL[a.name]||a.name;
-    return <AgentPanel key={a.code||a.name} name={full} role={a.name==="Luke"?"Director":"Sales executive"} period={_per.year+" CY"} color={crmColor(a.name)} init={crmInitials(full)} heroVal={svK(a.netGci)} heroSub={t.netGci?("of "+svK(t.netGci)+" target"):"net to the business"} pct={t.netGci?a.netGci/t.netGci*100:0} elapsedPct={_per.elapsedPct} stats={[{l:"Listings",v:svNum(a.listingsWon)},{l:"Sales",v:svNum(a.sales)},{l:"Avg GCI",v:svK(a.avgGci)},{l:"Avg price",v:svK(a.avgPrice)},{l:"Off-market",v:(a.offMarketPct||0)+"%"}]}/>;
+  // Order the agent cards with whoever is logged in on top (Sam sees Sam first, Luke sees Luke first).
+  const _meFirst=String(agentName||"").trim().split(/\s+/)[0].toLowerCase();
+  const _orderedAgents=(svModel?svModel.agents:[]).slice().sort((x,y)=>{
+    const xm=String(x.name||"").toLowerCase()===_meFirst?0:1, ym=String(y.name||"").toLowerCase()===_meFirst?0:1;
+    return xm-ym;
   });
-  const teamRows=svModel?svMetricRows(svModel.team,_tgtTeam):[];
+  const agentPanels=_orderedAgents.map(a=>{ const t=SV_TARGETS[String(a.name||"").toLowerCase()]||{}; const full=AGENT_FULL[a.name]||a.name;
+    const _pct=t.netGci?Math.round(a.netGci/t.netGci*100):null;
+    return <AgentPanel key={a.code||a.name} name={full} role={a.name==="Luke"?"Director":"Sales executive"} period={_per.year+" CY"} color={crmColor(a.name)} init={crmInitials(full)} heroVal={svK(a.netGci)} heroSub={_pct!=null?(_pct+"% of "+svK(t.netGci)+" target"):"net to the business"} pct={t.netGci?a.netGci/t.netGci*100:0} stats={[{l:"Listings",v:svNum(a.listingsWon)},{l:"Sales",v:svNum(a.sales)},{l:"Avg GCI",v:svK(a.avgGci)},{l:"Avg price",v:svK(a.avgPrice)},{l:"Off-market",v:(a.offMarketPct||0)+"%"}]}/>;
+  });
+  const teamRows=svModel?svMetricRows(svModel.team,_tgtTeam,true):[];
 
   const cRows=useMemo(()=>{ let r=contacts||[]; const q=cq.trim().toLowerCase();
     if(cf==="hot") r=r.filter(c=>c.liveInterest==="hot"); else if(cf==="watching") r=r.filter(c=>c.liveInterest==="watching"); else if(cf==="cool") r=r.filter(c=>c.liveInterest==="cool");
