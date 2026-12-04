@@ -2070,7 +2070,9 @@ function GeneralEnquirySheet({ open, onClose, listings, agentName, onRegister })
   const fileRef=useRef(null);
   const drag=useSheetDrag(onClose);
   useEffect(()=>{ if(open){ setText(""); setBusy(false); setItem(null); } },[open]);
-  const stock=()=>(listings||[]).map(l=>({address:l.address,suburb:l.suburb,price:l.price,beds:l.beds,baths:l.baths,car:l.car,notes:l.listingNotes||l.notes||""}));
+  // Only hand the matcher genuinely available stock: never a sold / settled / withdrawn /
+  // off-market / leased / under-offer listing (statusText also sent so the server can backstop it).
+  const stock=()=>(listings||[]).filter(l=>l&&!l._demo&&!isDeadListing(l.statusText)&&String(l.statusText||"").toLowerCase()!=="under offer").map(l=>({address:l.address,suburb:l.suburb,price:l.price,beds:l.beds,baths:l.baths,car:l.car,statusText:(l.statusText||""),notes:l.listingNotes||l.notes||""}));
   const analyse=async(payload)=>{ setBusy(true);
     try{ const j=await call("aiGeneralEnquiry",{ ...payload, listings:stock() }); const d=(j&&j.data)||{};
       if(d.error){ setItem({error:true,status:"error"}); }
