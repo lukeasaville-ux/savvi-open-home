@@ -3222,17 +3222,19 @@ async function fillOfferContractPdf({ contractUrl, propertyId, v }){
   // Draw an execution block at the end of the special-conditions annexure so ALL parties sign
   // it, and return the signature/date field areas to merge into the e-sign set. Uses lowercase
   // "Signed by the …" headings so the UPPERCASE-only detector does not also place duplicates.
-  const drawExecBlock=(pg0,y0,purchaserName,vendorName)=>{
+  const drawExecBlock=(pg0,y0,purchasers,vendorName)=>{
     const W=SA_W,H=SA_H,MG=SA_MG,maxW=W-2*MG; let pg=pg0, y=y0;
-    if(y < MG+190){ pg=doc.addPage([W,H]); y=H-72; const n=doc.getPageCount(); touched.add(n); markLbl(n,"Special conditions"); }
+    const pl=(Array.isArray(purchasers)&&purchasers.length)?purchasers:[{role:"Purchaser",name:""}];
+    const nRows=pl.length+1;   // a row per purchaser + the vendor
+    if(y < MG + 70 + nRows*72){ pg=doc.addPage([W,H]); y=H-72; const n=doc.getPageCount(); touched.add(n); markLbl(n,"Special conditions"); }
     const pageNo1=doc.getPages().indexOf(pg)+1;
     const flds=[];
     pg.drawText("EXECUTION",{x:MG,y,size:11,font:fontB,color:INK}); y-=16;
     const intro="This annexure forms part of, and is to be read with, the Contract of Sale. The parties sign below to adopt these special conditions as part of the Contract.";
     (function(){ let ln=""; intro.split(/\s+/).forEach(w=>{ const t=ln?ln+" "+w:w; if(font.widthOfTextAtSize(t,9)>maxW && ln){ pg.drawText(ln,{x:MG,y,size:9,font,color:INK}); y-=12; ln=w; } else ln=t; }); if(ln){ pg.drawText(ln,{x:MG,y,size:9,font,color:INK}); y-=12; } })();
     y-=18;
-    const row=(role,name)=>{
-      pg.drawText("Signed by the "+role,{x:MG,y,size:10,font:fontB,color:INK});
+    const row=(role,label,name)=>{
+      pg.drawText("Signed by the "+label,{x:MG,y,size:10,font:fontB,color:INK});
       pg.drawText("Date",{x:MG+300,y,size:10,font:fontB,color:INK});
       const lineY=y-26;
       pg.drawLine({start:{x:MG,y:lineY},end:{x:MG+250,y:lineY},thickness:0.8,color:rgb(0.55,0.55,0.55)});
@@ -3242,12 +3244,16 @@ async function fillOfferContractPdf({ contractUrl, propertyId, v }){
       if(name) pg.drawText("Name: "+name,{x:MG,y:lineY-14,size:9,font,color:INK});
       y=lineY-46;
     };
-    row("Purchaser", purchaserName||"");
-    row("Vendor", vendorName||"");
+    // One signing row per purchaser so each buyer signs their OWN line, then the vendor.
+    pl.forEach((p,idx)=> row(p.role||(idx===0?"Purchaser":"Purchaser "+(idx+1)), pl.length>1?("Purchaser ("+(idx+1)+")"):"Purchaser", p.name||""));
+    row("Vendor","Vendor", vendorName||"");
     return flds;
   };
   let signFields=[];   // execution-block fields injected on the special-conditions annexure
   const names=v.purchaserName||[v.p1,v.p2].filter(Boolean).join(" & ");
+  // One execution row per purchaser so each buyer signs their OWN annexure line (role Purchaser / Purchaser 2).
+  const purList=[v.p1,v.p2].filter(Boolean).map((nm,idx)=>({ role: idx===0?"Purchaser":"Purchaser "+(idx+1), name:nm }));
+  if(!purList.length) purList.push({ role:"Purchaser", name:names });
   put(T.purchaserName, names);
   put(T.purchaserAddr, v.purchaserAddr);
   put(T.purchaserConvName, v.convName);
@@ -3286,7 +3292,7 @@ async function fillOfferContractPdf({ contractUrl, propertyId, v }){
     const r=appendSpecial(String(v.special).trim(), "SPECIAL CONDITIONS", v.propertyAddr||"",
       "The following special conditions form part of this Contract of Sale and do not merge on settlement. Where a special condition is inconsistent with a printed or general condition, the special condition prevails.", "Special conditions");
     // All parties sign the annexure (Luke: special conditions must be signed by all parties).
-    signFields=drawExecBlock(r.pg, r.y, names, v.vendorName||"");
+    signFields=drawExecBlock(r.pg, r.y, purList, v.vendorName||"");
   }
   // Short, human labels for the review preview (what landed on each page).
   lblPage(T.price,"Price & deposit"); lblPage(T.deposit,"Price & deposit");
@@ -3397,7 +3403,7 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
   const [filledSig,setFilledSig]=useState("");
   // Digital-signing (DocuSeal) sub-flow: purchaser signs first, then the vendor automatically.
   const [signOpen,setSignOpen]=useState(false),[signStep,setSignStep]=useState("prep"),[signErr,setSignErr]=useState(""),[sendState,setSendState]=useState("idle");
-  const [purEmail,setPurEmail]=useState(""),[venName,setVenName]=useState(""),[venEmail,setVenEmail]=useState(""),[venLoading,setVenLoading]=useState(false),[signDetected,setSignDetected]=useState(null);
+  const [purEmail,setPurEmail]=useState(""),[purEmail2,setPurEmail2]=useState(""),[venName,setVenName]=useState(""),[venEmail,setVenEmail]=useState(""),[venLoading,setVenLoading]=useState(false),[signDetected,setSignDetected]=useState(null);
   // Conveyancer emails (the executed contract is auto-sent to these on completion, cc the client).
   // Purchaser's comes from the offer; vendor's is read from the contract's Particulars of Sale.
   // Purchaser's conveyancer: name (contract Particulars only) + email (Particulars AND the
@@ -3415,7 +3421,7 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
     setSettle(computeSettleDate(parsed.settlement, new Date())); setFin(!!parsed.finance); setLender(parsed.lender||"An approved lending institution"); setLoanMax(""); setFinDays(parsed.finDays||"14"); setApproval(""); setBp(!!parsed.bp); setBpDays(parsed.bpDays||"14"); setVacant(true); setCopied(false);
     setSpecial(parsed.conditions||""); setRewording(false); setRewordErr(""); setSpecialPrev(null);
     setFilling(false); setFillErr(""); setFilledFile(null); setFilledSig("");
-    setSignOpen(false); setSignStep("prep"); setSignErr(""); setSendState("idle"); setPurEmail(""); setVenName(""); setVenEmail(""); setVenLoading(false); setSignDetected(null);
+    setSignOpen(false); setSignStep("prep"); setSignErr(""); setSendState("idle"); setPurEmail(""); setPurEmail2(""); setVenName(""); setVenEmail(""); setVenLoading(false); setSignDetected(null);
     setConvVen(""); setPreviewImgs(null); setPreviewing(false); setZoomImg(null); setZoomScale(1);
   } /* eslint-disable-next-line */ },[open,parsed]);
   const fileName=()=>`Contract - ${String(openHome?.address||"property").replace(/[\\/:*?"<>|]/g,"")} - ${(p1||"purchaser").split(" ")[0]}.pdf`;
@@ -3478,14 +3484,25 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
   const openSign=async()=>{
     if(!filledFile) return;
     setSignErr(""); setSignOpen(true); setSignStep("prep"); setSendState("idle"); setSignDetected(null); setPreviewImgs(null);
-    setPurEmail(buyer?.email||""); setVenName(""); setVenEmail(""); setVenLoading(true);
+    setPurEmail(buyer?.email||""); setPurEmail2(""); setVenName(""); setVenEmail(""); setVenLoading(true);
     setConvEm(prev=>prev||parsed?.convEmail||""); setConvVen("");
     try{ const vr=await call("getVendor",{propertyId:openHome?.propertyId}); if(vr&&vr.ok){ if(vr.vendor){ setVenName(vr.vendor.name||""); setVenEmail(vr.vendor.email||""); } setEsignCount(Number(vr.esignCount)||0); } }catch(e){ setEsignCount(0); }
     setVenLoading(false);
     try{ const mod=await import("./contractDetect.js"); const purCount=(p2&&p2.trim())?2:1; const res=await mod.detectContractFields(filledFile.bytes.slice(0), undefined, { purchasers:purCount, vendors:1 });
+      // Two purchasers: each execution page carries two purchaser signing rows, but the detector
+      // tags them all "Purchaser". Split per page by vertical position so buyer 1 signs the top row
+      // and buyer 2 the next, giving each their own signer + link (role Purchaser / Purchaser 2).
+      if(purCount>=2 && res.fields){
+        const byPage={}; res.fields.forEach(f=>{ if(f.role==="Purchaser") (byPage[f.page]=byPage[f.page]||[]).push(f); });
+        Object.values(byPage).forEach(list=>["signature","date"].forEach(tp=>{
+          list.filter(f=>f.type===tp).sort((a,b)=>a.area.y-b.area.y)
+            .forEach((f,idx)=>{ if(idx>=1) f.role="Purchaser "+(idx+1); });
+        }));
+      }
       // Merge the execution-block fields we drew on the special-conditions annexure (deterministic,
       // not re-detected) so all parties sign the annexure too.
-      const extra=filledFile.extraSignFields||[]; if(extra.length){ res.fields=res.fields.concat(extra); res.roles=[...new Set(res.fields.map(f=>f.role))]; }
+      const extra=filledFile.extraSignFields||[]; if(extra.length){ res.fields=res.fields.concat(extra); }
+      res.roles=[...new Set(res.fields.map(f=>f.role))];
       setSignDetected(res);
       // prefill conveyancer emails: purchaser from the offer, vendor from the contract particulars
       const c=res.conveyancers||{}; setConvEm(prev=>prev||parsed?.convEmail||c.purchaser?.email||""); setConvVen(prev=>prev||c.vendor?.email||"");
@@ -3503,7 +3520,8 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
   };
   const doSign=async()=>{
     if(!purEmail.trim()){ setSignErr("Add the purchaser's email, they sign first."); return; }
-    if(!venEmail.trim()){ setSignErr("Add the vendor's email, it goes to them once the purchaser signs."); return; }
+    if(p2&&p2.trim()&&!purEmail2.trim()){ setSignErr("Add the second purchaser's email so "+((p2||"").trim().split(" ")[0]||"they")+" gets their own signing link."); return; }
+    if(!venEmail.trim()){ setSignErr("Add the vendor's email, it goes to them once the purchasers sign."); return; }
     if(!signDetected||!signDetected.fields.length){ setSignErr("No signing spots detected in this contract."); return; }
     // Optimistic: show the "sent" screen the instant the button is tapped, no waiting on the
     // round-trip. The real send runs in the background. These are legal documents, so a failure
@@ -3514,7 +3532,10 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
       const b64=u8ToB64(filledFile.bytes);
       const stash=await call("stashSignPdf",{ dataBase64:b64, propertyId:openHome?.propertyId });
       if(!stash||!stash.ok||!stash.url){ fail("It didn't send, nothing has gone to anyone. "+((stash&&stash.error)||"Couldn't prepare the contract.")+" Tap Send to try again."); return; }
-      const subs=[ {role:"Purchaser",name:([p1,p2].filter(Boolean).join(" & "))||"Purchaser",email:purEmail.trim()}, {role:"Vendor",name:venName.trim()||"Vendor",email:venEmail.trim()} ];
+      // One signer PER purchaser (each their own email + link + signing line), then the vendor.
+      const subs=[ {role:"Purchaser",name:(p1||"").trim()||"Purchaser",email:purEmail.trim()} ];
+      if(p2&&p2.trim()) subs.push({ role:"Purchaser 2", name:p2.trim(), email:purEmail2.trim() });
+      subs.push({ role:"Vendor", name:venName.trim()||"Vendor", email:venEmail.trim() });
       const roles=subs.map(s=>s.role);
       // date fields are readonly; the backend sets default_value to DocuSeal's {{date}} token, which resolves to each signer's ACTUAL signing date at completion (legal: the true per-signer date).
       const flds=signDetected.fields.filter(f=>roles.includes(f.role)).map((f,i)=>{ const isDate=f.type==="date"; return { name:`${f.role} ${f.type} ${i+1}`, role:f.role, type:f.type, required:true, areas:[f.area], ...(isDate?{readonly:true,preferences:{format:"DD/MM/YYYY"}}:{}) }; });
@@ -3523,7 +3544,7 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
       const agentFull=AGENT_FULL[agentName]||agentName||"";
       // Who gets the executed contract once BOTH parties have signed (the completion webhook
       // emails the signed PDF to each conveyancer and cc's their client).
-      const distribution={ address:addr, propertyId:openHome?.propertyId||"", inspectionId:buyer?._attioInspectionId||buyer?.id||"", agentName:agentFull, purchaserName:([p1,p2].filter(Boolean).join(" & "))||"", purchaserEmail:purEmail.trim(), purchaserConvEmail:convEm.trim(), purchaserConvName:convNm.trim(), vendorName:venName.trim(), vendorEmail:venEmail.trim(), vendorConvEmail:convVen.trim() };
+      const distribution={ address:addr, propertyId:openHome?.propertyId||"", inspectionId:buyer?._attioInspectionId||buyer?.id||"", agentName:agentFull, purchaserName:([p1,p2].filter(Boolean).join(" & "))||"", purchaserEmail:purEmail.trim(), purchaserEmail2:(p2&&p2.trim())?purEmail2.trim():"", purchaserConvEmail:convEm.trim(), purchaserConvName:convNm.trim(), vendorName:venName.trim(), vendorEmail:venEmail.trim(), vendorConvEmail:convVen.trim() };
       const payload={ name:`Contract of Sale - ${addr}`, typeName:"Contract of Sale", propertyAddr:addr, docName:filledFile.name, fileUrl:stash.url, fields:flds, submitters:subs, order:"preserved", agentName:agentFull, distribution };
       const r=await call("sendToSign",payload);
       if(r&&r.ok){ setSendState("done"); setEsignCount(c=>c+1); }
@@ -3668,9 +3689,10 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
             </div>
           ) : (<>
             <div style={{fontSize:11,fontWeight:800,letterSpacing:1,textTransform:"uppercase",color:ESPRESSO,margin:"2px 0 8px"}}>Send for digital signing</div>
-            <div style={{background:LINEN,border:`1px solid ${SAND_D}`,borderRadius:10,padding:"10px 12px",fontSize:12.5,color:BROWN_M,lineHeight:1.5,marginBottom:12}}>The purchaser signs first. The moment they sign, the contract is sent to the vendor to sign. Both get an email from Savvi with their own signing link.</div>
+            <div style={{background:LINEN,border:`1px solid ${SAND_D}`,borderRadius:10,padding:"10px 12px",fontSize:12.5,color:BROWN_M,lineHeight:1.5,marginBottom:12}}>{(p2&&p2.trim())?"Each purchaser signs their own line in turn, then it goes to the vendor.":"The purchaser signs first. The moment they sign, the contract is sent to the vendor to sign."} Everyone gets an email from Savvi with their own signing link.</div>
             <div style={{display:"grid",gap:9}}>
-              <div><label style={fl}>Purchaser email (signs first)</label><input style={fi} value={purEmail} onChange={e=>setPurEmail(e.target.value)} inputMode="email" placeholder="purchaser@email.com"/></div>
+              <div><label style={fl}>{(p2&&p2.trim())?`${(p1||"Purchaser 1").split(" ")[0]} email (purchaser 1, signs first)`:"Purchaser email (signs first)"}</label><input style={fi} value={purEmail} onChange={e=>setPurEmail(e.target.value)} inputMode="email" placeholder="purchaser@email.com"/></div>
+              {p2&&p2.trim()&&<div><label style={fl}>{`${p2.trim().split(" ")[0]} email (purchaser 2, signs next)`}</label><input style={fi} value={purEmail2} onChange={e=>setPurEmail2(e.target.value)} inputMode="email" placeholder="second purchaser's email"/></div>}
               <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
                 <div><label style={fl}>Vendor name</label><input style={fi} value={venName} onChange={e=>setVenName(e.target.value)} placeholder={venLoading?"Looking up…":"Vendor"} autoCapitalize="words" autoCorrect="off" autoComplete="off" spellCheck={false}/></div>
                 <div><label style={fl}>Vendor email (signs after)</label><input style={fi} value={venEmail} onChange={e=>setVenEmail(e.target.value)} inputMode="email" placeholder={venLoading?"Looking up…":"vendor@email.com"}/></div>
@@ -3682,7 +3704,7 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
               </div>
               <div style={{fontSize:11,color:BROWN_L,lineHeight:1.45}}>Once both parties sign, the executed contract is emailed to each conveyancer, cc'ing their client.</div>
             </div>
-            {signDetected&&signDetected.fields.length>0&&(()=>{ const ps=signDetected.fields.filter(f=>f.role==="Purchaser"&&f.type==="signature").length; const vs=signDetected.fields.filter(f=>f.role==="Vendor"&&f.type==="signature").length; return <div style={{fontSize:11.5,color:BROWN_L,marginTop:8}}>Found {ps} purchaser + {vs} vendor signature {ps+vs===1?"spot":"spots"} in this contract. Dates stamp automatically where indicated.</div>; })()}
+            {signDetected&&signDetected.fields.length>0&&(()=>{ const ps=signDetected.fields.filter(f=>/^Purchaser/.test(f.role)&&f.type==="signature").length; const vs=signDetected.fields.filter(f=>f.role==="Vendor"&&f.type==="signature").length; return <div style={{fontSize:11.5,color:BROWN_L,marginTop:8}}>Found {ps} purchaser + {vs} vendor signature {ps+vs===1?"spot":"spots"} in this contract. Dates stamp automatically where indicated.</div>; })()}
             {signErr&&<div style={{margin:"10px 0 0",background:"#FDEEEA",border:"1px solid #F2C4B5",color:"#A23B1E",borderRadius:10,padding:"10px 12px",fontSize:12.5,fontWeight:600,lineHeight:1.45}}>{signErr}</div>}
             <div style={{display:"flex",gap:8,marginTop:12}}>
               <button className="btn-cream" style={{flex:"0 0 auto",width:"auto",padding:"13px 18px",whiteSpace:"nowrap"}} onClick={()=>{setSignOpen(false);setSignErr("");}}>Back</button>
