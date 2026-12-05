@@ -3259,7 +3259,9 @@ async function fillOfferContractPdf({ contractUrl, propertyId, v }){
   put(T.balance, v.balance);
   put(T.settlement, v.settlement);
   put(T.s32PurchaserName, v.p1); put(T.s32PurchaserName2, v.p2);
-  put(T.signPurchaserName, names);
+  // Front-of-contract individual execution blocks: each purchaser signs a SEPARATE block,
+  // so their names go on separate "Name of individual" lines (never both on block 1).
+  put(T.signPurchaserName, v.p1||names); put(T.signPurchaserName2, v.p2);
   // Finance (General Condition 14/20): fill the loan details when the offer is subject to finance.
   if(v.loan){
     put(T.lender, v.lender||"An approved lending institution");
@@ -3292,7 +3294,7 @@ async function fillOfferContractPdf({ contractUrl, propertyId, v }){
   lblPage(T.purchaserName,"Purchaser"); lblPage(T.purchaserAddr,"Purchaser");
   if(v.loan){ lblPage(T.lender,"Finance condition"); lblPage(T.loanAmount,"Finance condition"); }
   lblPage(T.s32PurchaserName,"Section 32, purchaser");
-  lblPage(T.signPurchaserName,"Signature");
+  lblPage(T.signPurchaserName,"Signature"); lblPage(T.signPurchaserName2,"Signature");
   return { bytes: await doc.save(), pages:[...touched].sort((a,b)=>a-b), pageInfo, signFields };
 }
 
@@ -3431,13 +3433,21 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
       // Finance approval date computed from the finance period (business-day adjusted).
       const apprDate=fin?dateFromDays(finDays, new Date()):null;
       const depPaidStr=depUpfront.trim()?(num(depUpfront)!=null?money(num(depUpfront)):depUpfront.trim()):"Nil";
+      // Deposit "due by": when the balance of deposit is tied to finance approval, the pre-printed
+      // blank takes the finance-approval DATE, not the phrase (which overruns the printed
+      // "(of which $ ... has been paid)"). Compact "D Mon YYYY" so it fits the narrow blank.
+      let depBy=(depWhen||"on signing").trim();
+      if(fin && apprDate && /\b(finance|approv|loan)\b/i.test(depBy)){
+        const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+        depBy=`${apprDate.getDate()} ${MON[apprDate.getMonth()]} ${apprDate.getFullYear()}`;
+      }
       // Vendor name for the special-conditions annexure execution block (printed "Name:" under the
       // Vendor signature line). Reuse if already fetched, else pull from the agency agreement.
       let vName=venName;
       if(!vName){ try{ const vr=await call("getVendor",{propertyId:openHome?.propertyId}); if(vr&&vr.ok){ if(vr.vendor){ vName=vr.vendor.name||""; setVenName(vName); if(vr.vendor.email) setVenEmail(vr.vendor.email); } setEsignCount(Number(vr.esignCount)||0); } }catch(e){} }
       const v={ purchaserName:[p1,p2].filter(Boolean).join(" & "), purchaserAddr:padr, vendorName:vName||"",
         convName:convNm||"", convEmail:convEm||"",
-        price:money(priceN), deposit:money(depN), depositBy:(depWhen||"on signing").trim(), depositPaid:depPaidStr,
+        price:money(priceN), deposit:money(depN), depositBy:depBy, depositPaid:depPaidStr,
         balance:money(balance), settlement:settle, p1, p2,
         loan:fin, lender:lender||"An approved lending institution", loanAmount:money(balance),
         approval:apprDate?fmtContractDate(apprDate):"", approvalD:apprDate?apprDate.getDate():"", approvalM:apprDate?(apprDate.getMonth()+1):"", approvalYY:apprDate?String(apprDate.getFullYear()).slice(-2):"",

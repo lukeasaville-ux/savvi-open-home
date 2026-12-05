@@ -226,7 +226,7 @@ export async function detectContractFields(data, pdfjsOverride, opts) {
       // below it (these cells carry no dotted write-on line to measure against).
       const SIG_W = (RM - 165) * 0.5;      // half the old full-row width
       const SIG_H = 39;                    // ~1.5x the old 26pt height
-      const LINE_DY = 44;                  // caption centre -> signing underline
+      const LINE_DY = 21;                  // caption centre -> signing cell (44 overshot a full row into the next party)
       const cells = [];
       for (const it of pg.items) {
         const s = it.str.replace(/\s+/g, " ").trim().toLowerCase().replace(/:/g, "");
@@ -339,7 +339,13 @@ export async function detectContractFields(data, pdfjsOverride, opts) {
       let cm = t.match(CAP_XS) || t.match(CAP_ROLE);
       if (cm) { placeSig(/vendor|transferor/i.test(cm[1]) ? "Vendor" : "Purchaser", capBox()); continue; }
       cm = t.match(CAP_GENERIC);
-      if (cm) { placeSig(role || "Purchaser", capBox()); continue; }
+      if (cm) {
+        // Company execution block ("Signature of director / secretary"): only mark it up when a
+        // company is actually signing. For an individual purchaser/vendor (the norm) these
+        // boxes don't apply, so skip them rather than asking a person to sign as a director.
+        if (/director|secretary|company|officer/i.test(cm[1]) && !opts.purchaserIsCompany) continue;
+        placeSig(role || "Purchaser", capBox()); continue;
+      }
 
       // --- 2025 date: "SIGNED on ……/……/……" ---
       if (/^SIGNED on\b/i.test(t) || /^SIGNED\s*$/i.test(t)) {
