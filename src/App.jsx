@@ -3129,10 +3129,20 @@ function parseOffer(buyer){
   const convTbd=/not\s*yet\s*appointed/i.test(convRaw);
   const convEmail=convTbd?"":((convRaw.match(/[^\s,;]+@[^\s,;]+/)||[])[0]||"");
   const convName=convTbd?"":convRaw.replace(convEmail,"").replace(/[,;]/g," ").replace(/\s+/g," ").trim();
+  // Purchasers: each entry is "Name" or the enriched "Name <email, phone>" the offer form now
+  // captures per purchaser. Split name from any <…> contact block so every buyer's email/phone
+  // flows through (used to give each purchaser their own signing link). Back-compatible.
+  const purParsed=(f.purchasers||"").split(";").map(s=>s.trim()).filter(Boolean).map(s=>{
+    const m=s.match(/^(.*?)\s*<([^>]*)>\s*$/);
+    if(!m) return {name:s,email:"",phone:""};
+    const contact=m[2].split(",").map(x=>x.trim()).filter(Boolean);
+    return { name:m[1].trim(), email:(contact.find(x=>/@/.test(x))||""), phone:(contact.find(x=>/\d/.test(x)&&!/@/.test(x))||"") };
+  });
   return {
     price, depPct, depAmt, balance:(price!=null&&depAmt!=null)?price-depAmt:null,
     settlement:f.settlement||"", finance:/^y/i.test(f.finance||""), bp:/^y/i.test(f["b&p"]||f.bp||""),
-    finDays, bpDays, lender, purchasers:(f.purchasers||"").split(";").map(s=>s.trim()).filter(Boolean),
+    finDays, bpDays, lender, purchasers:purParsed.map(p=>p.name),
+    purchaserEmails:purParsed.map(p=>p.email), purchaserPhones:purParsed.map(p=>p.phone),
     buyerAddress:f.address||"", conveyancer:convRaw, convName, convEmail,
     depositBy:(f.depositby||"").trim(), depositPaid:(f.depositpaid||"").trim(), conditions,
   };
@@ -3484,7 +3494,7 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
   const openSign=async()=>{
     if(!filledFile) return;
     setSignErr(""); setSignOpen(true); setSignStep("prep"); setSendState("idle"); setSignDetected(null); setPreviewImgs(null);
-    setPurEmail(buyer?.email||""); setPurEmail2(""); setVenName(""); setVenEmail(""); setVenLoading(true);
+    setPurEmail((parsed?.purchaserEmails&&parsed.purchaserEmails[0])||buyer?.email||""); setPurEmail2((parsed?.purchaserEmails&&parsed.purchaserEmails[1])||""); setVenName(""); setVenEmail(""); setVenLoading(true);
     setConvEm(prev=>prev||parsed?.convEmail||""); setConvVen("");
     try{ const vr=await call("getVendor",{propertyId:openHome?.propertyId}); if(vr&&vr.ok){ if(vr.vendor){ setVenName(vr.vendor.name||""); setVenEmail(vr.vendor.email||""); } setEsignCount(Number(vr.esignCount)||0); } }catch(e){ setEsignCount(0); }
     setVenLoading(false);
