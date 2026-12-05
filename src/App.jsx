@@ -3391,6 +3391,10 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
   // AI "reword like a lawyer" for the special conditions. specialPrev holds the pre-reword text so Luke can undo.
   const [rewording,setRewording]=useState(false),[rewordErr,setRewordErr]=useState(""),[specialPrev,setSpecialPrev]=useState(null);
   const [filling,setFilling]=useState(false),[fillErr,setFillErr]=useState(""),[filledFile,setFilledFile]=useState(null);
+  // Snapshot of the contract-affecting fields at the moment of the last fill, so we can tell
+  // when the agent edits something afterwards (e.g. clears the offer conditions and rewords a
+  // new building-inspection clause) and the filled copy + preview are now out of date.
+  const [filledSig,setFilledSig]=useState("");
   // Digital-signing (DocuSeal) sub-flow: purchaser signs first, then the vendor automatically.
   const [signOpen,setSignOpen]=useState(false),[signStep,setSignStep]=useState("prep"),[signErr,setSignErr]=useState(""),[sendState,setSendState]=useState("idle");
   const [purEmail,setPurEmail]=useState(""),[venName,setVenName]=useState(""),[venEmail,setVenEmail]=useState(""),[venLoading,setVenLoading]=useState(false),[signDetected,setSignDetected]=useState(null);
@@ -3410,7 +3414,7 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
     // Settlement period ("60 days") becomes a real date from today; the agent can still edit it.
     setSettle(computeSettleDate(parsed.settlement, new Date())); setFin(!!parsed.finance); setLender(parsed.lender||"An approved lending institution"); setLoanMax(""); setFinDays(parsed.finDays||"14"); setApproval(""); setBp(!!parsed.bp); setBpDays(parsed.bpDays||"14"); setVacant(true); setCopied(false);
     setSpecial(parsed.conditions||""); setRewording(false); setRewordErr(""); setSpecialPrev(null);
-    setFilling(false); setFillErr(""); setFilledFile(null);
+    setFilling(false); setFillErr(""); setFilledFile(null); setFilledSig("");
     setSignOpen(false); setSignStep("prep"); setSignErr(""); setSendState("idle"); setPurEmail(""); setVenName(""); setVenEmail(""); setVenLoading(false); setSignDetected(null);
     setConvVen(""); setPreviewImgs(null); setPreviewing(false); setZoomImg(null); setZoomScale(1);
   } /* eslint-disable-next-line */ },[open,parsed]);
@@ -3426,6 +3430,9 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
     catch(e){ setRewordErr("Couldn't reach the reword service. Try again."); }
     setRewording(false);
   };
+  // Every field that changes the filled PDF, as a comparable string. Compared against filledSig
+  // to flag a stale fill after the agent edits anything post-fill.
+  const fieldSig=()=>JSON.stringify([p1,p2,padr,convNm,convEm,price,depAmt,depUpfront,depWhen,settle,vacant,fin,lender,finDays,bp,bpDays,special.trim()]);
   const doFill=async()=>{
     setFillErr(""); setFilling(true); setFilledFile(null);
     try{
@@ -3455,6 +3462,7 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
         special:special.trim(), propertyAddr:openHome?.address||"" };
       const res=await fillOfferContractPdf({ contractUrl:openHome?.contractUrl, propertyId:openHome?.propertyId, v });
       setFilledFile({ bytes:res.bytes, name:fileName(), filledPages:res.pages||[], pageInfo:res.pageInfo||{}, extraSignFields:res.signFields||[] });
+      setFilledSig(fieldSig());
     }catch(e){ setFillErr(e?.code==="NO_MAP" ? "This contract isn't set up for auto-fill yet. I map each contract once when it's added, tell Luke which listing and it takes a few minutes." : (e?.message||"Couldn't fill the contract.")); }
     setFilling(false);
   };
@@ -3533,6 +3541,8 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
   const num=v=>{const n=parseFloat(String(v).replace(/[^0-9.]/g,""));return isNaN(n)?null:n;};
   const priceN=num(price), depN=num(depAmt), balance=(priceN!=null&&depN!=null)?priceN-depN:null;
   const depPct=(priceN&&depN)?Math.round(depN/priceN*1000)/10:null;
+  // True once the agent edits any contract field after filling: the filled PDF + preview are stale.
+  const stale = !!filledFile && !!filledSig && filledSig!==fieldSig();
   const d$=n=>n==null?"":"$"+Number(n).toLocaleString("en-AU");
   const fi={width:"100%",padding:"8px 10px",fontSize:13.5,border:`1px solid ${SAND_D}`,borderRadius:8,fontFamily:"inherit",background:WHITE,color:ESPRESSO,outline:"none",boxSizing:"border-box"};
   const fl={fontSize:10.5,fontWeight:800,letterSpacing:.4,textTransform:"uppercase",color:BROWN_L,display:"block",marginBottom:3};
@@ -3620,6 +3630,7 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
       {fillErr&&<div style={{margin:"0 16px 10px",background:"#FDEEEA",border:"1px solid #F2C4B5",color:"#A23B1E",borderRadius:10,padding:"10px 12px",fontSize:12.5,fontWeight:600,lineHeight:1.45}}>{fillErr}</div>}
       {filledFile ? ( signOpen ? (
         <div style={{padding:"0 16px 14px"}}>
+          {stale&&signStep!=="sent"&&<div style={{background:"#FFF7E6",border:"1px solid #F0D28A",borderRadius:11,padding:"10px 12px",fontSize:12.5,color:"#8A5A00",fontWeight:700,marginBottom:10,lineHeight:1.5}}>You've edited the details since this was filled. Tap <b>Back</b>, then <b>Fill again</b>, before sending, so the signed contract matches your changes.</div>}
           {signStep==="sent" ? (
             <div>
               <div style={{textAlign:"center",padding:"6px 0 2px"}}>
@@ -3652,7 +3663,7 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
               {signErr&&<div style={{margin:"10px 0 0",background:"#FDEEEA",border:"1px solid #F2C4B5",color:"#A23B1E",borderRadius:10,padding:"10px 12px",fontSize:12.5,fontWeight:600,lineHeight:1.45}}>{signErr}</div>}
               <div style={{display:"flex",gap:8,marginTop:12}}>
                 <button className="btn-cream" style={{flex:"0 0 auto",width:"auto",padding:"13px 18px",whiteSpace:"nowrap"}} onClick={()=>{setSignStep("prep");setSignErr("");}}>Back</button>
-                <button className="btn-grn" style={{flex:"1 1 0",minWidth:0,whiteSpace:"nowrap"}} onClick={doSign}>Looks right, send →</button>
+                <button className="btn-grn" style={{flex:"1 1 0",minWidth:0,whiteSpace:"nowrap",...(stale?{opacity:.5}:{})}} disabled={stale} onClick={doSign}>Looks right, send →</button>
               </div>
             </div>
           ) : (<>
@@ -3675,12 +3686,16 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
             {signErr&&<div style={{margin:"10px 0 0",background:"#FDEEEA",border:"1px solid #F2C4B5",color:"#A23B1E",borderRadius:10,padding:"10px 12px",fontSize:12.5,fontWeight:600,lineHeight:1.45}}>{signErr}</div>}
             <div style={{display:"flex",gap:8,marginTop:12}}>
               <button className="btn-cream" style={{flex:"0 0 auto",width:"auto",padding:"13px 18px",whiteSpace:"nowrap"}} onClick={()=>{setSignOpen(false);setSignErr("");}}>Back</button>
-              <button className="btn-grn" style={{flex:"1 1 0",minWidth:0,whiteSpace:"nowrap"}} disabled={previewing||venLoading||!(signDetected&&signDetected.fields.length)} onClick={startSend}>{previewing?"Preparing…":"Review & send →"}</button>
+              <button className="btn-grn" style={{flex:"1 1 0",minWidth:0,whiteSpace:"nowrap"}} disabled={previewing||venLoading||stale||!(signDetected&&signDetected.fields.length)} onClick={startSend}>{previewing?"Preparing…":"Review & send →"}</button>
             </div>
           </>)}
         </div>
       ) : (
         <div style={{padding:"0 16px 14px"}}>
+          {stale ? (<>
+            <div style={{background:"#FFF7E6",border:"1px solid #F0D28A",borderRadius:11,padding:"11px 13px",fontSize:13,color:"#8A5A00",fontWeight:600,marginBottom:10,lineHeight:1.5}}>You've changed the details since this was filled, so the filled contract and its preview are now out of date. Tap <b>Fill again</b> to apply your changes{special.trim()?", including the special conditions,":""} before sending.</div>
+            <button className="btn-grn" style={{width:"100%",...(filling?{opacity:.6}:{})}} disabled={filling} onClick={doFill}>{filling?"Filling…":"↻ Fill again with your changes"}</button>
+          </>) : (<>
           <div style={{background:GRN_BG,border:"1px solid #A9DFBF",borderRadius:11,padding:"11px 13px",fontSize:13.5,color:ESPRESSO,fontWeight:600,marginBottom:10}}>✓ Contract filled for {(p1||"the purchaser").split(" ")[0]}, {filledFile.name}
             {(()=>{ const sc=Object.entries(filledFile.pageInfo||{}).find(([,l])=>/special/i.test(String(l))); return sc?<div style={{marginTop:6,fontWeight:800}}>✓ Special Conditions annexure added as page {sc[0]}, signed by both parties.</div>:(special.trim()?<div style={{marginTop:6,fontWeight:800,color:"#A23B1E"}}>Note: special conditions were set but no annexure page was added. Tap "Change details &amp; fill again".</div>:null); })()}</div>
           <button className="btn-grn" style={{width:"100%"}} onClick={openSign}>✍︎ Send for digital signing →</button>
@@ -3690,6 +3705,7 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
             <button className="btn-cream" style={{flex:canShareFiles()?"0 0 auto":"1 1 0",width:canShareFiles()?"auto":undefined,padding:"13px 18px",whiteSpace:"nowrap"}} onClick={downloadFilled}>Download</button>
           </div>
           <button onClick={()=>setFilledFile(null)} style={{width:"100%",marginTop:8,padding:"9px",borderRadius:10,border:"none",background:"transparent",color:BROWN_L,fontSize:12.5,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Change details & fill again</button>
+          </>)}
         </div>
       )) : (
       <div className="cpy-row" style={{padding:"0 16px 14px",display:"flex",gap:8}}>
