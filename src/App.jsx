@@ -3637,7 +3637,9 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
               <div className="offer-pv" style={{border:`1px solid ${SAND_D}`,borderRadius:10,padding:8,background:"#fff"}}>
                 {(previewImgs||[]).map(pg=>(<div key={pg.page} style={{marginBottom:12}}>
                   <div style={{fontSize:10.5,fontWeight:800,color:BROWN_L,marginBottom:3,display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}><span>Page {pg.page}</span>{pg.label&&<span style={{background:SAND,color:ESPRESSO,borderRadius:100,padding:"1px 8px",fontSize:10,fontWeight:800}}>{pg.label}</span>}{pg.sign&&<span style={{background:"#E7EFFD",color:"#2563eb",borderRadius:100,padding:"1px 8px",fontSize:10,fontWeight:800}}>signing</span>}</div>
-                  <img src={pg.url} onClick={()=>{setZoomScale(1);setZoomImg(pg);}} style={{width:"100%",display:"block",borderRadius:6,border:`1px solid ${SAND_D}`,cursor:"zoom-in"}} alt={`Page ${pg.page}${pg.label?", "+pg.label:""}`}/>
+                  {pg.url
+                    ? <img src={pg.url} onClick={()=>{setZoomScale(1);setZoomImg(pg);}} style={{width:"100%",display:"block",borderRadius:6,border:`1px solid ${SAND_D}`,cursor:"zoom-in"}} alt={`Page ${pg.page}${pg.label?", "+pg.label:""}`}/>
+                    : <div style={{padding:"18px 12px",borderRadius:6,border:`1px dashed ${SAND_D}`,background:LINEN,fontSize:11.5,color:BROWN_M,lineHeight:1.5}}>Page {pg.page}{pg.label?` (${pg.label})`:""} is in the contract but its thumbnail couldn't render here. Tap "Open the full contract" below to see it.</div>}
                 </div>))}
                 {(!previewImgs||!previewImgs.length)&&<div style={{fontSize:12,color:BROWN_L,padding:"12px 4px"}}>Couldn't render the preview here, but {signDetected?signDetected.fields.length:0} signing spots were detected and will be placed.</div>}
               </div>
@@ -3679,7 +3681,8 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
         </div>
       ) : (
         <div style={{padding:"0 16px 14px"}}>
-          <div style={{background:GRN_BG,border:"1px solid #A9DFBF",borderRadius:11,padding:"11px 13px",fontSize:13.5,color:ESPRESSO,fontWeight:600,marginBottom:10}}>✓ Contract filled for {(p1||"the purchaser").split(" ")[0]}, {filledFile.name}</div>
+          <div style={{background:GRN_BG,border:"1px solid #A9DFBF",borderRadius:11,padding:"11px 13px",fontSize:13.5,color:ESPRESSO,fontWeight:600,marginBottom:10}}>✓ Contract filled for {(p1||"the purchaser").split(" ")[0]}, {filledFile.name}
+            {(()=>{ const sc=Object.entries(filledFile.pageInfo||{}).find(([,l])=>/special/i.test(String(l))); return sc?<div style={{marginTop:6,fontWeight:800}}>✓ Special Conditions annexure added as page {sc[0]}, signed by both parties.</div>:(special.trim()?<div style={{marginTop:6,fontWeight:800,color:"#A23B1E"}}>Note: special conditions were set but no annexure page was added. Tap "Change details &amp; fill again".</div>:null); })()}</div>
           <button className="btn-grn" style={{width:"100%"}} onClick={openSign}>✍︎ Send for digital signing →</button>
           <div style={{fontSize:11.5,color:BROWN_L,textAlign:"center",margin:"9px 0 2px"}}>or send the PDF draft for a conveyancer to review first</div>
           <div style={{display:"flex",gap:8,marginTop:5}}>

@@ -111,24 +111,31 @@ export async function renderReviewPages(doc, fields, pages, pageInfo = {}, maxW 
     .filter(p => p >= 1 && p <= doc.numPages).sort((a, b) => a - b);
   const out = [];
   for (const p of want) {
-    const page = await doc.getPage(p);
-    const base = page.getViewport({ scale: 1 });
-    const scale = Math.min(2, maxW / base.width);
-    const vp = page.getViewport({ scale });
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.ceil(vp.width); canvas.height = Math.ceil(vp.height);
-    const ctx = canvas.getContext("2d");
-    await page.render({ canvasContext: ctx, viewport: vp }).promise;
-    for (const f of (byPage[p] || [])) {
-      const a = f.area, x = a.x * vp.width, y = a.y * vp.height, w = a.w * vp.width, h = a.h * vp.height;
-      const sig = f.type === "signature";
-      ctx.fillStyle = sig ? "rgba(37,99,235,.10)" : "rgba(220,38,38,.10)";
-      ctx.fillRect(x, y, w, h);
-      ctx.strokeStyle = sig ? "#2563eb" : "#dc2626"; ctx.lineWidth = 1.5;
-      ctx.strokeRect(x, y, w, h);
+    // Render each page in isolation: on a long image-heavy contract a single slow/failed page
+    // render must NOT abort the whole preview (which would silently drop later pages, e.g. the
+    // appended Special Conditions annexure). A failed page still appears as a labelled placeholder.
+    try {
+      const page = await doc.getPage(p);
+      const base = page.getViewport({ scale: 1 });
+      const scale = Math.min(2, maxW / base.width);
+      const vp = page.getViewport({ scale });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.ceil(vp.width); canvas.height = Math.ceil(vp.height);
+      const ctx = canvas.getContext("2d");
+      await page.render({ canvasContext: ctx, viewport: vp }).promise;
+      for (const f of (byPage[p] || [])) {
+        const a = f.area, x = a.x * vp.width, y = a.y * vp.height, w = a.w * vp.width, h = a.h * vp.height;
+        const sig = f.type === "signature";
+        ctx.fillStyle = sig ? "rgba(37,99,235,.10)" : "rgba(220,38,38,.10)";
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = sig ? "#2563eb" : "#dc2626"; ctx.lineWidth = 1.5;
+        ctx.strokeRect(x, y, w, h);
+      }
+      out.push({ page: p, url: canvas.toDataURL("image/jpeg", 0.85), w: canvas.width, h: canvas.height,
+        label: pageInfo[p] || "", sign: !!(byPage[p] && byPage[p].length) });
+    } catch (e) {
+      out.push({ page: p, url: "", w: 0, h: 0, label: pageInfo[p] || "", sign: !!(byPage[p] && byPage[p].length), failed: true });
     }
-    out.push({ page: p, url: canvas.toDataURL("image/jpeg", 0.85), w: canvas.width, h: canvas.height,
-      label: pageInfo[p] || "", sign: !!(byPage[p] && byPage[p].length) });
   }
   return out;
 }
