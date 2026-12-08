@@ -39,7 +39,7 @@ export async function extractPages(data, pdfjsOverride) {
     for (const it of tc.items) {
       if (it.str == null || it.str === "") continue;
       const x = it.transform[4], yb = it.transform[5];
-      items.push({ str: it.str, x0: x, x1: x + (it.width || 0), base: H - yb, h: it.height || 9 });
+      items.push({ str: it.str, x0: x, x1: x + (it.width || 0), base: H - yb, h: it.height || 9, font: it.fontName || "" });
     }
     pages.push({ p, W, H, items });
   }
@@ -104,7 +104,11 @@ export async function renderPreviews(doc, fields, maxW = 540) {
 // `pages` = 1-based page numbers the fill wrote on; `pageInfo` = {1-based page: short label}.
 // Signing overlays (blue signature / red date) are drawn wherever `fields` land. maxW is higher
 // here (sharper) because these pages carry small particulars text the agent must actually read.
-export async function renderReviewPages(doc, fields, pages, pageInfo = {}, maxW = 980) {
+// `opts.boxes` (default true) burns the field boxes onto the canvas. Pass `{boxes:false}` to get
+// CLEAN page images (same page set + labels) so the editable preview can overlay live, draggable
+// field boxes as real DOM instead — the agent moves/resizes/adds/deletes them before sending.
+export async function renderReviewPages(doc, fields, pages, pageInfo = {}, maxW = 980, opts = {}) {
+  const drawBoxes = opts.boxes !== false;
   const byPage = {};
   for (const f of (fields || [])) (byPage[f.page] = byPage[f.page] || []).push(f);
   const want = [...new Set([...(pages || []), ...Object.keys(byPage).map(Number)])]
@@ -123,7 +127,7 @@ export async function renderReviewPages(doc, fields, pages, pageInfo = {}, maxW 
       canvas.width = Math.ceil(vp.width); canvas.height = Math.ceil(vp.height);
       const ctx = canvas.getContext("2d");
       await page.render({ canvasContext: ctx, viewport: vp }).promise;
-      for (const f of (byPage[p] || [])) {
+      if (drawBoxes) for (const f of (byPage[p] || [])) {
         const a = f.area, x = a.x * vp.width, y = a.y * vp.height, w = a.w * vp.width, h = a.h * vp.height;
         const sig = f.type === "signature";
         ctx.fillStyle = sig ? "rgba(37,99,235,.10)" : "rgba(220,38,38,.10)";
@@ -132,12 +136,120 @@ export async function renderReviewPages(doc, fields, pages, pageInfo = {}, maxW 
         ctx.strokeRect(x, y, w, h);
       }
       out.push({ page: p, url: canvas.toDataURL("image/jpeg", 0.85), w: canvas.width, h: canvas.height,
-        label: pageInfo[p] || "", sign: !!(byPage[p] && byPage[p].length) });
+        natW: base.width, natH: base.height, label: pageInfo[p] || "", sign: !!(byPage[p] && byPage[p].length) });
     } catch (e) {
       out.push({ page: p, url: "", w: 0, h: 0, label: pageInfo[p] || "", sign: !!(byPage[p] && byPage[p].length), failed: true });
     }
   }
   return out;
+}
+
+// ---- In-document editing support (key-details summary + tap-to-edit) ----
+// Both return the EXACT on-page text string (`oldText`) + its bbox so the host edit service can
+// search_for it and true-redact + restamp a replacement. Coordinates are PDF points (top-left
+// origin), page 1-indexed, matching the service.
+
+// Group a page's items into visual lines (reused shape as toLines but keeps per-item geometry).
+function _lines(items) {
+  const sorted = items.slice().sort((a, b) => a.base - b.base || a.x0 - b.x0);
+  const lines = [];
+  for (const it of sorted) {
+    let ln = lines.find(l => Math.abs(l.base - it.base) <= 3.2);
+    if (!ln) { ln = { base: it.base, items: [] }; lines.push(ln); }
+    ln.items.push(it);
+  }
+  for (const l of lines) l.items.sort((a, b) => a.x0 - b.x0);
+  return lines.sort((a, b) => a.base - b.base);
+}
+
+// Pull the standard REIV/LIV "Particulars of Sale" values so the agent can see + edit the
+// important terms (price, deposit, both dates, settlement, finance) before sending. Each hit is
+// { key, label, value(=oldText), page, bbox:[x0,y0,x1,y1], size }. Fields not confidently found
+// are simply omitted — the agent can still tap-to-edit anything on the page.
+export async function extractParticulars(data, pdfjsOverride) {
+  const { pages } = await extractPages(data, pdfjsOverride);
+  // The particulars page carries Price + Deposit + Balance labels together.
+  let P = null;
+  for (const pg of pages) {
+    const flat = pg.items.map(i => i.str).join(" ").replace(/\s+/g, " ");
+    if (/\bPrice\b/.test(flat) && /\bDeposit\b/.test(flat) && /\bBalance\b/.test(flat) && /settlement/i.test(flat)) { P = pg; break; }
+  }
+  if (!P) return [];
+  const lines = _lines(P.items);
+  const out = [];
+  const bbI = it => [it.x0, it.base - (it.h || 10), it.x1, it.base + 2];
+  const sz = it => Math.max(7, Math.min(13, (it.h || 10) - 1));
+  // the filled value on a label's line: the run of items to the RIGHT of an anchor x, excluding
+  // trailing boiler-plate ("(of which", "payable at settlement", "has been paid").
+  const valRightOf = (ln, afterX, stopRe) => {
+    const its = ln.items.filter(i => i.x0 >= afterX - 1 && i.str.trim() && !/^\$$/.test(i.str.trim()));
+    const keep = [];
+    for (const i of its) { if (stopRe && stopRe.test(i.str)) break; keep.push(i); }
+    if (!keep.length) return null;
+    const txt = keep.map(i => i.str).join("").replace(/\s+/g, " ").trim();
+    if (!txt) return null;
+    return { value: txt, bbox: [keep[0].x0, keep[0].base - (keep[0].h || 10), keep[keep.length - 1].x1, keep[0].base + 2], size: sz(keep[0]) };
+  };
+  const lineWith = re => lines.find(l => re.test(l.items.map(i => i.str).join("").replace(/\s+/g, " ")));
+  const money = s => /^[\$]?[\d,]+(\.\d+)?$/.test(s.replace(/\s/g, ""));
+
+  // Price / Deposit / Balance rows (value sits after the "$").
+  const priceLn = lineWith(/^\s*Price\b/);
+  if (priceLn) { const d = priceLn.items.find(i => i.str.includes("$")); const v = valRightOf(priceLn, d ? d.x1 : priceLn.items[0].x1, /\(/); if (v && money(v.value)) out.push({ key: "price", label: "Price", page: P.p, ...v }); }
+  const depLn = lineWith(/^\s*Deposit\b/);
+  if (depLn) {
+    const d = depLn.items.find(i => i.str.includes("$"));
+    const v = valRightOf(depLn, d ? d.x1 : depLn.items[0].x1, /\bby\b|\(of\b/);
+    if (v && money(v.value)) out.push({ key: "deposit", label: "Deposit", page: P.p, ...v });
+    // deposit "by <date>"
+    const by = depLn.items.find(i => /^by$/i.test(i.str.trim()));
+    if (by) { const dv = valRightOf(depLn, by.x1, /\(of\b|has been/); if (dv && !money(dv.value)) out.push({ key: "depositBy", label: "Deposit due by", page: P.p, ...dv }); }
+  }
+  const balLn = lineWith(/^\s*Balance\b/);
+  if (balLn) { const d = balLn.items.find(i => i.str.includes("$")); const v = valRightOf(balLn, d ? d.x1 : balLn.items[0].x1, /payable|settlement/i); if (v && money(v.value)) out.push({ key: "balance", label: "Balance at settlement", page: P.p, ...v }); }
+
+  // Settlement "is due on <date>"
+  const setLn = lineWith(/is due on/i);
+  if (setLn) { const a = setLn.items.find(i => /on$/i.test(i.str.trim()) || /due/i.test(i.str)); const v = valRightOf(setLn, (a ? a.x1 : 0) + 2, /unless|lot\b/i); if (v) out.push({ key: "settlement", label: "Settlement due", page: P.p, ...v }); }
+
+  // Loan block: Lender / Loan amount / Approval date
+  const lenLn = lineWith(/^\s*Lender:/i);
+  if (lenLn) { const a = lenLn.items.find(i => /Lender:/i.test(i.str)); const v = valRightOf(lenLn, a ? a.x1 : 0); if (v) out.push({ key: "lender", label: "Lender", page: P.p, ...v }); }
+  const amtLn = lineWith(/Loan amount:/i);
+  if (amtLn) { const a = amtLn.items.find(i => /than$/i.test(i.str.trim())) || amtLn.items.find(i => /amount:/i.test(i.str)); const v = valRightOf(amtLn, a ? a.x1 : 0, /Approval/i); if (v) out.push({ key: "loanAmount", label: "Loan amount", page: P.p, ...v }); }
+  // "Approval date:" — the value sits to the RIGHT of the "date:" sub-label (the label stacks
+  // "Approval" / "date:" on two lines), so anchor to the line that has "date:" following "Approval".
+  const apprLn = lines.find(l => /date:/i.test(l.items.map(i => i.str).join("")) && l.items.some(i => i.x0 > 360));
+  if (apprLn) { const a = apprLn.items.find(i => /date:/i.test(i.str)); const v = valRightOf(apprLn, a ? a.x1 : 360); if (v && /\d/.test(v.value)) out.push({ key: "approval", label: "Finance approval date", page: P.p, ...v }); }
+  return out;
+}
+
+// The text line/run at a tapped PDF point (px, py in PDF points, top-left origin) on `page`.
+// Returns { text(=oldText), bbox, page, size } or null. Used by tap-to-edit.
+export async function textAt(data, page, px, py, pdfjsOverride) {
+  const { pages } = await extractPages(data, pdfjsOverride);
+  const pg = pages[page - 1]; if (!pg) return null;
+  // nearest item to the tap, then take its whole visual line's contiguous run
+  let best = null, bd = 1e9;
+  for (const it of pg.items) {
+    if (!it.str.trim()) continue;
+    const cy = it.base - (it.h || 10) / 2, within = px >= it.x0 - 4 && px <= it.x1 + 4;
+    const d = Math.abs(cy - py) + (within ? 0 : 40) + Math.max(0, it.x0 - px, px - it.x1) * 0.5;
+    if (d < bd) { bd = d; best = it; }
+  }
+  if (!best || bd > 60) return null;
+  const ln = _lines(pg.items).find(l => l.items.includes(best)) || { items: [best] };
+  // Contiguous run of the SAME font as the tapped item. On a contract line the filled VALUE is a
+  // different font (Helvetica) from the preprinted labels (Arial/Times), so same-font grouping
+  // selects just the value ("Fri 11 December 2026") and stops at the "date:" label beside it,
+  // rather than swallowing the whole line. Gap cap splits columns within one font.
+  const sameFont = it => !best.font || !it.font || it.font === best.font;
+  const idx = ln.items.indexOf(best); const run = [best];
+  for (let i = idx - 1; i >= 0; i--) { if (!sameFont(ln.items[i]) || ln.items[i + 1].x0 - ln.items[i].x1 > 16) break; run.unshift(ln.items[i]); }
+  for (let i = idx + 1; i < ln.items.length; i++) { if (!sameFont(ln.items[i]) || ln.items[i].x0 - ln.items[i - 1].x1 > 16) break; run.push(ln.items[i]); }
+  const text = run.map(i => i.str).join("").replace(/\s+/g, " ").trim();
+  if (!text) return null;
+  return { text, bbox: [run[0].x0, best.base - (best.h || 10), run[run.length - 1].x1, best.base + 2], page, size: Math.max(7, Math.min(13, (best.h || 10) - 1)) };
 }
 
 function toLines(items) {

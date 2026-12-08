@@ -353,6 +353,7 @@ function normBuyer(b) {
   return {
     id: b.id,
     contactId: b.contactId ?? null,
+    doNotContact: !!b.doNotContact,
     name,
     mobile: b.mobile || "",
     email: b.email || "",
@@ -403,6 +404,7 @@ function _buildBuyers(inspData, pplData, openHomeId, propertyId, propMeta) {
       return {
         id: rid(insp), contactId: cid,
         _attioInspectionId: rid(insp),
+        doNotContact: c ? !!(c?.values?.do_not_contact?.[0]?.value) : false,
         name: c ? pnm(c) : "Unknown", mobile: c ? pph(c) : "", email: c ? pem(c) : "",
         interest: (rval(insp, "interest") || "").toLowerCase(),
         contractSent: !!rval(insp, "contract_sent"), contractSentTime: (v=>v?(/^\d{4}-\d\d-\d\dT/.test(v)?fmtDateTime(v):v):null)(rval(insp, "contract_sent_time")),
@@ -423,6 +425,7 @@ function _buildBuyers(inspData, pplData, openHomeId, propertyId, propMeta) {
       noteLines.sort((a, b) => (/^\d{4}-/.test(a) ? a.slice(0, 24) : "~").localeCompare(/^\d{4}-/.test(b) ? b.slice(0, 24) : "~"));
       return {
         ...src,
+        doNotContact: list.some(b => b.doNotContact),
         notes: noteLines.join("\n---\n"),
         contractSent: list.some(b => b.contractSent),
         contractSentTime: src.contractSentTime || (list.find(b => b.contractSentTime) || {}).contractSentTime || null,
@@ -698,7 +701,7 @@ const Attio = {
     });
     return pplData.map(p => {
       const id = rid(p); const e = ext[id] || {};
-      return { id, contactId: id, name: pnm(p) || "Unknown", mobile: pph(p), email: pem(p), interest: e.interest || "", notes: (e.notes || []).join(" • ") };
+      return { id, contactId: id, name: pnm(p) || "Unknown", mobile: pph(p), email: pem(p), interest: e.interest || "", notes: (e.notes || []).join(" • "), doNotContact: !!(p?.values?.do_not_contact?.[0]?.value) };
     });
   },
   // Full DetailSheet-ready profile for ONE contact, assembled from all their inspections
@@ -721,7 +724,7 @@ const Attio = {
     const rank = { hot: 3, watching: 2, cool: 1 };
     const people = {}; ppl.forEach(p => { const id = rid(p); if (id) people[id] = p; });
     const byC = {};
-    ppl.forEach(p => { const id = rid(p); if (!id) return; byC[id] = { id, contactId: id, name: pnm(p) || "Unknown", mobile: p?.values?.phone_numbers?.[0]?.phone_number || "", email: p?.values?.email_addresses?.[0]?.email_address || "", interest: "", liveInterest: "", insps: [], notes: [], contractSent: false, lastActivity: 0, contractOpens: [] }; });
+    ppl.forEach(p => { const id = rid(p); if (!id) return; byC[id] = { id, contactId: id, name: pnm(p) || "Unknown", mobile: p?.values?.phone_numbers?.[0]?.phone_number || "", email: p?.values?.email_addresses?.[0]?.email_address || "", doNotContact: !!(p?.values?.do_not_contact?.[0]?.value), interest: "", liveInterest: "", insps: [], notes: [], contractSent: false, lastActivity: 0, contractOpens: [] }; });
     insp.forEach(i => {
       const cid = rref(i, "contact"); const c = cid && byC[cid]; if (!c) return;
       const notes = normBuyer({ id: rid(i), notes: rval(i, "notes") || "" }).notes || [];
@@ -781,7 +784,7 @@ const Attio = {
     const opensStr = scoped.map(i => rval(i, "contract_opens") || "").filter(Boolean).join("\n");
     const tracked = scoped.find(i => rval(i, "resend_id")) || scoped.find(i => rval(i, "contract_sent_time")) || primary;
     const cst = tracked ? rval(tracked, "contract_sent_time") : null;
-    const b = normBuyer({ id: primary ? rid(primary) : contactId, contactId, name, mobile, email, interest, notes: rawNotes, contractSent, visits: realVisits, contractOpens: opensStr, resendId: tracked ? (rval(tracked, "resend_id") || null) : null, contractSentTime: cst ? (/^\d{4}-\d\d-\d\dT/.test(cst) ? fmtDateTime(cst) : cst) : null, smsSent: scoped.some(i => !!rval(i, "sms_sent")) });
+    const b = normBuyer({ id: primary ? rid(primary) : contactId, contactId, name, mobile, email, doNotContact: !!(person?.values?.do_not_contact?.[0]?.value), interest, notes: rawNotes, contractSent, visits: realVisits, contractOpens: opensStr, resendId: tracked ? (rval(tracked, "resend_id") || null) : null, contractSentTime: cst ? (/^\d{4}-\d\d-\d\dT/.test(cst) ? fmtDateTime(cst) : cst) : null, smsSent: scoped.some(i => !!rval(i, "sms_sent")) });
     b._createdAt = primary?.created_at || null;
     return { ...b, otherProps, _primPropId: curProp, _primOhId: primOhId, _primAddr: (propMeta[curProp] || {}).address || "" };
   },
@@ -837,6 +840,15 @@ const Attio = {
     if (j?.ok) invalidateBuyerCache();
     // Return the full response so callers can see a `conflict` (mobile/email owned by
     // another person) rather than a bare boolean.
+    return j || { ok: false };
+  },
+  async setDoNotContact(id, value) {
+    // Persist the permanent Do-not-contact opt-out onto the person's Attio record. Every
+    // bulk/automated SMS path honours it (Buyer Match + new-listing SMS via getMarketingExclusions,
+    // Bella chaser/final nudge + day-after follow-up server-side). The agent's own 1:1 sends are
+    // never blocked. See memory savvi-marketing-exclusions.
+    const j = await call("setDoNotContact", { id, value: !!value });
+    if (j?.ok) invalidateBuyerCache();
     return j || { ok: false };
   },
   async createInspection({ contactId, propertyId, openHomeId, interest, agent, date }) {
@@ -2538,7 +2550,19 @@ function SendCard({ buyer, propId, hasContract, onSendContract, onTextContract, 
   </div>;
 }
 
-function DetailSheet({open,onClose,buyer,openHome,propId,propIndex,opens,onUpdateInterest,onSendContract,onTextContract,onAddNote,onEditNote,onSetProfile,onUpdateDetails,onRemoveBuyer,onTransferBuyer,onRequestContract,onOpenContact,onSendLink,onCheckIn,onRemoveFromOpen,onPrivateInspect,onPrepareContract}){
+/* Do-not-contact on/off control, shared by the mobile sheet and the desktop record. */
+function DncControl({on,onToggle,desktop}){
+  return <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,margin:desktop?"6px 14px 12px":"2px 16px 12px",padding:"11px 13px",borderRadius:11,border:`1px solid ${on?AMBER_D:SAND_D}`,background:on?"#FBE9E3":LINEN}}>
+    <div style={{minWidth:0}}>
+      <div style={{fontSize:13,fontWeight:800,color:on?AMBER_D:BROWN}}>Do not contact</div>
+      <div style={{fontSize:11,color:BROWN_L,lineHeight:1.35,marginTop:2}}>{on?"Excluded from all bulk & automated SMS. Your own calls and 1:1 texts still work.":"Exclude from all bulk & automated SMS — Buyer Match, new listings, Bella, follow-ups."}</div>
+    </div>
+    <button onClick={()=>onToggle(!on)} role="switch" aria-checked={on} aria-label="Do not contact" style={{flexShrink:0,width:52,height:30,borderRadius:100,border:"none",cursor:"pointer",position:"relative",background:on?AMBER_D:"#CBBFAE",transition:"background .15s",fontFamily:"inherit"}}>
+      <span style={{position:"absolute",top:3,left:on?25:3,width:24,height:24,borderRadius:"50%",background:"#fff",transition:"left .15s",boxShadow:"0 1px 3px rgba(0,0,0,.25)"}}/>
+    </button>
+  </div>;
+}
+function DetailSheet({open,onClose,buyer,openHome,propId,propIndex,opens,onUpdateInterest,onSendContract,onTextContract,onAddNote,onEditNote,onSetProfile,onUpdateDetails,onRemoveBuyer,onTransferBuyer,onRequestContract,onOpenContact,onSendLink,onCheckIn,onRemoveFromOpen,onPrivateInspect,onPrepareContract,onToggleDoNotContact}){
   const [checkin,setCheckin]=useState("");       // per-add status: "" | busy | done | err
   const [checkinId,setCheckinId]=useState("");   // id of the open currently being added to
   const [removingId,setRemovingId]=useState(""); // id of the open currently being removed from
@@ -2650,6 +2674,7 @@ function DetailSheet({open,onClose,buyer,openHome,propId,propIndex,opens,onUpdat
               {buyer.contractSent&&<span className="ctr-badge">Contract sent</span>}
               {buyer.smsSent&&<span className="sms-badge">SMS sent</span>}
               {days!==null&&<span style={{fontSize:10,color:BROWN_L,fontWeight:500}}>{days}d in system</span>}
+              {buyer.doNotContact&&<span style={{fontSize:10,fontWeight:800,color:"#fff",background:AMBER_D,padding:"2px 8px",borderRadius:100}}>Do not contact</span>}
             </div>
           </div>
         </div>
@@ -2657,6 +2682,8 @@ function DetailSheet({open,onClose,buyer,openHome,propId,propIndex,opens,onUpdat
 
       {/* Bio first, two lines, the read-before-you-talk summary; "More" expands it */}
       <AiProfile compact profile={buyer.aiProfile} onRegen={()=>{onSetProfile(propId,buyer.id,null);setTimeout(()=>genProfile(buyer,propId,crossNotes),100);}}/>
+
+      {onToggleDoNotContact&&buyer.contactId&&!String(buyer.contactId).startsWith("local")&&<DncControl on={!!buyer.doNotContact} onToggle={(v)=>onToggleDoNotContact(buyer.contactId,v)}/>}
 
       {editing ? (
       <div style={{padding:"0 16px 14px"}}>
@@ -3394,6 +3421,172 @@ function ZoomViewer({ pages, index, onClose }){
   );
 }
 
+/* ════════════════════════════════════════════
+   EDITABLE CONTRACT-FIELD PREVIEW
+   The signing fields the detector found (signature / date / initials / text) are shown as live,
+   draggable boxes over the rendered contract pages. The agent can move, resize, retype, re-assign
+   (purchaser / vendor) or delete any box, and add new ones, before the contract is sent for
+   e-signing. Coordinates are page RATIOS (top-left origin, 1-indexed page) so a box maps straight
+   to a CSS % over the page image AND to a DocuSeal `area` with no conversion.
+════════════════════════════════════════════ */
+const FIELD_TYPES = [
+  { v:"signature", lbl:"Signature", short:"sign", c:"#2563eb" },
+  { v:"initials",  lbl:"Initials",  short:"init", c:"#7c3aed" },
+  { v:"date",      lbl:"Date",      short:"date", c:"#dc2626" },
+  { v:"text",      lbl:"Text",      short:"text", c:"#059669" },
+];
+const fieldColor = t => (FIELD_TYPES.find(x=>x.v===t)||FIELD_TYPES[0]).c;
+const fieldShort = t => (FIELD_TYPES.find(x=>x.v===t)||FIELD_TYPES[0]).short;
+// Default box size (page ratios) for a freshly added field of each type.
+const NEW_SIZE = { signature:{w:0.30,h:0.038}, initials:{w:0.12,h:0.034}, date:{w:0.16,h:0.030}, text:{w:0.24,h:0.030} };
+const _clamp = (v,lo,hi) => v<lo?lo:v>hi?hi:v;
+
+function ContractFieldEditor({ pages, fields, roles, onChange, onZoom }){
+  const [sel,setSel]=useState(null);           // index of the selected field, or null
+  const [activePage,setActivePage]=useState((pages&&pages[0]&&pages[0].page)||1);
+  const pageRefs=useRef({});                    // page number -> wrapper element (for px<->ratio)
+  const fieldsRef=useRef(fields); fieldsRef.current=fields;
+  const onChangeRef=useRef(onChange); onChangeRef.current=onChange;
+  const dragRef=useRef(null);
+
+  const setArea=(idx,area)=>{ const nf=fieldsRef.current.map((f,i)=> i===idx ? {...f, area:{...f.area,...area}} : f); onChangeRef.current(nf); };
+  const setField=(idx,patch)=>{ const nf=fieldsRef.current.map((f,i)=> i===idx ? {...f,...patch} : f); onChangeRef.current(nf); };
+  const delField=idx=>{ const nf=fieldsRef.current.filter((_,i)=>i!==idx); onChangeRef.current(nf); setSel(null); };
+  const addField=type=>{
+    const p=activePage; const sz=NEW_SIZE[type]||NEW_SIZE.text;
+    const area={ x:_clamp(0.5-sz.w/2,0,1-sz.w), y:0.45, w:sz.w, h:sz.h, page:p };
+    const nf=fieldsRef.current.concat([{ role:(roles&&roles[0])||"Purchaser", type, page:p, area }]);
+    onChangeRef.current(nf); setSel(nf.length-1);
+  };
+
+  // Pointer-driven move / resize. Delta is taken against the page wrapper's rendered px size and
+  // converted to page ratios, so it works at any display width (phone or desktop CRM).
+  const onMove=useRef(e=>{
+    const d=dragRef.current; if(!d) return;
+    const dx=(e.clientX-d.px)/d.rw, dy=(e.clientY-d.py)/d.rh; const a=d.area;
+    if(d.mode==="move") setArea(d.idx,{ x:_clamp(a.x+dx,0,1-a.w), y:_clamp(a.y+dy,0,1-a.h) });
+    else setArea(d.idx,{ w:_clamp(a.w+dx,0.03,1-a.x), h:_clamp(a.h+dy,0.012,1-a.y) });
+  }).current;
+  const onUp=useRef(()=>{ dragRef.current=null; window.removeEventListener("pointermove",onMove); window.removeEventListener("pointerup",onUp); }).current;
+  const startDrag=(e,idx,mode)=>{
+    e.stopPropagation(); e.preventDefault();
+    const f=fieldsRef.current[idx]; const wrap=pageRefs.current[f.page]; if(!wrap) return;
+    const r=wrap.getBoundingClientRect();
+    dragRef.current={ idx, mode, px:e.clientX, py:e.clientY, rw:r.width, rh:r.height, area:{...f.area} };
+    setSel(idx); setActivePage(f.page);
+    window.addEventListener("pointermove",onMove); window.addEventListener("pointerup",onUp);
+  };
+
+  const selF = sel!=null ? fields[sel] : null;
+  const chip = (key,on,label,onClick,color) => (
+    <button key={key} type="button" onClick={onClick} style={{padding:"6px 10px",borderRadius:8,border:`1.5px solid ${on?(color||GRN):SAND_D}`,background:on?(color?color+"18":GRN_BG):WHITE,color:on?(color||GRN):BROWN_M,fontSize:12,fontWeight:800,cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap"}}>{label}</button>
+  );
+
+  return (
+    // Stop touch from reaching the sheet's swipe-to-dismiss while editing boxes; the sheet can
+    // still be dragged closed from its handle above this editor.
+    <div onTouchStart={e=>e.stopPropagation()} onTouchMove={e=>e.stopPropagation()}>
+      <div style={{position:"sticky",top:0,zIndex:6,background:"#fff",paddingBottom:8,borderBottom:`1px solid ${SAND_D}`,marginBottom:8}}>
+        <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
+          <span style={{fontSize:10.5,fontWeight:800,letterSpacing:.4,textTransform:"uppercase",color:BROWN_L,marginRight:2}}>Add to page {activePage}:</span>
+          {FIELD_TYPES.map(t=>(
+            <button key={t.v} type="button" onClick={()=>addField(t.v)} style={{display:"inline-flex",alignItems:"center",gap:5,padding:"6px 10px",borderRadius:8,border:`1.5px solid ${t.c}`,background:t.c+"12",color:t.c,fontSize:12,fontWeight:800,cursor:"pointer",fontFamily:"inherit"}}>
+              <span style={{width:9,height:9,borderRadius:2,background:t.c,display:"inline-block"}}/>{t.lbl}
+            </button>
+          ))}
+        </div>
+        {selF ? (
+          <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap",marginTop:8}}>
+            <span style={{fontSize:10.5,fontWeight:800,letterSpacing:.4,textTransform:"uppercase",color:ESPRESSO}}>Selected:</span>
+            {(roles||["Purchaser","Vendor"]).map(r=>chip("r-"+r, selF.role===r, r, ()=>setField(sel,{role:r})))}
+            <span style={{width:1,height:18,background:SAND_D,margin:"0 2px"}}/>
+            {FIELD_TYPES.map(t=>chip("t-"+t.v, selF.type===t.v, t.lbl, ()=>setField(sel,{type:t.v}), t.c))}
+            <button type="button" onClick={()=>delField(sel)} style={{marginLeft:"auto",padding:"6px 11px",borderRadius:8,border:"1.5px solid #E7A598",background:"#FDEEEA",color:"#A23B1E",fontSize:12,fontWeight:800,cursor:"pointer",fontFamily:"inherit"}}>Delete</button>
+          </div>
+        ) : (
+          <div style={{fontSize:11.5,color:BROWN_L,marginTop:7,lineHeight:1.45}}>Tap a box to select it, then drag to move, pull the corner to resize, or change its type/owner. Tap a page first to add a box there.</div>
+        )}
+      </div>
+
+      {(pages||[]).map(pg=>{
+        const pf=fields.map((f,i)=>({f,i})).filter(x=>x.f.page===pg.page);
+        const isActive=activePage===pg.page;
+        return (
+          <div key={pg.page} style={{marginBottom:14}}>
+            <div style={{fontSize:10.5,fontWeight:800,color:BROWN_L,marginBottom:3,display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}>
+              <span>Page {pg.page}</span>
+              {pg.label&&<span style={{background:SAND,color:ESPRESSO,borderRadius:100,padding:"1px 8px",fontSize:10,fontWeight:800}}>{pg.label}</span>}
+              {pf.length>0&&<span style={{background:"#E7EFFD",color:"#2563eb",borderRadius:100,padding:"1px 8px",fontSize:10,fontWeight:800}}>{pf.length} field{pf.length>1?"s":""}</span>}
+              {isActive&&<span style={{background:GRN_BG,color:GRN,borderRadius:100,padding:"1px 8px",fontSize:10,fontWeight:800}}>adding here</span>}
+              {onZoom&&pg.url&&<button type="button" onClick={()=>onZoom(pg)} style={{marginLeft:"auto",background:"none",border:"none",color:BLUE_D,fontSize:11.5,fontWeight:800,cursor:"pointer",fontFamily:"inherit",padding:0}}>⤢ Zoom</button>}
+            </div>
+            {pg.url ? (
+              <div
+                ref={el=>{ if(el) pageRefs.current[pg.page]=el; }}
+                onPointerDown={e=>{ if(e.target===e.currentTarget||e.target.tagName==="IMG"){ setSel(null); setActivePage(pg.page); } }}
+                style={{position:"relative",width:"100%",borderRadius:6,overflow:"hidden",border:`${isActive?2:1}px solid ${isActive?GRN:SAND_D}`,boxSizing:"border-box",lineHeight:0,touchAction:"pan-y"}}>
+                <img src={pg.url} draggable={false} alt={`Page ${pg.page}${pg.label?", "+pg.label:""}`} style={{width:"100%",display:"block",userSelect:"none",pointerEvents:"none"}}/>
+                {pf.map(({f,i})=>{
+                  const c=fieldColor(f.type), on=sel===i;
+                  return (
+                    <div key={i}
+                      onPointerDown={e=>startDrag(e,i,"move")}
+                      style={{position:"absolute",left:`${f.area.x*100}%`,top:`${f.area.y*100}%`,width:`${f.area.w*100}%`,height:`${f.area.h*100}%`,
+                        border:`2px solid ${c}`,background:c+(on?"26":"18"),borderRadius:3,cursor:"move",touchAction:"none",boxShadow:on?`0 0 0 2px ${c}55`:"none",boxSizing:"border-box"}}>
+                      <span style={{position:"absolute",top:-15,left:-1,background:c,color:"#fff",fontSize:9,fontWeight:800,padding:"1px 5px",borderRadius:"4px 4px 4px 0",whiteSpace:"nowrap",lineHeight:1.4,pointerEvents:"none"}}>{f.role} · {fieldShort(f.type)}</span>
+                      <button type="button" onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();delField(i);}}
+                        style={{position:"absolute",top:-9,right:-9,width:18,height:18,borderRadius:"50%",border:"1.5px solid #fff",background:"#A23B1E",color:"#fff",fontSize:11,lineHeight:1,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",padding:0,fontFamily:"inherit"}} aria-label="Delete field">✕</button>
+                      <div onPointerDown={e=>startDrag(e,i,"resize")}
+                        style={{position:"absolute",right:-8,bottom:-8,width:17,height:17,borderRadius:"50%",border:"1.5px solid #fff",background:c,cursor:"nwse-resize",touchAction:"none"}} aria-label="Resize field"/>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div style={{padding:"18px 12px",borderRadius:6,border:`1px dashed ${SAND_D}`,background:LINEN,fontSize:11.5,color:BROWN_M,lineHeight:1.5}}>Page {pg.page}{pg.label?` (${pg.label})`:""} is in the contract but its thumbnail couldn't render here. Tap "Open the full contract" below to see it.</div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// DEV-only harness (open the dev server at #fieldedit): mounts the real ContractFieldEditor with
+// mock pages + fields so the drag / resize / add / delete / retype interactions can be exercised
+// without a login, an offer, or a mapped contract. Not reachable in production.
+function _fakePage(title){
+  const svg=`<svg xmlns='http://www.w3.org/2000/svg' width='980' height='1386' viewBox='0 0 980 1386'>`+
+    `<rect width='980' height='1386' fill='#ffffff'/><rect x='1' y='1' width='978' height='1384' fill='none' stroke='#d8d2c6'/>`+
+    `<text x='60' y='90' font-family='Georgia' font-size='30' fill='#2a1d10'>${title}</text>`+
+    `<text x='60' y='150' font-family='Arial' font-size='18' fill='#555'>Price $ ____________   Deposit $ ____________</text>`+
+    `<text x='60' y='190' font-family='Arial' font-size='18' fill='#555'>Settlement is due on ____________________</text>`+
+    `<text x='60' y='820' font-family='Arial' font-size='20' fill='#2a1d10'>SIGNED BY THE PURCHASER:</text>`+
+    `<text x='60' y='905' font-family='Arial' font-size='16' fill='#888'>..........................................................   on ....../....../20....</text>`+
+    `<text x='60' y='1040' font-family='Arial' font-size='20' fill='#2a1d10'>SIGNED BY THE VENDOR:</text>`+
+    `<text x='60' y='1125' font-family='Arial' font-size='16' fill='#888'>..........................................................   on ....../....../20....</text>`+
+    `</svg>`;
+  return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
+}
+function FieldEditDev(){
+  const pages=[
+    {page:1,url:_fakePage("Contract of Sale — Execution"),label:"Execution",sign:true},
+    {page:2,url:_fakePage("Section 32 — Vendor Statement"),label:"Vendor statement",sign:true},
+  ];
+  const [fields,setFields]=useState([
+    {role:"Purchaser",type:"signature",page:1,area:{x:0.062,y:0.585,w:0.34,h:0.03,page:1}},
+    {role:"Purchaser",type:"date",page:1,area:{x:0.46,y:0.585,w:0.16,h:0.026,page:1}},
+    {role:"Vendor",type:"signature",page:1,area:{x:0.062,y:0.743,w:0.34,h:0.03,page:1}},
+  ]);
+  return <div style={{maxWidth:560,margin:"0 auto",padding:16,fontFamily:"system-ui"}}>
+    <div style={{fontWeight:800,marginBottom:4}}>ContractFieldEditor dev harness</div>
+    <div style={{fontSize:12,color:"#666",marginBottom:10}}>Fields: {fields.length} · {JSON.stringify(fields.map(f=>`${f.role}:${f.type}@p${f.page}`))}</div>
+    <div className="offer-pv" style={{border:"1px solid #d8d2c6",borderRadius:10,padding:8,background:"#fff",maxHeight:"70vh",overflowY:"auto"}}>
+      <ContractFieldEditor pages={pages} fields={fields} roles={["Purchaser","Purchaser 2","Vendor"]} onChange={setFields} onZoom={()=>{}}/>
+    </div>
+  </div>;
+}
+
 function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
   const drag=useSheetDrag(onClose);
   const parsed=useMemo(()=>open&&buyer?parseOffer(buyer):null,[open,buyer]);
@@ -3525,7 +3718,7 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
     const mod=await import("./contractDetect.js");
     // Review the whole FILLED contract: the pages we wrote on (price / settlement / purchaser /
     // special conditions) plus the signing pages, each labelled. Falls back to signing-only.
-    try{ return await mod.renderReviewPages(signDetected._doc, signDetected.fields, filledFile?.filledPages||[], filledFile?.pageInfo||{}); }
+    try{ return await mod.renderReviewPages(signDetected._doc, signDetected.fields, filledFile?.filledPages||[], filledFile?.pageInfo||{}, 980, {boxes:false}); }
     catch(e){ try{ return await mod.renderPreviews(signDetected._doc, signDetected.fields); }catch(_){ return []; } }
   };
   const doSign=async()=>{
@@ -3571,6 +3764,9 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
   };
   const num=v=>{const n=parseFloat(String(v).replace(/[^0-9.]/g,""));return isNaN(n)?null:n;};
   const priceN=num(price), depN=num(depAmt), balance=(priceN!=null&&depN!=null)?priceN-depN:null;
+  // The roles the contract is actually sent to (matches the DocuSeal submitters built in doSign),
+  // so the editable preview only offers an owner that will really receive a signing link.
+  const signerRoles=["Purchaser",...(p2&&p2.trim()?["Purchaser 2"]:[]),"Vendor"];
   const depPct=(priceN&&depN)?Math.round(depN/priceN*1000)/10:null;
   // True once the agent edits any contract field after filling: the filled PDF + preview are stale.
   const stale = !!filledFile && !!filledSig && filledSig!==fieldSig();
@@ -3674,16 +3870,18 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
             </div>
           ) : signStep==="preview" ? (
             <div>
-              <div style={{fontSize:11,fontWeight:800,letterSpacing:1,textTransform:"uppercase",color:ESPRESSO,margin:"2px 0 6px"}}>Check the filled contract before it sends</div>
-              <div style={{background:LINEN,border:`1px solid ${SAND_D}`,borderRadius:10,padding:"9px 11px",fontSize:12,color:BROWN_M,lineHeight:1.5,marginBottom:10}}>These are the pages we filled in, price, settlement, purchaser, special conditions, plus the signing pages. <b>Tap any page to zoom.</b> <b style={{color:"#2563eb"}}>Blue</b> = signature, <b style={{color:"#dc2626"}}>red</b> = date. If anything's off, tap Back and Change details &amp; fill again.</div>
+              <div style={{fontSize:11,fontWeight:800,letterSpacing:1,textTransform:"uppercase",color:ESPRESSO,margin:"2px 0 6px"}}>Check &amp; adjust before it sends</div>
+              <div style={{background:LINEN,border:`1px solid ${SAND_D}`,borderRadius:10,padding:"9px 11px",fontSize:12,color:BROWN_M,lineHeight:1.5,marginBottom:10}}>Every signing spot we found is a live box on the real pages. <b>Drag to move, pull the corner to resize, tap ✕ to delete, or add your own.</b> <b style={{color:"#2563eb"}}>Blue</b> = signature, <b style={{color:"#7c3aed"}}>purple</b> = initials, <b style={{color:"#dc2626"}}>red</b> = date, <b style={{color:"#059669"}}>green</b> = text. The particulars we filled (price, settlement, purchaser) are shown for review too.</div>
               <div className="offer-pv" style={{border:`1px solid ${SAND_D}`,borderRadius:10,padding:8,background:"#fff"}}>
-                {(previewImgs||[]).map(pg=>(<div key={pg.page} style={{marginBottom:12}}>
-                  <div style={{fontSize:10.5,fontWeight:800,color:BROWN_L,marginBottom:3,display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}><span>Page {pg.page}</span>{pg.label&&<span style={{background:SAND,color:ESPRESSO,borderRadius:100,padding:"1px 8px",fontSize:10,fontWeight:800}}>{pg.label}</span>}{pg.sign&&<span style={{background:"#E7EFFD",color:"#2563eb",borderRadius:100,padding:"1px 8px",fontSize:10,fontWeight:800}}>signing</span>}</div>
-                  {pg.url
-                    ? <img src={pg.url} onClick={()=>{setZoomScale(1);setZoomImg(pg);}} style={{width:"100%",display:"block",borderRadius:6,border:`1px solid ${SAND_D}`,cursor:"zoom-in"}} alt={`Page ${pg.page}${pg.label?", "+pg.label:""}`}/>
-                    : <div style={{padding:"18px 12px",borderRadius:6,border:`1px dashed ${SAND_D}`,background:LINEN,fontSize:11.5,color:BROWN_M,lineHeight:1.5}}>Page {pg.page}{pg.label?` (${pg.label})`:""} is in the contract but its thumbnail couldn't render here. Tap "Open the full contract" below to see it.</div>}
-                </div>))}
-                {(!previewImgs||!previewImgs.length)&&<div style={{fontSize:12,color:BROWN_L,padding:"12px 4px"}}>Couldn't render the preview here, but {signDetected?signDetected.fields.length:0} signing spots were detected and will be placed.</div>}
+                {(previewImgs&&previewImgs.length)
+                  ? <ContractFieldEditor
+                      pages={previewImgs}
+                      fields={(signDetected&&signDetected.fields)||[]}
+                      roles={signerRoles}
+                      onChange={nf=>setSignDetected(sd=>sd?{...sd,fields:nf,roles:[...new Set(nf.map(f=>f.role))]}:sd)}
+                      onZoom={pg=>{setZoomScale(1);setZoomImg(pg);}}
+                    />
+                  : <div style={{fontSize:12,color:BROWN_L,padding:"12px 4px"}}>Couldn't render the preview here, but {signDetected?signDetected.fields.length:0} signing spots were detected and will be placed.</div>}
               </div>
               <button className="btn-cream" style={{width:"100%",marginTop:8,padding:"10px",fontSize:12.5}} onClick={downloadFilled}>Open the full contract (all pages) ↓</button>
               <div style={{background:GRN_BG,border:"1px solid #A9DFBF",borderRadius:10,padding:"10px 12px",fontSize:12,color:ESPRESSO,lineHeight:1.55,marginTop:10}}>
@@ -5476,7 +5674,7 @@ function SvTodo({agent,index,indexing,suggestions,onOpenContact}){
 }
 
 /* ── The desktop buyer record (drawer). Same props as DetailSheet. ── */
-function DesktopRecord({open,onClose,buyer,openHome,propId,propIndex,opens,onUpdateInterest,onSendContract,onTextContract,onAddNote,onEditNote,onSetProfile,onUpdateDetails,onRemoveBuyer,onTransferBuyer,onRequestContract,onOpenContact,onSendLink,onCheckIn,onPrepareContract}){
+function DesktopRecord({open,onClose,buyer,openHome,propId,propIndex,opens,onUpdateInterest,onSendContract,onTextContract,onAddNote,onEditNote,onSetProfile,onUpdateDetails,onRemoveBuyer,onTransferBuyer,onRequestContract,onOpenContact,onSendLink,onCheckIn,onPrepareContract,onToggleDoNotContact}){
   const [noteText,setNoteText]=useState(""); const [noteOpen,setNoteOpen]=useState(false);
   const [editing,setEditing]=useState(false); const [eName,setEName]=useState(""); const [eMobile,setEMobile]=useState(""); const [eEmail,setEEmail]=useState(""); const [savingEdit,setSavingEdit]=useState(false);
   const [editNoteId,setEditNoteId]=useState(null); const [editNoteText,setEditNoteText]=useState("");
@@ -5537,6 +5735,7 @@ function DesktopRecord({open,onClose,buyer,openHome,propId,propIndex,opens,onUpd
             <HeatBadge b={buyer}/>
             {buyer.contractSent&&<span className="chip ok" style={{fontSize:10.5,fontWeight:800,padding:"2px 8px",borderRadius:100}}>Contract sent</span>}
             {(buyer.visits||1)>1&&<span className="chip info" style={{fontSize:10.5,fontWeight:800,padding:"2px 8px",borderRadius:100}}>{buyer.visits} visits</span>}
+            {buyer.doNotContact&&<span className="chip" style={{fontSize:10.5,fontWeight:800,padding:"2px 8px",borderRadius:100,background:AMBER_D,color:"#fff"}}>Do not contact</span>}
             {openHome&&<span style={{fontSize:12,color:BROWN_L}}>on {streetLine(openHome.address,openHome.suburb)||buyer._primAddr||"this listing"}</span>}
             {days!==null&&<span style={{fontSize:11,color:BROWN_L}}>· {days}d in system</span>}
           </div>
@@ -5560,6 +5759,7 @@ function DesktopRecord({open,onClose,buyer,openHome,propId,propIndex,opens,onUpd
                 {buyer.mobile&&<><span className="a" onClick={()=>{ navigator.clipboard?.writeText(buyer.mobile).catch(()=>{}); setCopied(true); setTimeout(()=>setCopied(false),1500); }}>{copied?"Copied ✓":"Copy"}</span><a className="a g" href={`tel:${toE164AU(buyer.mobile)}`} onClick={()=>{ setCallNote(""); setCallOpen(true); }}>Call</a><a className="a o" href={`sms:${toE164AU(buyer.mobile)}`}>Text</a></>}
               </div>
               <div className="rec-attr"><span className="k">EMAIL</span><span className="v">{buyer.email||"—"}</span>{buyer.email&&<><span className="a" onClick={()=>{ navigator.clipboard?.writeText(buyer.email).catch(()=>{}); setCopiedEmail(true); setTimeout(()=>setCopiedEmail(false),1500); }}>{copiedEmail?"Copied ✓":"Copy"}</span><a className="a o" href={`https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(buyer.email)}`} onClick={e=>openEmail(e,buyer.email)} target="_blank" rel="noreferrer">Email</a></>}</div>
+              {onToggleDoNotContact&&buyer.contactId&&!String(buyer.contactId).startsWith("local")&&<DncControl desktop on={!!buyer.doNotContact} onToggle={(v)=>onToggleDoNotContact(buyer.contactId,v)}/>}
             </>}
             {callOpen&&<div className="rec-callbox">
               <div style={{fontSize:12.5,fontWeight:800,color:BROWN,marginBottom:8}}>Log call with {first}</div>
@@ -10146,6 +10346,23 @@ export default function App(){
     if(!isDemo&&openHome?.id) Attio.updateInspection(id,{interest:val}).catch(()=>{});
   },[isDemo,openHome]);
 
+  // Do-not-contact: one permanent opt-out per PERSON. Honoured by every bulk/automated SMS path,
+  // never the agent's own 1:1 sends. Persists to Attio; optimistic across the active record +
+  // every open's buyer list, reverted if the write fails.
+  const toggleDoNotContact=useCallback(async(contactId,value)=>{
+    if(!contactId) return;
+    const v=!!value;
+    const setAll=(val)=>{
+      setActive(p=>p&&p.contactId===contactId?{...p,doNotContact:val}:p);
+      setBuyers(p=>{const u={...p};for(const k in u)u[k]=(u[k]||[]).map(x=>x.contactId===contactId?{...x,doNotContact:val}:x);return u;});
+    };
+    setAll(v);
+    if(!isDemo && contactId && !String(contactId).startsWith("local")){
+      const r=await Attio.setDoNotContact(contactId,v).catch(()=>null);
+      if(!r||!r.ok){ setAll(!v); alert("Couldn't save the Do-not-contact change. Check your connection and try again."); }
+    }
+  },[isDemo]);
+
   // Edit a buyer's name / mobile / email and sync it back to their Attio person record.
   const updateDetails=useCallback(async(pid,id,d)=>{
     if(!pid)return;
@@ -10487,6 +10704,7 @@ export default function App(){
     if(url){ call("aiListingAsk",{contractUrl:url,fresh:true}).catch(()=>{}); }
   },[]);
   if (typeof window!=="undefined" && window.location.hash==="#ppreview") return <ProposalView d={PP_SAMPLE}/>;
+  if (import.meta.env.DEV && typeof window!=="undefined" && window.location.hash==="#fieldedit") return <FieldEditDev/>;
   if (!agentName) return <PinScreen onUnlock={name => { setAgentName(name); }} />;
 
   // Group opens by date
@@ -10839,7 +11057,7 @@ export default function App(){
     <DetailHost desktop={isDesktop} open={showDetail} onClose={()=>setShowDetail(false)} buyer={active}
       openHome={openHome} propId={openHome?.id} propIndex={propIndex} opens={visibleOpens}
       onUpdateInterest={updateInterest} onSendContract={sendContract} onTextContract={textContract}
-      onAddNote={addNote} onEditNote={editNote} onSetProfile={setProfile} onUpdateDetails={updateDetails}
+      onAddNote={addNote} onEditNote={editNote} onSetProfile={setProfile} onUpdateDetails={updateDetails} onToggleDoNotContact={toggleDoNotContact}
       onRemoveBuyer={removeBuyer} onTransferBuyer={transferBuyer} onRequestContract={requestContract} onOpenContact={openContact} onSendLink={sendBuyerLink}
       onCheckIn={(active&&openHome&&!openHome._demo&&active.contactId)?checkInBuyer:undefined} onRemoveFromOpen={(!isDemo)?removeFromOpen:undefined}
       onPrepareContract={(b)=>{ setShowDetail(false); setOfferContractBuyer(b); setShowOfferContract(true); }}
@@ -10853,6 +11071,7 @@ export default function App(){
       onEditNote={(pid,id,noteId,text)=>{ setSearchProfile(a=>a&&{...a,notes:(a.notes||[]).map(n=>n.id===noteId?{...n,text}:n)}); }}
       onSetProfile={(pid,id,pr)=>{ setSearchProfile(a=>a&&{...a,aiProfile:pr}); }}
       onUpdateDetails={(pid,id,d)=>{ setSearchProfile(a=>a&&{...a,name:d.name,mobile:d.mobile,email:d.email}); if(!isDemo&&searchProfile?.contactId) Attio.updatePerson({id:searchProfile.contactId,name:d.name,email:d.email,mobile:d.mobile}).catch(()=>{}); }}
+      onToggleDoNotContact={(cid,val)=>{ setSearchProfile(a=>a&&{...a,doNotContact:!!val}); if(!isDemo&&cid&&!String(cid).startsWith("local")) Attio.setDoNotContact(cid,!!val).catch(()=>{}); }}
       onSendContract={()=>{}} onTextContract={()=>{}} onRequestContract={()=>{}} onOpenContact={openContact}
       onSendLink={(kind,channel,b)=>{ if(!b?._attioInspectionId) return false; const url=formLinkUrl(kind,b._attioInspectionId,agentName); const first=(b.name||"").split(" ")[0]||"there"; const addr=streetLine(searchOpenHome?.address||searchProfile?._primAddr||"","")||"the property"; const logSearch=(text)=>{ const note={id:"n"+Date.now(),text,ts:new Date().toISOString(),agent:AGENT_FULL[agentName]||agentName||""}; setSearchProfile(a=>{ if(!a) return a; const notes=[...(a.notes||[]),note]; if(!isDemo&&a._attioInspectionId){ const enc=n=>(n.ts&&/^\d{4}-/.test(n.ts))?`${n.ts}\t${n.agent||""}\t${n.text}`:n.text; Attio.updateInspection(a._attioInspectionId,{notes:notes.map(enc).join("\n---\n")}).catch(()=>{}); } return {...a,notes}; }); }; if(channel==="text"){ if(!b.mobile) return false; const msg=formLinkMsg(kind,first,addr,url,smsSig(agentName)); MM.sendMessage({toPhone:b.mobile,agent:agentName,message:msg}).catch(()=>{}); logSearch(formSentNote(kind,"text")); return true; } if(channel==="email"){ if(!b.email) return false; Resend.sendFormLink({toEmail:b.email,toName:b.name,agentName,address:searchOpenHome?.address||addr,url,kind}).catch(()=>{}); logSearch(formSentNote(kind,"email")); return true; } return false; }}/>
     <SummarySheet open={showSum} onClose={()=>{setShowSum(false);setSumSel([]);setSumStart("open");}} openHome={openHome} buyers={pb} allBuyers={propAll} precomputed={openHome?vendorReport.current[openHome.id]:null} agentName={agentName} selIds={sumSel} initStats={sumStats} startMode={sumStart} tableSelect={isDesktop} mktStats={mktStats} vendorNames={propMetaGet(openHome?.propertyId)?.vendorNames||""}/>
