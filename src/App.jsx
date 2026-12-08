@@ -3479,32 +3479,47 @@ function ContractFieldEditor({ pages, fields, roles, onChange, onZoom }){
 
   const selF = sel!=null ? fields[sel] : null;
   const chip = (key,on,label,onClick,color) => (
-    <button key={key} type="button" onClick={onClick} style={{padding:"6px 10px",borderRadius:8,border:`1.5px solid ${on?(color||GRN):SAND_D}`,background:on?(color?color+"18":GRN_BG):WHITE,color:on?(color||GRN):BROWN_M,fontSize:12,fontWeight:800,cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap"}}>{label}</button>
+    <button key={key} type="button" onClick={onClick} style={{display:"inline-flex",alignItems:"center",gap:5,padding:"5px 11px",borderRadius:999,border:`1px solid ${on?(color||GRN):SAND_D}`,background:on?(color?color+"14":GRN_BG):WHITE,color:on?(color||GRN):BROWN_M,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap"}}>
+      {color&&<span style={{width:7,height:7,borderRadius:"50%",background:on?(color||GRN):SAND_D,display:"inline-block"}}/>}
+      {label}
+    </button>
   );
 
   return (
     // Stop touch from reaching the sheet's swipe-to-dismiss while editing boxes; the sheet can
     // still be dragged closed from its handle above this editor.
     <div onTouchStart={e=>e.stopPropagation()} onTouchMove={e=>e.stopPropagation()}>
-      <div style={{position:"sticky",top:0,zIndex:6,background:"#fff",paddingBottom:8,borderBottom:`1px solid ${SAND_D}`,marginBottom:8}}>
-        <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
-          <span style={{fontSize:10.5,fontWeight:800,letterSpacing:.4,textTransform:"uppercase",color:BROWN_L,marginRight:2}}>Add to page {activePage}:</span>
-          {FIELD_TYPES.map(t=>(
-            <button key={t.v} type="button" onClick={()=>addField(t.v)} style={{display:"inline-flex",alignItems:"center",gap:5,padding:"6px 10px",borderRadius:8,border:`1.5px solid ${t.c}`,background:t.c+"12",color:t.c,fontSize:12,fontWeight:800,cursor:"pointer",fontFamily:"inherit"}}>
-              <span style={{width:9,height:9,borderRadius:2,background:t.c,display:"inline-block"}}/>{t.lbl}
-            </button>
-          ))}
+      <div style={{position:"sticky",top:0,zIndex:6,background:WHITE,paddingBottom:11,borderBottom:`1px solid ${SAND_D}`,marginBottom:12}}>
+        <div style={{display:"flex",gap:9,alignItems:"center",flexWrap:"wrap"}}>
+          <span style={{fontSize:10,fontWeight:800,letterSpacing:.7,textTransform:"uppercase",color:BROWN_L}}>Add to page {activePage}</span>
+          <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+            {FIELD_TYPES.map(t=>(
+              <button key={t.v} type="button" onClick={()=>addField(t.v)} title={`Add a ${t.lbl.toLowerCase()} field`} style={{display:"inline-flex",alignItems:"center",gap:6,padding:"6px 12px",borderRadius:999,border:`1px solid ${SAND_D}`,background:WHITE,color:ESPRESSO,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit",lineHeight:1}}>
+                <span style={{width:8,height:8,borderRadius:"50%",background:t.c,display:"inline-block"}}/>{t.lbl}
+              </button>
+            ))}
+          </div>
         </div>
         {selF ? (
-          <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap",marginTop:8}}>
-            <span style={{fontSize:10.5,fontWeight:800,letterSpacing:.4,textTransform:"uppercase",color:ESPRESSO}}>Selected:</span>
+          <div style={{display:"flex",gap:7,alignItems:"center",flexWrap:"wrap",marginTop:10,background:LINEN,border:`1px solid ${SAND_D}`,borderRadius:11,padding:"9px 11px"}}>
+            <span style={{fontSize:10,fontWeight:800,letterSpacing:.5,textTransform:"uppercase",color:BROWN_L}}>Signer</span>
             {(roles||["Purchaser","Vendor"]).map(r=>chip("r-"+r, selF.role===r, r, ()=>setField(sel,{role:r})))}
-            <span style={{width:1,height:18,background:SAND_D,margin:"0 2px"}}/>
+            <span style={{width:1,height:17,background:SAND_D,margin:"0 1px"}}/>
+            <span style={{fontSize:10,fontWeight:800,letterSpacing:.5,textTransform:"uppercase",color:BROWN_L}}>Field</span>
             {FIELD_TYPES.map(t=>chip("t-"+t.v, selF.type===t.v, t.lbl, ()=>setField(sel,{type:t.v}), t.c))}
-            <button type="button" onClick={()=>delField(sel)} style={{marginLeft:"auto",padding:"6px 11px",borderRadius:8,border:"1.5px solid #E7A598",background:"#FDEEEA",color:"#A23B1E",fontSize:12,fontWeight:800,cursor:"pointer",fontFamily:"inherit"}}>Delete</button>
+            <button type="button" onClick={()=>delField(sel)} style={{marginLeft:"auto",padding:"6px 12px",borderRadius:999,border:"1px solid #E7A598",background:WHITE,color:"#A23B1E",fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Remove</button>
           </div>
         ) : (
-          <div style={{fontSize:11.5,color:BROWN_L,marginTop:7,lineHeight:1.45}}>Tap a box to select it, then drag to move, pull the corner to resize, or change its type/owner. Tap a page first to add a box there.</div>
+          <div style={{display:"flex",alignItems:"center",gap:12,marginTop:9,flexWrap:"wrap"}}>
+            <span style={{fontSize:11.5,color:BROWN_L,lineHeight:1.45,flex:"1 1 150px",minWidth:0}}>Tap a box to select it, then drag to move or pull the corner to resize.</span>
+            <div style={{display:"flex",gap:11,flexWrap:"wrap"}}>
+              {FIELD_TYPES.map(t=>(
+                <span key={t.v} style={{display:"inline-flex",alignItems:"center",gap:5,fontSize:10.5,fontWeight:700,color:BROWN_M}}>
+                  <span style={{width:9,height:9,borderRadius:2,background:t.c,display:"inline-block"}}/>{t.lbl}
+                </span>
+              ))}
+            </div>
+          </div>
         )}
       </div>
 
@@ -3512,19 +3527,19 @@ function ContractFieldEditor({ pages, fields, roles, onChange, onZoom }){
         const pf=fields.map((f,i)=>({f,i})).filter(x=>x.f.page===pg.page);
         const isActive=activePage===pg.page;
         return (
-          <div key={pg.page} style={{marginBottom:14}}>
-            <div style={{fontSize:10.5,fontWeight:800,color:BROWN_L,marginBottom:3,display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}>
-              <span>Page {pg.page}</span>
-              {pg.label&&<span style={{background:SAND,color:ESPRESSO,borderRadius:100,padding:"1px 8px",fontSize:10,fontWeight:800}}>{pg.label}</span>}
-              {pf.length>0&&<span style={{background:"#E7EFFD",color:"#2563eb",borderRadius:100,padding:"1px 8px",fontSize:10,fontWeight:800}}>{pf.length} field{pf.length>1?"s":""}</span>}
-              {isActive&&<span style={{background:GRN_BG,color:GRN,borderRadius:100,padding:"1px 8px",fontSize:10,fontWeight:800}}>adding here</span>}
-              {onZoom&&pg.url&&<button type="button" onClick={()=>onZoom(pg)} style={{marginLeft:"auto",background:"none",border:"none",color:BLUE_D,fontSize:11.5,fontWeight:800,cursor:"pointer",fontFamily:"inherit",padding:0}}>⤢ Zoom</button>}
+          <div key={pg.page} style={{marginBottom:16}}>
+            <div style={{fontSize:10.5,marginBottom:5,display:"flex",gap:7,alignItems:"center",flexWrap:"wrap"}}>
+              <span style={{fontWeight:800,letterSpacing:.5,textTransform:"uppercase",color:ESPRESSO}}>Page {pg.page}</span>
+              {pg.label&&<span style={{background:SAND,color:ESPRESSO,borderRadius:100,padding:"2px 9px",fontSize:10,fontWeight:700}}>{pg.label}</span>}
+              {pf.length>0&&<span style={{color:BROWN_L,fontSize:10.5,fontWeight:700}}>{pf.length} field{pf.length>1?"s":""}</span>}
+              {isActive&&<span style={{background:GRN_BG,color:GRN,borderRadius:100,padding:"2px 9px",fontSize:10,fontWeight:700}}>Adding here</span>}
+              {onZoom&&pg.url&&<button type="button" onClick={()=>onZoom(pg)} style={{marginLeft:"auto",background:"none",border:"none",color:BLUE_D,fontSize:11.5,fontWeight:700,cursor:"pointer",fontFamily:"inherit",padding:0}}>⤢ Zoom</button>}
             </div>
             {pg.url ? (
               <div
                 ref={el=>{ if(el) pageRefs.current[pg.page]=el; }}
                 onPointerDown={e=>{ if(e.target===e.currentTarget||e.target.tagName==="IMG"){ setSel(null); setActivePage(pg.page); } }}
-                style={{position:"relative",width:"100%",borderRadius:6,overflow:"hidden",border:`${isActive?2:1}px solid ${isActive?GRN:SAND_D}`,boxSizing:"border-box",lineHeight:0,touchAction:"pan-y"}}>
+                style={{position:"relative",width:"100%",borderRadius:10,overflow:"hidden",border:`${isActive?2:1}px solid ${isActive?GRN:SAND_D}`,boxSizing:"border-box",lineHeight:0,touchAction:"pan-y",boxShadow:isActive?`0 1px 10px ${GRN}22`:"0 1px 4px rgba(49,30,16,.06)"}}>
                 <img src={pg.url} draggable={false} alt={`Page ${pg.page}${pg.label?", "+pg.label:""}`} style={{width:"100%",display:"block",userSelect:"none",pointerEvents:"none"}}/>
                 {pf.map(({f,i})=>{
                   const c=fieldColor(f.type), on=sel===i;
@@ -3532,8 +3547,8 @@ function ContractFieldEditor({ pages, fields, roles, onChange, onZoom }){
                     <div key={i}
                       onPointerDown={e=>startDrag(e,i,"move")}
                       style={{position:"absolute",left:`${f.area.x*100}%`,top:`${f.area.y*100}%`,width:`${f.area.w*100}%`,height:`${f.area.h*100}%`,
-                        border:`2px solid ${c}`,background:c+(on?"26":"18"),borderRadius:3,cursor:"move",touchAction:"none",boxShadow:on?`0 0 0 2px ${c}55`:"none",boxSizing:"border-box"}}>
-                      <span style={{position:"absolute",top:-15,left:-1,background:c,color:"#fff",fontSize:9,fontWeight:800,padding:"1px 5px",borderRadius:"4px 4px 4px 0",whiteSpace:"nowrap",lineHeight:1.4,pointerEvents:"none"}}>{f.role} · {fieldShort(f.type)}</span>
+                        border:`2px solid ${c}`,background:c+(on?"26":"14"),borderRadius:4,cursor:"move",touchAction:"none",boxShadow:on?`0 0 0 3px ${c}44`:"none",boxSizing:"border-box"}}>
+                      <span style={{position:"absolute",top:-16,left:-1,background:c,color:"#fff",fontSize:9,fontWeight:700,padding:"2px 6px",borderRadius:"5px 5px 5px 0",whiteSpace:"nowrap",lineHeight:1.3,pointerEvents:"none"}}>{f.role} · {fieldShort(f.type)}</span>
                       <button type="button" onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();delField(i);}}
                         style={{position:"absolute",top:-9,right:-9,width:18,height:18,borderRadius:"50%",border:"1.5px solid #fff",background:"#A23B1E",color:"#fff",fontSize:11,lineHeight:1,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",padding:0,fontFamily:"inherit"}} aria-label="Delete field">✕</button>
                       <div onPointerDown={e=>startDrag(e,i,"resize")}
@@ -3871,8 +3886,8 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
           ) : signStep==="preview" ? (
             <div>
               <div style={{fontSize:11,fontWeight:800,letterSpacing:1,textTransform:"uppercase",color:ESPRESSO,margin:"2px 0 6px"}}>Check &amp; adjust before it sends</div>
-              <div style={{background:LINEN,border:`1px solid ${SAND_D}`,borderRadius:10,padding:"9px 11px",fontSize:12,color:BROWN_M,lineHeight:1.5,marginBottom:10}}>Every signing spot we found is a live box on the real pages. <b>Drag to move, pull the corner to resize, tap ✕ to delete, or add your own.</b> <b style={{color:"#2563eb"}}>Blue</b> = signature, <b style={{color:"#7c3aed"}}>purple</b> = initials, <b style={{color:"#dc2626"}}>red</b> = date, <b style={{color:"#059669"}}>green</b> = text. The particulars we filled (price, settlement, purchaser) are shown for review too.</div>
-              <div className="offer-pv" style={{border:`1px solid ${SAND_D}`,borderRadius:10,padding:8,background:"#fff"}}>
+              <div style={{background:LINEN,border:`1px solid ${SAND_D}`,borderRadius:11,padding:"10px 12px",fontSize:12,color:BROWN_M,lineHeight:1.5,marginBottom:10}}>The filled particulars (price, settlement, purchaser) are shown on the real pages for review, and every signing spot is a live box you can adjust before it sends.</div>
+              <div className="offer-pv" style={{border:`1px solid ${SAND_D}`,borderRadius:12,padding:8,background:WHITE}}>
                 {(previewImgs&&previewImgs.length)
                   ? <ContractFieldEditor
                       pages={previewImgs}
@@ -9129,7 +9144,8 @@ function ContractSheet({ open, onClose, agentName, listings }){
       if(!res.fields.length){ setErr("No standard signing blocks were found in that PDF. It may be a scanned contract or an unusual format, tell Luke and we'll add it."); }
       setDetected(res);
       if(res.fields.length && res._doc){
-        try{ setPreviews(await mod.renderPreviews(res._doc, res.fields)); }catch(e){}
+        // Clean (box-free) page images so the editable editor can overlay live, draggable boxes.
+        try{ setPreviews(await mod.renderReviewPages(res._doc, res.fields, [], {}, 980, {boxes:false})); }catch(e){}
       }
     }catch(e){ setErr("Couldn't read that contract. "+(e?.message||"")); }
     setDetecting(false);
@@ -9239,16 +9255,18 @@ function ContractSheet({ open, onClose, agentName, listings }){
               </div>
               <button onClick={reset} style={{marginTop:8,background:"none",border:"none",color:BLUE_D,fontSize:12.5,fontWeight:700,cursor:"pointer",padding:0,fontFamily:"inherit"}}>Choose a different contract</button>
             </div>
-            {detected.fields.length>0 && <>
-              {previews.length>0 && <div style={{marginBottom:14}}>
-                <div style={label}>We found these signing spots, check they look right before sending. <b>Tap a page to zoom.</b></div>
-                <div style={{display:"flex",gap:10,overflowX:"auto",paddingBottom:4}}>
-                  {previews.map((pv,idx)=><div key={pv.page} style={{flex:"0 0 auto"}}>
-                    <img src={pv.url} alt={"Page "+pv.page} onClick={()=>setZoomPv(idx)} style={{width:Math.min(pv.w,250),borderRadius:8,border:`1px solid ${SAND_D}`,display:"block",cursor:"zoom-in"}}/>
-                    <div style={{fontSize:11,color:BROWN_L,textAlign:"center",marginTop:3}}>Page {pv.page}</div>
-                  </div>)}
+            {previews.length>0 && <>
+              {<div style={{marginBottom:14}}>
+                <div style={label}>Signing spots on the real pages. Drag to move, pull a corner to resize, tap ✕ to remove, or add your own before sending.</div>
+                <div className="offer-pv" style={{border:`1px solid ${SAND_D}`,borderRadius:12,padding:8,background:WHITE,maxHeight:"58vh",overflowY:"auto"}}>
+                  <ContractFieldEditor
+                    pages={previews}
+                    fields={detected.fields}
+                    roles={["Purchaser","Vendor"]}
+                    onChange={nf=>setDetected(d=>d?{...d,fields:nf,roles:[...new Set(nf.map(f=>f.role))]}:d)}
+                    onZoom={pg=>setZoomPv(Math.max(0,previews.findIndex(p=>p.page===pg.page)))}
+                  />
                 </div>
-                <div style={{fontSize:11,color:BROWN_L,marginTop:5}}><span style={{color:"#2563eb",fontWeight:700}}>Blue</span> = signature · <span style={{color:"#dc2626",fontWeight:700}}>red</span> = date. Each party only signs their own.</div>
               </div>}
               <div style={label}>Purchaser</div>
               <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:10}}>
