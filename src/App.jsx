@@ -4285,7 +4285,11 @@ const BM_EXAMPLES = [
 // inspection link ({link} token). Link modes preselect the interested buyers
 // (hot + watching), skip anyone who has already submitted the form, and log the
 // exact text on each buyer (so the card shows "Sent" under the row).
-function BulkTextSheet({ open, onClose, buyers, agentName, label, address, suburb, isAuction, onLogNote, templates=true }){
+function BulkTextSheet({ open, onClose, buyers:_buyersRaw, agentName, label, address, suburb, isAuction, onLogNote, templates=true }){
+  // Do-not-contact: this is a BULK path, so flagged people are excluded from the pool entirely
+  // (1:1 sends from a buyer's card are untouched). Count is surfaced so the agent sees who's held back.
+  const dncExcluded=(_buyersRaw||[]).filter(b=>b&&b.doNotContact);
+  const buyers=(_buyersRaw||[]).filter(b=>!(b&&b.doNotContact));
   const [mode,setMode]=useState("custom");
   const [msg,setMsg]=useState("");
   const [sel,setSel]=useState({});
@@ -4343,7 +4347,7 @@ function BulkTextSheet({ open, onClose, buyers, agentName, label, address, subur
       <button onClick={onClose} aria-label="Close" style={{position:"absolute",top:12,right:14,width:34,height:34,borderRadius:"50%",border:"none",background:SAND,color:BROWN,fontSize:16,cursor:"pointer",zIndex:5}}>✕</button>
       {!done&&<div style={{padding:"4px 18px 8px"}}>
         <div style={{fontSize:17,fontWeight:800,color:ESPRESSO,fontFamily:"var(--font-display)"}}>Text these buyers</div>
-        <div style={{fontSize:12.5,color:BROWN_L,marginTop:2}}>{label?label+" · ":""}{selected.length} of {sendable.length} selected{noMobile?` · ${noMobile} no mobile`:""}{skipped?` · ${skipped} already ${mode==="bid"?"registered":"offered"}`:""}</div>
+        <div style={{fontSize:12.5,color:BROWN_L,marginTop:2}}>{label?label+" · ":""}{selected.length} of {sendable.length} selected{noMobile?` · ${noMobile} no mobile`:""}{skipped?` · ${skipped} already ${mode==="bid"?"registered":"offered"}`:""}{dncExcluded.length?` · ${dncExcluded.length} do-not-contact`:""}</div>
       </div>}
       {done
       ? <div style={{padding:"32px 28px 30px",textAlign:"center",display:"flex",flexDirection:"column",alignItems:"center"}}>
@@ -4399,7 +4403,10 @@ function BulkTextSheet({ open, onClose, buyers, agentName, label, address, subur
    draft in Outlook one at a time so every buyer gets their own individual email
    (not a BCC blast). Luke reviews + hits Send in Outlook for each.
    ════════════════════════════════════════════ */
-function EmailBuyersSheet({ open, onClose, buyers, agentName, label, address, suburb, onLogNote }){
+function EmailBuyersSheet({ open, onClose, buyers:_buyersRaw, agentName, label, address, suburb, onLogNote }){
+  // Do-not-contact: bulk path, so flagged people are excluded from the pool (1:1 card sends are untouched).
+  const dncExcluded=(_buyersRaw||[]).filter(b=>b&&b.doNotContact);
+  const buyers=(_buyersRaw||[]).filter(b=>!(b&&b.doNotContact));
   const sig=smsSig(agentName);
   const first=sig.split(" ")[0];
   const shortAddr=streetLine(address,suburb)||String(address||"the property").split(",")[0];
@@ -4439,7 +4446,7 @@ function EmailBuyersSheet({ open, onClose, buyers, agentName, label, address, su
       <button onClick={onClose} aria-label="Close" style={{position:"absolute",top:12,right:14,width:34,height:34,borderRadius:"50%",border:"none",background:SAND,color:BROWN,fontSize:16,cursor:"pointer",zIndex:5}}>✕</button>
       {!allDone&&<div style={{padding:"4px 18px 8px"}}>
         <div style={{fontSize:17,fontWeight:800,color:ESPRESSO,fontFamily:"var(--font-display)"}}>Email these buyers</div>
-        <div style={{fontSize:12.5,color:BROWN_L,marginTop:2}}>{label?label+" · ":""}{selected.length} selected{noEmail?` · ${noEmail} no email`:""} · each gets their own personalised email</div>
+        <div style={{fontSize:12.5,color:BROWN_L,marginTop:2}}>{label?label+" · ":""}{selected.length} selected{noEmail?` · ${noEmail} no email`:""}{dncExcluded.length?` · ${dncExcluded.length} do-not-contact`:""} · each gets their own personalised email</div>
       </div>}
       {allDone
       ? <div style={{padding:"32px 28px 30px",textAlign:"center",display:"flex",flexDirection:"column",alignItems:"center"}}>
@@ -6878,7 +6885,7 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
   const cselected=cRows.filter(c=>csel[c.contactId]);
   const dupes=useMemo(()=>{ if(!contacts) return []; const byKey={}; contacts.forEach(c=>{ const keys=[]; const pk=phoneKey(c.mobile||""); if(pk.length>=8) keys.push("m:"+pk.slice(-9)); if(c.email) keys.push("e:"+c.email.toLowerCase().trim()); keys.forEach(k=>(byKey[k]=byKey[k]||[]).push(c)); }); const groups=[]; const seen=new Set(); Object.values(byKey).forEach(g=>{ if(g.length<2) return; const ids=g.map(c=>c.contactId).sort().join("|"); if(seen.has(ids)) return; seen.add(ids); groups.push(g); }); return groups; },[contacts]);
   useEffect(()=>{ if(tab!=="contacts") return; const k=e=>{ if(e.target&&/INPUT|TEXTAREA/.test(e.target.tagName)) return; if(e.key==="ArrowDown"){ e.preventDefault(); setChl(h=>Math.min(cRows.length-1,h+1)); } else if(e.key==="ArrowUp"){ e.preventDefault(); setChl(h=>Math.max(0,h-1)); } else if(e.key==="Enter"&&chl>=0&&cRows[chl]){ onOpenContact(cRows[chl].contactId,cRows[chl].insps[0]?.propertyRef||null); } }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[tab,cRows,chl,onOpenContact]);
-  const bulkContacts=cselected.map(c=>({ id:c.contactId, contactId:c.contactId, name:c.name, mobile:c.mobile, email:c.email, interest:c.interest, notes:c.notes, _attioInspectionId:c.insps[0]?.id||null, _inspNotes:c.insps[0]?.notes||[] }));
+  const bulkContacts=cselected.map(c=>({ id:c.contactId, contactId:c.contactId, name:c.name, mobile:c.mobile, email:c.email, interest:c.interest, notes:c.notes, doNotContact:!!c.doNotContact, _attioInspectionId:c.insps[0]?.id||null, _inspNotes:c.insps[0]?.notes||[] }));
 
   // ── Owners ──
   const oRows=useMemo(()=>{ if(!index) return []; const q=oq.trim().toLowerCase(); const pk=phoneKey(oq); const live=p=>!["sold","withdrawn","off-market","under offer"].includes(p.statusText); return index.owners.map(o=>({...o,props:o.props.filter(p=>of==="all"||(of==="listed"?live(p):p.statusText===of))})).filter(o=>o.props.length).filter(o=>!q||(o.name||"").toLowerCase().includes(q)||(o.email||"").toLowerCase().includes(q)||(pk.length>=3&&phoneKey(o.mobile||"").includes(pk))||o.props.some(p=>(p.address||"").toLowerCase().includes(q))).sort((a,b)=>(b.props[0].campaignStart||"").localeCompare(a.props[0].campaignStart||"")); },[index,oq,of]);
