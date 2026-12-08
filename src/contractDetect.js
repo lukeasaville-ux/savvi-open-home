@@ -144,6 +144,22 @@ export async function renderReviewPages(doc, fields, pages, pageInfo = {}, maxW 
   return out;
 }
 
+// Render ONE page (clean, no field boxes) to a sharp image, for lazy on-scroll rendering of the
+// editable preview when it shows EVERY page of the contract. Same scale/quality as renderReviewPages
+// so a lazily-loaded page matches the eagerly-rendered ones. `label` is the optional short page label.
+export async function renderOnePage(doc, p, label = "", maxW = 980) {
+  const page = await doc.getPage(p);
+  const base = page.getViewport({ scale: 1 });
+  const scale = Math.min(2, maxW / base.width);
+  const vp = page.getViewport({ scale });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(vp.width); canvas.height = Math.ceil(vp.height);
+  const ctx = canvas.getContext("2d");
+  await page.render({ canvasContext: ctx, viewport: vp }).promise;
+  return { page: p, url: canvas.toDataURL("image/jpeg", 0.85), w: canvas.width, h: canvas.height,
+    natW: base.width, natH: base.height, label };
+}
+
 // ---- In-document editing support (key-details summary + tap-to-edit) ----
 // Both return the EXACT on-page text string (`oldText`) + its bbox so the host edit service can
 // search_for it and true-redact + restamp a replacement. Coordinates are PDF points (top-left

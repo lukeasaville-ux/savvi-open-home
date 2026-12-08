@@ -3441,13 +3441,71 @@ const fieldShort = t => (FIELD_TYPES.find(x=>x.v===t)||FIELD_TYPES[0]).short;
 const NEW_SIZE = { signature:{w:0.30,h:0.038}, initials:{w:0.12,h:0.034}, date:{w:0.16,h:0.030}, text:{w:0.24,h:0.030} };
 const _clamp = (v,lo,hi) => v<lo?lo:v>hi?hi:v;
 
-function ContractFieldEditor({ pages, fields, roles, onChange, onZoom }){
+// Build an editable-preview page list covering EVERY page of the contract. The pages that matter up
+// front (the ones we filled, plus any that already carry signing fields) are rendered eagerly so the
+// top is instantly usable; every other page comes back as a light placeholder (url:"", pending:true)
+// and the editor renders it the moment it scrolls near view. Keeps a long Section 32 responsive while
+// still letting the agent place or adjust a field on ANY page.
+async function buildAllPagesPreview(doc, fields, filledPages, pageInfo){
+  const mod = await import("./contractDetect.js");
+  const n = doc.numPages;
+  const have = new Set((fields||[]).map(f=>f.page));
+  const eager = [...new Set([...(filledPages||[]), ...have])].filter(p=>p>=1&&p<=n).sort((a,b)=>a-b);
+  const rendered={};
+  try{ (await mod.renderReviewPages(doc, fields, eager, pageInfo||{}, 980, {boxes:false})).forEach(im=>{ rendered[im.page]=im; }); }catch(_e){}
+  const out=[];
+  for(let p=1;p<=n;p++){
+    if(rendered[p]) out.push(rendered[p]);
+    else out.push({ page:p, url:"", w:0, h:0, natW:980, natH:1386, label:(pageInfo||{})[p]||"", sign:have.has(p), pending:true });
+  }
+  return out;
+}
+async function renderMissingPage(doc, pageNum, pageInfo){
+  const mod = await import("./contractDetect.js");
+  return await mod.renderOnePage(doc, pageNum, (pageInfo||{})[pageNum]||"", 980);
+}
+
+// A not-yet-rendered page in the editable preview: shows a correctly-proportioned placeholder and asks
+// the host to render this page's image the moment it nears the viewport (IntersectionObserver), so a
+// long contract only paints the pages the agent actually scrolls to. Once rendered it becomes a normal
+// editable page.
+function PendingPageSlot({ pg, onNeedPage }){
+  const ref=useRef(null); const asked=useRef(false);
+  useEffect(()=>{
+    if(!onNeedPage||!ref.current) return;
+    const el=ref.current;
+    const io=new IntersectionObserver(ents=>{
+      if(ents.some(e=>e.isIntersecting) && !asked.current){ asked.current=true; io.disconnect(); onNeedPage(pg.page); }
+    }, { root:null, rootMargin:"800px 0px" });
+    io.observe(el);
+    return ()=>io.disconnect();
+  }, [pg.page, onNeedPage]);
+  const ar=_clamp((pg.natH&&pg.natW)?(pg.natH/pg.natW):(1386/980),0.3,3);
+  return (
+    <div ref={ref} style={{position:"relative",width:"100%",paddingTop:`${ar*100}%`,borderRadius:10,border:`1px solid ${SAND_D}`,background:LINEN,overflow:"hidden"}}>
+      <div style={{position:"absolute",inset:0,display:"flex",alignItems:"center",justifyContent:"center",gap:8,color:BROWN_L,fontSize:12,fontWeight:700}}><span className="sp-sm"/>Loading page {pg.page}…</div>
+    </div>
+  );
+}
+
+function ContractFieldEditor({ pages, fields, roles, onChange, onZoom, roleColors, roleLabel, defaultRole, onNeedPage }){
+  // roleColors (optional) = {role: hex} -> colour boxes BY SIGNER (for multi-signer docs like Sign
+  // anything) instead of by field type. roleLabel (optional) = {role: displayName} -> show a friendly
+  // signer name on chips/boxes. Both absent (contract flows) => original colour-by-type behaviour.
+  const effRoles=(roles&&roles.length)?roles:["Purchaser","Vendor"];
   const [sel,setSel]=useState(null);           // index of the selected field, or null
+  const [addRole,setAddRole]=useState(defaultRole||effRoles[0]);  // signer new fields are added for
   const [activePage,setActivePage]=useState((pages&&pages[0]&&pages[0].page)||1);
   const pageRefs=useRef({});                    // page number -> wrapper element (for px<->ratio)
   const fieldsRef=useRef(fields); fieldsRef.current=fields;
   const onChangeRef=useRef(onChange); onChangeRef.current=onChange;
   const dragRef=useRef(null);
+
+  const effAddRole=effRoles.includes(addRole)?addRole:effRoles[0];
+  const rColor=r=>(roleColors&&roleColors[r])||null;
+  const rLabel=r=>(roleLabel&&roleLabel[r])||r;
+  const boxColor=f=>rColor(f.role)||fieldColor(f.type);
+  const showRolePicker=effRoles.length>1 && (!!roleColors || effRoles.length>2);
 
   const setArea=(idx,area)=>{ const nf=fieldsRef.current.map((f,i)=> i===idx ? {...f, area:{...f.area,...area}} : f); onChangeRef.current(nf); };
   const setField=(idx,patch)=>{ const nf=fieldsRef.current.map((f,i)=> i===idx ? {...f,...patch} : f); onChangeRef.current(nf); };
@@ -3455,7 +3513,7 @@ function ContractFieldEditor({ pages, fields, roles, onChange, onZoom }){
   const addField=type=>{
     const p=activePage; const sz=NEW_SIZE[type]||NEW_SIZE.text;
     const area={ x:_clamp(0.5-sz.w/2,0,1-sz.w), y:0.45, w:sz.w, h:sz.h, page:p };
-    const nf=fieldsRef.current.concat([{ role:(roles&&roles[0])||"Purchaser", type, page:p, area }]);
+    const nf=fieldsRef.current.concat([{ role:effAddRole, type, page:p, area }]);
     onChangeRef.current(nf); setSel(nf.length-1);
   };
 
@@ -3473,7 +3531,7 @@ function ContractFieldEditor({ pages, fields, roles, onChange, onZoom }){
     const f=fieldsRef.current[idx]; const wrap=pageRefs.current[f.page]; if(!wrap) return;
     const r=wrap.getBoundingClientRect();
     dragRef.current={ idx, mode, px:e.clientX, py:e.clientY, rw:r.width, rh:r.height, area:{...f.area} };
-    setSel(idx); setActivePage(f.page);
+    setSel(idx); setActivePage(f.page); if(f.role) setAddRole(f.role);
     window.addEventListener("pointermove",onMove); window.addEventListener("pointerup",onUp);
   };
 
@@ -3500,10 +3558,16 @@ function ContractFieldEditor({ pages, fields, roles, onChange, onZoom }){
             ))}
           </div>
         </div>
+        {showRolePicker && !selF && (
+          <div style={{display:"flex",gap:7,alignItems:"center",flexWrap:"wrap",marginTop:9}}>
+            <span style={{fontSize:10,fontWeight:800,letterSpacing:.5,textTransform:"uppercase",color:BROWN_L}}>For</span>
+            {effRoles.map(r=>chip("ar-"+r, effAddRole===r, rLabel(r), ()=>setAddRole(r), rColor(r)))}
+          </div>
+        )}
         {selF ? (
           <div style={{display:"flex",gap:7,alignItems:"center",flexWrap:"wrap",marginTop:10,background:LINEN,border:`1px solid ${SAND_D}`,borderRadius:11,padding:"9px 11px"}}>
             <span style={{fontSize:10,fontWeight:800,letterSpacing:.5,textTransform:"uppercase",color:BROWN_L}}>Signer</span>
-            {(roles||["Purchaser","Vendor"]).map(r=>chip("r-"+r, selF.role===r, r, ()=>setField(sel,{role:r})))}
+            {effRoles.map(r=>chip("r-"+r, selF.role===r, rLabel(r), ()=>{setField(sel,{role:r});setAddRole(r);}, rColor(r)))}
             <span style={{width:1,height:17,background:SAND_D,margin:"0 1px"}}/>
             <span style={{fontSize:10,fontWeight:800,letterSpacing:.5,textTransform:"uppercase",color:BROWN_L}}>Field</span>
             {FIELD_TYPES.map(t=>chip("t-"+t.v, selF.type===t.v, t.lbl, ()=>setField(sel,{type:t.v}), t.c))}
@@ -3513,11 +3577,17 @@ function ContractFieldEditor({ pages, fields, roles, onChange, onZoom }){
           <div style={{display:"flex",alignItems:"center",gap:12,marginTop:9,flexWrap:"wrap"}}>
             <span style={{fontSize:11.5,color:BROWN_L,lineHeight:1.45,flex:"1 1 150px",minWidth:0}}>Tap a box to select it, then drag to move or pull the corner to resize.</span>
             <div style={{display:"flex",gap:11,flexWrap:"wrap"}}>
-              {FIELD_TYPES.map(t=>(
-                <span key={t.v} style={{display:"inline-flex",alignItems:"center",gap:5,fontSize:10.5,fontWeight:700,color:BROWN_M}}>
-                  <span style={{width:9,height:9,borderRadius:2,background:t.c,display:"inline-block"}}/>{t.lbl}
-                </span>
-              ))}
+              {roleColors
+                ? effRoles.map(r=>(
+                    <span key={r} style={{display:"inline-flex",alignItems:"center",gap:5,fontSize:10.5,fontWeight:700,color:BROWN_M}}>
+                      <span style={{width:9,height:9,borderRadius:"50%",background:rColor(r),display:"inline-block"}}/>{rLabel(r)}
+                    </span>
+                  ))
+                : FIELD_TYPES.map(t=>(
+                    <span key={t.v} style={{display:"inline-flex",alignItems:"center",gap:5,fontSize:10.5,fontWeight:700,color:BROWN_M}}>
+                      <span style={{width:9,height:9,borderRadius:2,background:t.c,display:"inline-block"}}/>{t.lbl}
+                    </span>
+                  ))}
             </div>
           </div>
         )}
@@ -3542,13 +3612,13 @@ function ContractFieldEditor({ pages, fields, roles, onChange, onZoom }){
                 style={{position:"relative",width:"100%",borderRadius:10,overflow:"hidden",border:`${isActive?2:1}px solid ${isActive?GRN:SAND_D}`,boxSizing:"border-box",lineHeight:0,touchAction:"pan-y",boxShadow:isActive?`0 1px 10px ${GRN}22`:"0 1px 4px rgba(49,30,16,.06)"}}>
                 <img src={pg.url} draggable={false} alt={`Page ${pg.page}${pg.label?", "+pg.label:""}`} style={{width:"100%",display:"block",userSelect:"none",pointerEvents:"none"}}/>
                 {pf.map(({f,i})=>{
-                  const c=fieldColor(f.type), on=sel===i;
+                  const c=boxColor(f), on=sel===i;
                   return (
                     <div key={i}
                       onPointerDown={e=>startDrag(e,i,"move")}
                       style={{position:"absolute",left:`${f.area.x*100}%`,top:`${f.area.y*100}%`,width:`${f.area.w*100}%`,height:`${f.area.h*100}%`,
                         border:`2px solid ${c}`,background:c+(on?"26":"14"),borderRadius:4,cursor:"move",touchAction:"none",boxShadow:on?`0 0 0 3px ${c}44`:"none",boxSizing:"border-box"}}>
-                      <span style={{position:"absolute",top:-16,left:-1,background:c,color:"#fff",fontSize:9,fontWeight:700,padding:"2px 6px",borderRadius:"5px 5px 5px 0",whiteSpace:"nowrap",lineHeight:1.3,pointerEvents:"none"}}>{f.role} · {fieldShort(f.type)}</span>
+                      <span style={{position:"absolute",top:-16,left:-1,background:c,color:"#fff",fontSize:9,fontWeight:700,padding:"2px 6px",borderRadius:"5px 5px 5px 0",whiteSpace:"nowrap",lineHeight:1.3,pointerEvents:"none"}}>{rLabel(f.role)} · {fieldShort(f.type)}</span>
                       <button type="button" onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();delField(i);}}
                         style={{position:"absolute",top:-9,right:-9,width:18,height:18,borderRadius:"50%",border:"1.5px solid #fff",background:"#A23B1E",color:"#fff",fontSize:11,lineHeight:1,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",padding:0,fontFamily:"inherit"}} aria-label="Delete field">✕</button>
                       <div onPointerDown={e=>startDrag(e,i,"resize")}
@@ -3557,6 +3627,8 @@ function ContractFieldEditor({ pages, fields, roles, onChange, onZoom }){
                   );
                 })}
               </div>
+            ) : pg.pending ? (
+              <PendingPageSlot pg={pg} onNeedPage={onNeedPage}/>
             ) : (
               <div style={{padding:"18px 12px",borderRadius:6,border:`1px dashed ${SAND_D}`,background:LINEN,fontSize:11.5,color:BROWN_M,lineHeight:1.5}}>Page {pg.page}{pg.label?` (${pg.label})`:""} is in the contract but its thumbnail couldn't render here. Tap "Open the full contract" below to see it.</div>
             )}
@@ -3584,20 +3656,41 @@ function _fakePage(title){
   return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
 }
 function FieldEditDev(){
-  const pages=[
+  const [pages,setPages]=useState([
     {page:1,url:_fakePage("Contract of Sale — Execution"),label:"Execution",sign:true},
     {page:2,url:_fakePage("Section 32 — Vendor Statement"),label:"Vendor statement",sign:true},
-  ];
+    // pending pages to exercise lazy on-scroll rendering (url:"" + pending:true)
+    {page:3,url:"",pending:true,label:"Section 32 (cont.)",natW:980,natH:1386},
+    {page:4,url:"",pending:true,label:"Section 32 (cont.)",natW:980,natH:1386},
+  ]);
+  // Mock the host's lazy renderer: when a pending page nears view, "render" it after a short beat.
+  const needPage=pn=>{ setTimeout(()=>setPages(ps=>ps.map(p=>p.page===pn?{...p,url:_fakePage("Section 32 — page "+pn+" (lazy-rendered)"),pending:false}:p)),400); };
+  // Two modes, one toggle: "contract" = colour-by-type (Offer/Sign-a-contract flows), "signers" =
+  // colour-by-signer with roleColors/roleLabel (the unified Sign-anything flow).
+  const [mode,setMode]=useState("contract");
   const [fields,setFields]=useState([
     {role:"Purchaser",type:"signature",page:1,area:{x:0.062,y:0.585,w:0.34,h:0.03,page:1}},
     {role:"Purchaser",type:"date",page:1,area:{x:0.46,y:0.585,w:0.16,h:0.026,page:1}},
     {role:"Vendor",type:"signature",page:1,area:{x:0.062,y:0.743,w:0.34,h:0.03,page:1}},
   ]);
+  const [sFields,setSFields]=useState([
+    {role:"Signer 1",type:"signature",page:1,area:{x:0.062,y:0.585,w:0.34,h:0.03,page:1}},
+    {role:"Signer 2",type:"initials",page:1,area:{x:0.062,y:0.743,w:0.12,h:0.034,page:1}},
+  ]);
+  const signers=[{role:"Signer 1",name:"Jane Doe",color:"#5A7FBF"},{role:"Signer 2",name:"Agent",color:"#FE5310"},{role:"Signer 3",name:"",color:"#2D8A5E"}];
+  const roleColors=Object.fromEntries(signers.map(s=>[s.role,s.color]));
+  const roleLabel=Object.fromEntries(signers.map(s=>[s.role,(s.name||"").trim()||s.role]));
+  const isS=mode==="signers";
+  const curFields=isS?sFields:fields;
+  const btn=(m,l)=><button onClick={()=>setMode(m)} style={{padding:"6px 12px",borderRadius:8,border:"1px solid #d8d2c6",background:mode===m?"#311E10":"#fff",color:mode===m?"#fff":"#311E10",fontWeight:700,fontSize:12,cursor:"pointer"}}>{l}</button>;
   return <div style={{maxWidth:560,margin:"0 auto",padding:16,fontFamily:"system-ui"}}>
     <div style={{fontWeight:800,marginBottom:4}}>ContractFieldEditor dev harness</div>
-    <div style={{fontSize:12,color:"#666",marginBottom:10}}>Fields: {fields.length} · {JSON.stringify(fields.map(f=>`${f.role}:${f.type}@p${f.page}`))}</div>
+    <div style={{display:"flex",gap:7,margin:"8px 0"}}>{btn("contract","Contract (by type)")}{btn("signers","Sign anything (by signer)")}</div>
+    <div style={{fontSize:12,color:"#666",marginBottom:10}}>Fields: {curFields.length} · {JSON.stringify(curFields.map(f=>`${f.role}:${f.type}@p${f.page}`))}</div>
     <div className="offer-pv" style={{border:"1px solid #d8d2c6",borderRadius:10,padding:8,background:"#fff",maxHeight:"70vh",overflowY:"auto"}}>
-      <ContractFieldEditor pages={pages} fields={fields} roles={["Purchaser","Purchaser 2","Vendor"]} onChange={setFields} onZoom={()=>{}}/>
+      {isS
+        ? <ContractFieldEditor pages={pages} fields={sFields} roles={signers.map(s=>s.role)} roleColors={roleColors} roleLabel={roleLabel} defaultRole="Signer 1" onChange={setSFields} onZoom={()=>{}} onNeedPage={needPage}/>
+        : <ContractFieldEditor pages={pages} fields={fields} roles={["Purchaser","Purchaser 2","Vendor"]} onChange={setFields} onZoom={()=>{}} onNeedPage={needPage}/>}
     </div>
   </div>;
 }
@@ -3730,11 +3823,18 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
   // Build the placement-preview images (pages that carry fields, with the boxes drawn on).
   const buildPreview=async()=>{
     if(!signDetected||!signDetected._doc) return [];
-    const mod=await import("./contractDetect.js");
-    // Review the whole FILLED contract: the pages we wrote on (price / settlement / purchaser /
-    // special conditions) plus the signing pages, each labelled. Falls back to signing-only.
-    try{ return await mod.renderReviewPages(signDetected._doc, signDetected.fields, filledFile?.filledPages||[], filledFile?.pageInfo||{}, 980, {boxes:false}); }
-    catch(e){ try{ return await mod.renderPreviews(signDetected._doc, signDetected.fields); }catch(_){ return []; } }
+    // Show EVERY page of the filled contract so a signing field can be placed or adjusted anywhere,
+    // not just on the filled + auto-detected pages. The pages we wrote on and the signing pages render
+    // eagerly; the rest render lazily as the agent scrolls (keeps a long Section 32 responsive).
+    try{ return await buildAllPagesPreview(signDetected._doc, signDetected.fields, filledFile?.filledPages||[], filledFile?.pageInfo||{}); }
+    catch(e){ try{ const mod=await import("./contractDetect.js"); return await mod.renderReviewPages(signDetected._doc, signDetected.fields, filledFile?.filledPages||[], filledFile?.pageInfo||{}, 980, {boxes:false}); }catch(_){ return []; } }
+  };
+  // Render a page that was left as a lazy placeholder, the moment the editor scrolls near it.
+  const needPage=async(pageNum)=>{
+    const doc=signDetected&&signDetected._doc; if(!doc) return;
+    try{ const im=await renderMissingPage(doc, pageNum, filledFile?.pageInfo||{});
+      setPreviewImgs(prev=>prev?prev.map(pg=>pg.page===pageNum?{...pg,...im,pending:false}:pg):prev);
+    }catch(_e){}
   };
   const doSign=async()=>{
     if(!purEmail.trim()){ setSignErr("Add the purchaser's email, they sign first."); return; }
@@ -3872,7 +3972,7 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
       {fillErr&&<div style={{margin:"0 16px 10px",background:"#FDEEEA",border:"1px solid #F2C4B5",color:"#A23B1E",borderRadius:10,padding:"10px 12px",fontSize:12.5,fontWeight:600,lineHeight:1.45}}>{fillErr}</div>}
       {filledFile ? ( signOpen ? (
         <div style={{padding:"0 16px 14px"}}>
-          {stale&&signStep!=="sent"&&<div style={{background:"#FFF7E6",border:"1px solid #F0D28A",borderRadius:11,padding:"10px 12px",fontSize:12.5,color:"#8A5A00",fontWeight:700,marginBottom:10,lineHeight:1.5}}>You've edited the details since this was filled. Tap <b>Back</b>, then <b>Fill again</b>, before sending, so the signed contract matches your changes.</div>}
+          {stale&&signStep!=="sent"&&<div style={{background:"#FFF7E6",border:"1px solid #F0D28A",borderRadius:11,padding:"10px 12px",fontSize:12.5,color:"#8A5A00",fontWeight:700,marginBottom:10,lineHeight:1.5}}>You've edited the details since this was filled, so the contract below is out of date. Fill it again so the signed contract matches your changes.<button className="btn-grn" style={{width:"100%",marginTop:9,...(filling?{opacity:.6}:{})}} disabled={filling} onClick={()=>{setSignOpen(false);doFill();}}>{filling?"Filling…":"↻ Fill again with your changes"}</button></div>}
           {signStep==="sent" ? (
             <div>
               <div style={{textAlign:"center",padding:"6px 0 2px"}}>
@@ -3895,6 +3995,7 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
                       roles={signerRoles}
                       onChange={nf=>setSignDetected(sd=>sd?{...sd,fields:nf,roles:[...new Set(nf.map(f=>f.role))]}:sd)}
                       onZoom={pg=>{setZoomScale(1);setZoomImg(pg);}}
+                      onNeedPage={needPage}
                     />
                   : <div style={{fontSize:12,color:BROWN_L,padding:"12px 4px"}}>Couldn't render the preview here, but {signDetected?signDetected.fields.length:0} signing spots were detected and will be placed.</div>}
               </div>
@@ -8029,10 +8130,9 @@ function matchListingToDoc(docText, listings){
 // add the signers, and send for e-signing through the same DocuSeal backend the authority
 // and contract flows use (kind:"document"). Field coords are page RATIOS (top-left origin),
 // the exact shape signFields produces for authorities, so the backend sends them unchanged.
+// Per-signer accent colours (Sign-anything can have many signers). Field placement/sizing and the
+// type palette now come from the shared ContractFieldEditor; these just colour each signer.
 const SIGN_COLORS=["#5A7FBF","#FE5310","#2D8A5E","#8A5CC4","#C0392B","#0E7C86"];
-const SIGN_TYPES=[["signature","Signature"],["initials","Initials"],["date","Date"],["text","Text"]];
-const SIGN_SHORT={ signature:"Sign", initials:"Initials", date:"Date", text:"Text" };
-const SIGN_DEF={ signature:{w:0.30,h:0.045}, initials:{w:0.12,h:0.045}, date:{w:0.20,h:0.032}, text:{w:0.30,h:0.034} };
 function SignAnythingSheet({ open, onClose, agentName, listings=[] }){
   const [stage,setStage]=useState("upload");   // upload | place
   const [fileName,setFileName]=useState("");
@@ -8040,22 +8140,20 @@ function SignAnythingSheet({ open, onClose, agentName, listings=[] }){
   const [pages,setPages]=useState([]);
   const [rendering,setRendering]=useState(false);
   const [err,setErr]=useState("");
-  const [fields,setFields]=useState([]);       // {id,page,signerId,type,x,y,w,h}  (x/y/w/h = page ratios)
+  const [fields,setFields]=useState([]);       // shared-editor shape: {role,type,page,area:{x,y,w,h,page}}
   const [signers,setSigners]=useState([{id:"s1",role:"Signer 1",name:"",email:"",color:SIGN_COLORS[0]}]);
-  const [activeType,setActiveType]=useState("signature");
-  const [activeSigner,setActiveSigner]=useState("s1");
+  const roleSeq=useRef(1);                      // last signer number handed out, keeps roles unique for DocuSeal
+  const [zoomIdx,setZoomIdx]=useState(null);    // page index open in the full-screen zoom viewer
   const [sendState,setSendState]=useState("idle");
-  const [showSigners,setShowSigners]=useState(true);
   const [dragOver,setDragOver]=useState(false);
   const [attachTo,setAttachTo]=useState(null);           // {id,address,suburb}, signed doc files to this listing's contract on completion
   const [attachAuto,setAttachAuto]=useState(false);      // true = we matched it from the PDF (vs picked by hand)
   const [attachCandidates,setAttachCandidates]=useState([]);
   const [showAttachPicker,setShowAttachPicker]=useState(false);
   const [attachQ,setAttachQ]=useState("");
-  const dragRef=useRef(null);
   const fileRef=useRef(null);
 
-  function resetAll(){ setPdfBytes(null); setPages([]); setFields([]); setFileName(""); setStage("upload"); setErr(""); setSendState("idle"); setSigners([{id:"s1",role:"Signer 1",name:"",email:"",color:SIGN_COLORS[0]}]); setActiveSigner("s1"); setActiveType("signature"); setAttachTo(null); setAttachAuto(false); setAttachCandidates([]); setShowAttachPicker(false); setAttachQ(""); }
+  function resetAll(){ setPdfBytes(null); setPages([]); setFields([]); setFileName(""); setStage("upload"); setErr(""); setSendState("idle"); setSigners([{id:"s1",role:"Signer 1",name:"",email:"",color:SIGN_COLORS[0]}]); roleSeq.current=1; setZoomIdx(null); setAttachTo(null); setAttachAuto(false); setAttachCandidates([]); setShowAttachPicker(false); setAttachQ(""); }
 
   async function processFile(f){
     if(!f) return;
@@ -8085,50 +8183,31 @@ function SignAnythingSheet({ open, onClose, agentName, listings=[] }){
   function onDragLeave(e){ e.preventDefault(); e.stopPropagation(); setDragOver(false); }
   async function onDrop(e){ e.preventDefault(); e.stopPropagation(); setDragOver(false); if(rendering) return; await processFile(e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0]); }
 
-  const signerOf=id=>signers.find(s=>s.id===id)||signers[0]||{role:"Signer 1",color:SIGN_COLORS[0],name:""};
-  function addFieldAt(page, px, py){
-    const sz=SIGN_DEF[activeType]||SIGN_DEF.signature;
-    const x=Math.min(Math.max(px-sz.w/2,0),1-sz.w);
-    const y=Math.min(Math.max(py-sz.h/2,0),1-sz.h);
-    setFields(a=>[...a,{ id:"f"+Date.now()+Math.round(Math.random()*999), page, signerId:activeSigner, type:activeType, x, y, w:sz.w, h:sz.h }]);
-  }
-  const removeField=id=>setFields(a=>a.filter(f=>f.id!==id));
+  // Field placement, move, resize, add and delete are all handled by the shared ContractFieldEditor
+  // (see render). Fields carry their signer by DocuSeal role; the per-signer colour and friendly
+  // name are passed to the editor as roleColors / roleLabel so each signer's boxes are colour-coded.
+  const roleColors=Object.fromEntries(signers.map(s=>[s.role,s.color]));
+  const roleLabel=Object.fromEntries(signers.map(s=>[s.role,(s.name||"").trim()||s.role]));
+  const signerRoles=signers.map(s=>s.role);
 
-  // pointer drag / resize (mouse + touch unified via pointer events)
-  function startDrag(e, fld, mode){
-    e.preventDefault(); e.stopPropagation();
-    const wrap=e.currentTarget.closest("[data-pagewrap]"); if(!wrap) return;
-    const r=wrap.getBoundingClientRect();
-    dragRef.current={ id:fld.id, mode, rect:r, sx:e.clientX, sy:e.clientY, x0:fld.x, y0:fld.y, w0:fld.w, h0:fld.h };
-    try{ e.currentTarget.setPointerCapture(e.pointerId); }catch(_){}
-  }
-  function moveDrag(e){
-    const d=dragRef.current; if(!d) return;
-    e.preventDefault();
-    const dx=(e.clientX-d.sx)/d.rect.width, dy=(e.clientY-d.sy)/d.rect.height;
-    setFields(a=>a.map(f=>{
-      if(f.id!==d.id) return f;
-      if(d.mode==="move") return {...f, x:Math.min(Math.max(d.x0+dx,0),1-f.w), y:Math.min(Math.max(d.y0+dy,0),1-f.h)};
-      return {...f, w:Math.min(Math.max(d.w0+dx,0.04),1-f.x), h:Math.min(Math.max(d.h0+dy,0.02),1-f.y)};
-    }));
-  }
-  function endDrag(e){ if(dragRef.current){ try{ e.currentTarget.releasePointerCapture(e.pointerId); }catch(_){} dragRef.current=null; } }
-
-  function addSigner(){ const i=signers.length; const id="s"+Date.now(); setSigners(a=>[...a,{id,role:"Signer "+(i+1),name:"",email:"",color:SIGN_COLORS[i%SIGN_COLORS.length]}]); setActiveSigner(id); }
-  function addMe(){ const full=AGENT_FULL[agentName]||agentName||"Savvi"; const email=AGENT_EMAIL[full]||"hello@getsavvi.com.au"; if(signers.some(s=>(s.email||"").trim().toLowerCase()===email.toLowerCase())) return; const i=signers.length; const id="s"+Date.now(); setSigners(a=>[...a,{id,role:"Signer "+(i+1),name:full,email,color:SIGN_COLORS[i%SIGN_COLORS.length]}]); setActiveSigner(id); }
+  // Roles must stay unique (DocuSeal groups submitters by role), so hand out monotonic numbers from
+  // roleSeq rather than the array length, which could collide after a remove.
+  function addSigner(){ const n=++roleSeq.current; const id="s"+Date.now()+Math.round(Math.random()*999); setSigners(a=>[...a,{id,role:"Signer "+n,name:"",email:"",color:SIGN_COLORS[(n-1)%SIGN_COLORS.length]}]); }
+  function addMe(){ const full=AGENT_FULL[agentName]||agentName||"Savvi"; const email=AGENT_EMAIL[full]||"hello@getsavvi.com.au"; if(signers.some(s=>(s.email||"").trim().toLowerCase()===email.toLowerCase())) return; const n=++roleSeq.current; const id="s"+Date.now()+Math.round(Math.random()*999); setSigners(a=>[...a,{id,role:"Signer "+n,name:full,email,color:SIGN_COLORS[(n-1)%SIGN_COLORS.length]}]); }
   const editSigner=(id,k,v)=>setSigners(a=>a.map(s=>s.id===id?{...s,[k]:v}:s));
-  function removeSigner(id){ if(signers.length<=1) return; const next=signers.find(s=>s.id!==id); setSigners(a=>a.filter(s=>s.id!==id)); setFields(a=>a.filter(f=>f.signerId!==id)); if(activeSigner===id) setActiveSigner(next?next.id:""); }
+  function removeSigner(id){ if(signers.length<=1) return; const gone=signers.find(s=>s.id===id); setSigners(a=>a.filter(s=>s.id!==id)); if(gone) setFields(a=>a.filter(f=>f.role!==gone.role)); }
 
   async function send(){
     if(!fields.length){ setErr("Add at least one field to the document first."); return; }
-    const used=signers.filter(s=>fields.some(f=>f.signerId===s.id));
+    const usedRoles=new Set(fields.map(f=>f.role));
+    const used=signers.filter(s=>usedRoles.has(s.role));
     if(!used.length){ setErr("Assign your fields to a signer."); return; }
     const bad=used.find(s=>!(s.name||"").trim()||!(s.email||"").trim());
-    if(bad){ setErr(`Add a name and email for ${bad.role}.`); setShowSigners(true); return; }
+    if(bad){ setErr(`Add a name and email for ${(bad.name||"").trim()||bad.role}.`); return; }
     setErr(""); setSendState("sending");
     try{
       const cap=t=>t.charAt(0).toUpperCase()+t.slice(1);
-      const fieldsPayload=fields.map(f=>{ const s=signerOf(f.signerId); return { name:`${s.role} ${cap(f.type)} ${f.id}`, role:s.role, type:f.type, required:true, areas:[{x:f.x,y:f.y,w:f.w,h:f.h,page:f.page}] }; });
+      const fieldsPayload=fields.map((f,i)=>({ name:`${f.role} ${cap(f.type)} ${i+1}`, role:f.role, type:f.type, required:true, areas:[{x:f.area.x,y:f.area.y,w:f.area.w,h:f.area.h,page:f.area.page}] }));
       const submitters=used.map(s=>({ role:s.role, name:s.name.trim(), email:s.email.trim() }));
       const docBase=(fileName||"Document").replace(/\.pdf$/i,"");
       const full=AGENT_FULL[agentName]||agentName||""; const agEmail=AGENT_EMAIL[full]||"";
@@ -8140,8 +8219,7 @@ function SignAnythingSheet({ open, onClose, agentName, listings=[] }){
     }catch(e){ setSendState("idle"); setErr("Could not send. "+(e?.message||"")); }
   }
 
-  const usedCount=signers.filter(s=>fields.some(f=>f.signerId===s.id)).length;
-  const activeS=signerOf(activeSigner);
+  const usedCount=signers.filter(s=>fields.some(f=>f.role===s.role)).length;
   return (
     <div className={`ov ${open?"s":"h"}`} onClick={e=>{ if(e.target===e.currentTarget) onClose(); }}>
       <div className="sh" onClick={e=>e.stopPropagation()} style={{position:"relative"}}>
@@ -8172,24 +8250,8 @@ function SignAnythingSheet({ open, onClose, agentName, listings=[] }){
           </div>
         ) : (
           <>
-            <div style={{padding:"0 16px 8px"}}>
-              <div style={{display:"flex",gap:5,marginBottom:7}}>
-                {SIGN_TYPES.map(([v,l])=>(
-                  <button key={v} onClick={()=>setActiveType(v)} style={{flex:1,padding:"8px 4px",borderRadius:9,border:`1.5px solid ${activeType===v?BROWN:SAND_D}`,background:activeType===v?BROWN:"#fff",color:activeType===v?"#fff":BROWN,fontWeight:700,fontSize:12,cursor:"pointer",fontFamily:"inherit"}}>{l}</button>
-                ))}
-              </div>
-              <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
-                {signers.map(s=>(
-                  <button key={s.id} onClick={()=>setActiveSigner(s.id)} style={{display:"inline-flex",alignItems:"center",gap:5,padding:"5px 9px",borderRadius:100,border:`1.5px solid ${activeSigner===s.id?s.color:SAND_D}`,background:activeSigner===s.id?s.color+"22":"#fff",color:BROWN,fontWeight:700,fontSize:11.5,cursor:"pointer",fontFamily:"inherit"}}>
-                    <span style={{width:9,height:9,borderRadius:5,background:s.color}}/>{(s.name||"").trim()||s.role}
-                  </button>
-                ))}
-                <button onClick={()=>setShowSigners(v=>!v)} style={{marginLeft:"auto",background:"transparent",border:"none",color:BLUE_D,fontWeight:700,fontSize:12,cursor:"pointer",fontFamily:"inherit"}}>{showSigners?"Hide signers":"Signers"}</button>
-              </div>
-              <div style={{fontSize:11.5,color:BROWN_L,marginTop:6}}>Tap a page to drop a {SIGN_SHORT[activeType]} field for {(activeS.name||"").trim()||activeS.role}, then drag to position or drag the corner to resize.</div>
-            </div>
-
-            {showSigners && <div style={{padding:"0 16px 10px"}}>
+            <div style={{padding:"0 16px 10px"}}>
+              <div style={{fontSize:10,fontWeight:800,letterSpacing:.7,textTransform:"uppercase",color:BROWN_L,margin:"2px 0 7px"}}>Who's signing</div>
               <div style={{border:`1px solid ${SAND_D}`,borderRadius:12,padding:"10px 12px"}}>
                 {signers.map(s=>(
                   <div key={s.id} style={{display:"flex",alignItems:"center",gap:7,marginBottom:8}}>
@@ -8204,29 +8266,14 @@ function SignAnythingSheet({ open, onClose, agentName, listings=[] }){
                   <button onClick={addMe} style={{background:"transparent",border:"none",color:BLUE_D,fontWeight:700,fontSize:12.5,cursor:"pointer",fontFamily:"inherit",padding:0}}>+ Add me</button>
                 </div>
               </div>
-            </div>}
+              <div style={{fontSize:11.5,color:BROWN_L,marginTop:8,lineHeight:1.45}}>Add a field, pick who signs it, then drag to position or pull a corner to resize. Each signer is colour-matched to the boxes below.</div>
+            </div>
 
-            <div style={{padding:"0 16px",maxHeight:"46vh",overflowY:"auto"}}>
-              {pages.map(pg=>(
-                <div key={pg.page} data-pagewrap style={{position:"relative",width:"100%",marginBottom:12,borderRadius:8,overflow:"hidden",border:`1px solid ${SAND_D}`,background:"#fff"}}
-                  onClick={e=>{ const r=e.currentTarget.getBoundingClientRect(); addFieldAt(pg.page,(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height); }}>
-                  <img src={pg.url} alt={"Page "+pg.page} draggable={false} style={{display:"block",width:"100%",userSelect:"none"}}/>
-                  {fields.filter(f=>f.page===pg.page).map(f=>{ const s=signerOf(f.signerId); return (
-                    <div key={f.id}
-                      onPointerDown={e=>startDrag(e,f,"move")} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}
-                      onClick={e=>e.stopPropagation()}
-                      style={{position:"absolute",left:`${f.x*100}%`,top:`${f.y*100}%`,width:`${f.w*100}%`,height:`${f.h*100}%`,
-                              border:`1.5px solid ${s.color}`,background:s.color+"22",borderRadius:4,cursor:"move",touchAction:"none",boxSizing:"border-box",
-                              display:"flex",alignItems:"center",justifyContent:"center",overflow:"hidden"}}>
-                      <span style={{fontSize:9,fontWeight:800,color:s.color,whiteSpace:"nowrap",pointerEvents:"none",padding:"0 3px"}}>{SIGN_SHORT[f.type]}</span>
-                      <button onClick={e=>{ e.stopPropagation(); removeField(f.id); }} onPointerDown={e=>e.stopPropagation()} aria-label="Remove field"
-                        style={{position:"absolute",top:-9,right:-9,width:18,height:18,borderRadius:9,border:"none",background:s.color,color:"#fff",fontSize:11,lineHeight:"18px",cursor:"pointer",padding:0,zIndex:2}}>×</button>
-                      <div onPointerDown={e=>startDrag(e,f,"resize")} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onClick={e=>e.stopPropagation()}
-                        style={{position:"absolute",right:-3,bottom:-3,width:14,height:14,cursor:"nwse-resize",touchAction:"none",background:s.color,borderRadius:3,border:"2px solid #fff",zIndex:2}}/>
-                    </div>
-                  );})}
-                </div>
-              ))}
+            <div className="offer-pv" style={{margin:"0 16px",border:`1px solid ${SAND_D}`,borderRadius:12,padding:8,background:WHITE,maxHeight:"46vh",overflowY:"auto"}}>
+              <ContractFieldEditor pages={pages} fields={fields} roles={signerRoles}
+                roleColors={roleColors} roleLabel={roleLabel} defaultRole={signerRoles[0]}
+                onChange={setFields}
+                onZoom={pg=>setZoomIdx(Math.max(0,pages.findIndex(p=>p.page===pg.page)))}/>
             </div>
 
             <div style={{padding:"10px 16px 6px"}}>
@@ -8268,6 +8315,7 @@ function SignAnythingSheet({ open, onClose, agentName, listings=[] }){
             </div>
           </>
         )}
+        {zoomIdx!=null && <ZoomViewer pages={pages} index={zoomIdx} onClose={()=>setZoomIdx(null)}/>}
       </div>
     </div>
   );
@@ -9144,8 +9192,9 @@ function ContractSheet({ open, onClose, agentName, listings }){
       if(!res.fields.length){ setErr("No standard signing blocks were found in that PDF. It may be a scanned contract or an unusual format, tell Luke and we'll add it."); }
       setDetected(res);
       if(res.fields.length && res._doc){
-        // Clean (box-free) page images so the editable editor can overlay live, draggable boxes.
-        try{ setPreviews(await mod.renderReviewPages(res._doc, res.fields, [], {}, 980, {boxes:false})); }catch(e){}
+        // Clean (box-free) images of EVERY page so the editable editor can overlay live, draggable
+        // boxes anywhere. Detected pages render eagerly; the rest render lazily as the agent scrolls.
+        try{ setPreviews(await buildAllPagesPreview(res._doc, res.fields, [], {})); }catch(e){}
       }
     }catch(e){ setErr("Couldn't read that contract. "+(e?.message||"")); }
     setDetecting(false);
@@ -9191,6 +9240,8 @@ function ContractSheet({ open, onClose, agentName, listings }){
     }catch(e){ setSendState("idle"); setErr("Could not send to sign. "+(e?.message||"")); }
   }
 
+  // Render a lazy-placeholder page the moment the preview scrolls near it (every-page editable preview).
+  const needPagePv=async(pageNum)=>{ const doc=detected&&detected._doc; if(!doc) return; try{ const im=await renderMissingPage(doc, pageNum, {}); setPreviews(prev=>prev?prev.map(pg=>pg.page===pageNum?{...pg,...im,pending:false}:pg):prev); }catch(_e){} };
   const Xclose=(<button onClick={handleClose} aria-label="Close" style={{position:"absolute",top:10,right:12,width:32,height:32,borderRadius:16,border:"none",background:SAND,color:BROWN,fontSize:17,fontWeight:700,cursor:"pointer",lineHeight:"32px",zIndex:5}}>×</button>);
   const label={fontSize:12,fontWeight:700,color:BROWN_L,margin:"0 0 5px 2px"};
   return (
@@ -9265,6 +9316,7 @@ function ContractSheet({ open, onClose, agentName, listings }){
                     roles={["Purchaser","Vendor"]}
                     onChange={nf=>setDetected(d=>d?{...d,fields:nf,roles:[...new Set(nf.map(f=>f.role))]}:d)}
                     onZoom={pg=>setZoomPv(Math.max(0,previews.findIndex(p=>p.page===pg.page)))}
+                    onNeedPage={needPagePv}
                   />
                 </div>
               </div>}
