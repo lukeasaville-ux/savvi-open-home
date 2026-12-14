@@ -6452,54 +6452,9 @@ const SV_MOBILE_CSS = `
 
 @media (max-width:999px){ .app .scr{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px));} }
 
-/* ── Chasing / appraisals board ── */
-.chs{display:flex;flex-direction:column;gap:14px;padding:2px 0 8px;}
-.chs-tools{display:flex;align-items:center;gap:10px;}
-.chs-add{margin-left:auto;background:var(--savvi-brown);color:var(--savvi-butter);border:none;border-radius:10px;padding:9px 14px;font-weight:600;font-size:13px;cursor:pointer;font-family:var(--font-sans);}
-.chs-cols{display:flex;flex-direction:column;gap:12px;}
-.chs-col{background:#fff;border:1px solid var(--hairline);border-radius:14px;padding:12px 12px 14px;transition:box-shadow .12s,border-color .12s;}
-.chs-col.over{border-color:var(--savvi-orange);box-shadow:0 0 0 2px color-mix(in srgb,var(--savvi-orange) 38%,transparent);}
-.chs-colh{display:flex;align-items:center;gap:8px;margin-bottom:10px;}
-.chs-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0;background:#B9AE9C;}
-.chs-colh .nm{font-weight:700;font-size:14px;color:var(--savvi-brown);letter-spacing:-.01em;}
-.chs-colh .ct{font-size:12px;color:var(--ink-muted);font-variant-numeric:tabular-nums;}
-.chs-colh .hint{margin-left:auto;font-size:10.5px;letter-spacing:.03em;text-transform:uppercase;color:var(--ink-muted);}
-.chs-col[data-b="hot"] .chs-dot{background:var(--savvi-orange);}
-.chs-col[data-b="warm"] .chs-dot{background:#E2912F;}
-.chs-col[data-b="lukewarm"] .chs-dot{background:var(--savvi-sky);}
-.chs-cards{display:flex;flex-direction:column;gap:8px;min-height:34px;}
-.chs-empty{font-size:12.5px;color:var(--ink-muted);padding:7px 2px;}
-.chs-card{display:flex;gap:9px;align-items:stretch;background:${LINEN};border:1px solid var(--hairline);border-left:3px solid #B9AE9C;border-radius:11px;padding:10px 11px;}
-.chs-card[data-b="hot"]{border-left-color:var(--savvi-orange);}
-.chs-card[data-b="warm"]{border-left-color:#E2912F;}
-.chs-card[data-b="lukewarm"]{border-left-color:var(--savvi-sky);}
-.chs-grip{flex-shrink:0;width:22px;display:flex;align-items:center;justify-content:center;color:var(--ink-muted);cursor:grab;touch-action:none;font-size:14px;user-select:none;-webkit-user-select:none;letter-spacing:-2px;}
-.chs-grip:active{cursor:grabbing;}
-.chs-main{min-width:0;flex:1;}
-.chs-addr{font-weight:650;font-size:14px;color:var(--savvi-brown);letter-spacing:-.01em;line-height:1.25;}
-.chs-own{font-size:12.5px;color:var(--ink);margin-top:2px;}
-.chs-meta{font-size:11px;color:var(--ink-muted);margin-top:4px;display:flex;flex-wrap:wrap;gap:7px;align-items:center;}
-.chs-src{display:inline-flex;align-items:center;padding:1px 6px;border-radius:20px;background:color-mix(in srgb,var(--savvi-brown) 8%,transparent);color:var(--savvi-brown);font-weight:700;letter-spacing:.03em;text-transform:uppercase;font-size:9px;}
-.chs-note{font-size:12px;color:var(--ink-muted);margin-top:5px;line-height:1.35;}
-.chs-acts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center;}
-.chs-cta{font-size:12px;font-weight:600;text-decoration:none;padding:5px 10px;border-radius:8px;background:color-mix(in srgb,var(--savvi-brown) 7%,transparent);color:var(--savvi-brown);border:none;cursor:pointer;font-family:var(--font-sans);}
-.chs-cta.x{margin-left:auto;background:none;color:var(--ink-muted);}
-.chs-drag{position:fixed;z-index:200;pointer-events:none;background:#fff;border:1px solid var(--savvi-orange);border-radius:11px;padding:9px 12px;box-shadow:0 14px 34px rgba(0,0,0,.22);max-width:240px;transform:translate(-16px,-12px);}
-.chs-drag .a{font-weight:650;font-size:13px;color:var(--savvi-brown);}
-.chs-drag .o{font-size:12px;color:var(--ink-muted);margin-top:1px;}
-.chs-addform{background:#fff;border:1px solid var(--hairline);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;}
-.chs-addform input{font-family:var(--font-sans);font-size:14px;padding:9px 11px;border:1px solid var(--hairline);border-radius:8px;background:${LINEN};color:var(--ink);}
-.chs-addform input:focus{outline:2px solid var(--savvi-sky);outline-offset:-1px;}
-.chs-addform .row{display:flex;gap:8px;}
-.chs-addform .row input{flex:1;min-width:0;}
-.chs-addform .row button{flex:1;padding:9px;border-radius:8px;border:none;font-weight:600;cursor:pointer;font-family:var(--font-sans);}
-.chs-addform .pri{background:var(--savvi-brown);color:var(--savvi-butter);}
-.chs-addform .pri:disabled{opacity:.5;}
-.chs-addform .sec{background:color-mix(in srgb,var(--savvi-brown) 8%,transparent);color:var(--savvi-brown);}
-@media(min-width:1000px){
-  .chs-cols{flex-direction:row;align-items:flex-start;gap:14px;}
-  .chs-col{flex:1 1 0;min-width:0;}
-}
+/* Chasing / appraisals board styles now live in CHS_CSS, injected by the ChasingBoard
+   component itself so they load on BOTH desktop and mobile (this mobile-only bundle
+   used to be the sole home of .chs, which left the desktop board completely unstyled). */
 `;
 
 // ── Chasing / appraisals board ───────────────────────────────────────────────
@@ -6514,6 +6469,80 @@ const CHS_BUCKETS=[
 ];
 const CHS_SRC={calendar:"Appraisal",email:"Email",manual:"Added",scan:"Lead"};
 function chsAgo(ms){ if(!ms) return ""; const d=Math.floor((Date.now()-ms)/86400000); if(d<=0) return "today"; if(d===1) return "yesterday"; if(d<30) return d+" days ago"; const m=Math.round(d/30.4); if(m<=1) return "about a month ago"; if(m<12) return m+" months ago"; return "over a year ago"; }
+// Appraisal "temperature" by how long since it was done — the colour that tells you who's going cold.
+function chsUrg(ms){ if(!ms) return "fresh"; const d=(Date.now()-ms)/86400000; if(d<10) return "fresh"; if(d<28) return "cool"; return "cold"; }
+const CHB_ICON={
+  phone:"M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z",
+  chat:"M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z",
+};
+const ChbIco=({name})=><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{name==="mail"?<><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 7l-10 6L2 7"/></>:<path d={CHB_ICON[name]}/>}</svg>;
+const CHS_CSS = `
+.chb{display:flex;flex-direction:column;gap:16px;padding:2px 0 10px;font-family:var(--font-sans);--chb-fresh:#2E8B57;--chb-cool:#C07A1C;--chb-cold:#C6413A;}
+.chb-head{display:flex;align-items:flex-end;gap:12px;}
+.chb-htext{display:flex;flex-direction:column;gap:3px;}
+.chb-title{font-weight:750;font-size:18px;color:var(--savvi-brown);letter-spacing:-.02em;line-height:1;}
+.chb-sub{font-size:12.5px;color:var(--ink-muted);}
+.chb-sub b{color:var(--chb-cold);font-weight:700;}
+.chb-add{margin-left:auto;background:var(--savvi-brown);color:var(--savvi-butter);border:none;border-radius:10px;padding:10px 15px;font-weight:600;font-size:13px;cursor:pointer;font-family:var(--font-sans);transition:opacity .12s;}
+.chb-add:hover{opacity:.88;}
+.chb-addform{background:#fff;border:1px solid var(--hairline);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:9px;box-shadow:0 2px 10px rgba(49,30,16,.05);}
+.chb-addform input{font-family:var(--font-sans);font-size:14px;padding:10px 12px;border:1px solid var(--hairline);border-radius:9px;background:${LINEN};color:var(--ink);}
+.chb-addform input:focus{outline:2px solid var(--savvi-sky);outline-offset:-1px;}
+.chb-addform .row{display:flex;gap:9px;}
+.chb-addform .row input{flex:1;min-width:0;}
+.chb-addform .act{display:flex;gap:9px;}
+.chb-addform .act button{flex:1;padding:10px;border-radius:9px;border:none;font-weight:600;font-size:13.5px;cursor:pointer;font-family:var(--font-sans);}
+.chb-addform .pri{background:var(--savvi-brown);color:var(--savvi-butter);}
+.chb-addform .pri:disabled{opacity:.45;cursor:default;}
+.chb-addform .sec{background:color-mix(in srgb,var(--savvi-brown) 8%,transparent);color:var(--savvi-brown);}
+.chb-board{display:flex;flex-direction:column;gap:12px;}
+.chb-col{--c:#B9AE9C;background:color-mix(in srgb,var(--c) 7%,#fff);border:1px solid color-mix(in srgb,var(--c) 22%,var(--hairline));border-radius:16px;padding:12px 12px 14px;transition:box-shadow .12s,border-color .12s,background .12s;}
+.chb-col[data-b="hot"]{--c:var(--savvi-orange);}
+.chb-col[data-b="warm"]{--c:#E2912F;}
+.chb-col[data-b="lukewarm"]{--c:var(--savvi-sky);}
+.chb-col.over{border-color:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 30%,transparent);background:color-mix(in srgb,var(--c) 13%,#fff);}
+.chb-colh{display:flex;align-items:center;gap:8px;margin-bottom:11px;padding:0 2px;}
+.chb-colh .dot{width:10px;height:10px;border-radius:50%;background:var(--c);flex-shrink:0;}
+.chb-colh .nm{font-weight:750;font-size:14.5px;color:var(--savvi-brown);letter-spacing:-.01em;}
+.chb-colh .ct{font-size:12px;font-weight:700;color:var(--savvi-brown);background:color-mix(in srgb,var(--c) 20%,#fff);border-radius:20px;padding:1px 8px;min-width:22px;text-align:center;font-variant-numeric:tabular-nums;}
+.chb-colh .hint{margin-left:auto;font-size:10px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-muted);}
+.chb-cards{display:flex;flex-direction:column;gap:9px;min-height:30px;}
+.chb-empty{font-size:12px;color:var(--ink-muted);padding:12px 4px;text-align:center;border:1px dashed color-mix(in srgb,var(--c) 32%,var(--hairline));border-radius:11px;}
+.chb-card{position:relative;display:flex;gap:8px;--c:#B9AE9C;background:#fff;border:1px solid var(--hairline);border-radius:13px;padding:12px 12px 11px;box-shadow:0 1px 3px rgba(49,30,16,.045);transition:box-shadow .12s;}
+.chb-card:hover{box-shadow:0 5px 16px rgba(49,30,16,.1);}
+.chb-card::before{content:"";position:absolute;left:0;top:11px;bottom:11px;width:3px;border-radius:0 3px 3px 0;background:var(--c);}
+.chb-card[data-b="hot"]{--c:var(--savvi-orange);}
+.chb-card[data-b="warm"]{--c:#E2912F;}
+.chb-card[data-b="lukewarm"]{--c:var(--savvi-sky);}
+.chb-grip{flex-shrink:0;align-self:stretch;width:16px;display:grid;grid-template-columns:repeat(2,3px);grid-auto-rows:3px;gap:3px;align-content:center;justify-content:center;cursor:grab;touch-action:none;opacity:.45;}
+.chb-grip span{width:3px;height:3px;border-radius:50%;background:var(--ink-muted);}
+.chb-grip:hover{opacity:.75;}
+.chb-grip:active{cursor:grabbing;}
+.chb-main{min-width:0;flex:1;}
+.chb-addr{font-weight:700;font-size:14.5px;color:var(--savvi-brown);letter-spacing:-.01em;line-height:1.25;}
+.chb-own{font-size:13px;color:var(--ink);margin-top:2px;}
+.chb-pills{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;}
+.chb-src{font-size:9px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--savvi-brown);background:color-mix(in srgb,var(--savvi-brown) 9%,transparent);border-radius:20px;padding:2px 7px;}
+.chb-age{font-size:11px;font-weight:650;border-radius:20px;padding:2px 8px 2px 7px;display:inline-flex;align-items:center;gap:5px;}
+.chb-age::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;}
+.chb-age[data-u="fresh"]{color:var(--chb-fresh);background:color-mix(in srgb,var(--chb-fresh) 13%,transparent);}
+.chb-age[data-u="cool"]{color:var(--chb-cool);background:color-mix(in srgb,var(--chb-cool) 16%,transparent);}
+.chb-age[data-u="cold"]{color:var(--chb-cold);background:color-mix(in srgb,var(--chb-cold) 14%,transparent);}
+.chb-note{font-size:12.5px;color:var(--ink-muted);margin-top:8px;line-height:1.4;}
+.chb-acts{display:flex;gap:7px;align-items:center;margin-top:11px;}
+.chb-ico{display:inline-flex;align-items:center;justify-content:center;gap:5px;font-size:12px;font-weight:650;text-decoration:none;height:30px;padding:0 11px;border-radius:8px;background:color-mix(in srgb,var(--savvi-brown) 7%,transparent);color:var(--savvi-brown);border:none;cursor:pointer;font-family:var(--font-sans);transition:background .12s;}
+.chb-ico:hover{background:color-mix(in srgb,var(--savvi-brown) 14%,transparent);}
+.chb-ico svg{width:13px;height:13px;}
+.chb-rm{margin-left:auto;background:none;border:none;color:var(--ink-muted);font-size:12px;cursor:pointer;padding:6px 4px;font-family:var(--font-sans);opacity:.7;transition:color .12s,opacity .12s;}
+.chb-rm:hover{color:var(--chb-cold);opacity:1;}
+.chb-ghost{position:fixed;z-index:400;pointer-events:none;background:#fff;border:1px solid var(--savvi-orange);border-radius:12px;padding:10px 13px;box-shadow:0 16px 38px rgba(0,0,0,.24);max-width:250px;transform:translate(-16px,-12px);}
+.chb-ghost .a{font-weight:700;font-size:13px;color:var(--savvi-brown);}
+.chb-ghost .o{font-size:12px;color:var(--ink-muted);margin-top:1px;}
+@media(min-width:1000px){
+  .chb-board{flex-direction:row;align-items:flex-start;gap:14px;}
+  .chb-col{flex:1 1 0;min-width:0;}
+}
+`;
 
 function ChasingBoard(){
   const [items,setItems]=useState(null);
@@ -6524,7 +6553,7 @@ function ChasingBoard(){
   const colRefs=useRef({});
   const load=()=>{ call("getAppraisals").then(r=>{ setItems(r&&r.ok&&Array.isArray(r.data)?r.data:[]); }).catch(()=>setItems([])); };
   useEffect(()=>{ load(); },[]);
-  const byBucket=b=>(items||[]).filter(a=>(a.bucket||"new")===b);
+  const byBucket=b=>(items||[]).filter(a=>(a.bucket||"new")===b).sort((x,y)=>(x.apptAt||0)-(y.apptAt||0)); // oldest first = most overdue to chase on top
   const bucketAt=(x,y)=>{ const keys=Object.keys(colRefs.current); for(const k of keys){ const el=colRefs.current[k]; if(!el) continue; const r=el.getBoundingClientRect(); if(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom) return k; } return null; };
   const grab=(e,card)=>{ e.preventDefault(); e.stopPropagation(); try{ e.target.setPointerCapture&&e.target.setPointerCapture(e.pointerId); }catch(_){} setDrag({id:card.id,card,x:e.clientX,y:e.clientY,over:card.bucket||"new"}); };
   useEffect(()=>{
@@ -6543,47 +6572,55 @@ function ChasingBoard(){
     }finally{ setSaving(false); }
   };
   const tel=m=>"tel:"+(toE164AU(m)||m), sms=m=>"sms:"+(toE164AU(m)||m);
-  const card=(a)=>{ const b=a.bucket||"new"; const c0=(a.contacts||[])[0]||{}; const owners=(a.owners||[]).filter(Boolean).join(" & ");
-    return <div className="chs-card" data-b={b} key={a.id}>
-      <div className="chs-grip" onPointerDown={e=>grab(e,a)} title="Drag to a bucket" aria-label="Drag to a bucket">⠿</div>
-      <div className="chs-main">
-        <div className="chs-addr">{streetLine(a.address,a.suburb)||a.address||"(address to confirm)"}</div>
-        {owners&&<div className="chs-own">{owners}</div>}
-        <div className="chs-meta"><span className="chs-src">{CHS_SRC[a.source]||"Lead"}</span>{a.apptAt?<span>Appraised {chsAgo(a.apptAt)}</span>:null}</div>
-        {a.note&&<div className="chs-note">{a.note}</div>}
-        <div className="chs-acts">
-          {c0.mobile?<><a className="chs-cta" href={tel(c0.mobile)}>Call</a><a className="chs-cta" href={sms(c0.mobile)}>Text</a></>:null}
-          {c0.email?<a className="chs-cta" href={"mailto:"+c0.email}>Email</a>:null}
-          <button className="chs-cta x" onClick={()=>remove(a)}>Remove</button>
+  const card=(a)=>{ const b=a.bucket||"new"; const c0=(a.contacts||[])[0]||{}; const owners=(a.owners||[]).filter(Boolean).join(" & "); const u=chsUrg(a.apptAt);
+    return <div className="chb-card" data-b={b} key={a.id}>
+      <div className="chb-grip" onPointerDown={e=>grab(e,a)} title="Drag to a column" aria-label="Drag to a column">{[0,1,2,3,4,5].map(i=><span key={i}/>)}</div>
+      <div className="chb-main">
+        <div className="chb-addr">{streetLine(a.address,a.suburb)||a.address||"(address to confirm)"}</div>
+        {owners&&<div className="chb-own">{owners}</div>}
+        <div className="chb-pills">
+          <span className="chb-src">{CHS_SRC[a.source]||"Lead"}</span>
+          {a.apptAt?<span className="chb-age" data-u={u}>Appraised {chsAgo(a.apptAt)}</span>:null}
+        </div>
+        {a.note&&<div className="chb-note">{a.note}</div>}
+        <div className="chb-acts">
+          {c0.mobile?<><a className="chb-ico" href={tel(c0.mobile)}><ChbIco name="phone"/>Call</a><a className="chb-ico" href={sms(c0.mobile)}><ChbIco name="chat"/>Text</a></>:null}
+          {c0.email?<a className="chb-ico" href={outlookHref(c0.email)} target="_blank" rel="noopener noreferrer"><ChbIco name="mail"/>Email</a>:null}
+          <button className="chb-rm" onClick={()=>remove(a)}>Remove</button>
         </div>
       </div>
     </div>;
   };
-  return <div className="chs">
-    <div className="chs-tools">
-      <span className="t-label">{items==null?"Loading…":((items.length||0)+" in play")}</span>
-      <button className="chs-add" onClick={()=>setShowAdd(s=>!s)}>{showAdd?"Close":"+ Appraisal"}</button>
+  const total=(items||[]).length; const cold=(items||[]).filter(a=>chsUrg(a.apptAt)==="cold").length;
+  return <div className="chb">
+    <style>{CHS_CSS}</style>
+    <div className="chb-head">
+      <div className="chb-htext">
+        <div className="chb-title">Chasing</div>
+        <div className="chb-sub">{items==null?"Loading…":total===0?"Nothing in play yet":<>{total} in play{cold>0?<> · <b>{cold} going cold</b></>:null}</>}</div>
+      </div>
+      <button className="chb-add" onClick={()=>setShowAdd(s=>!s)}>{showAdd?"Close":"+ Appraisal"}</button>
     </div>
-    {showAdd&&<div className="chs-addform">
+    {showAdd&&<div className="chb-addform">
       <input value={af.address} onChange={e=>setAf({...af,address:e.target.value})} placeholder="Property address" autoCapitalize="words"/>
       <input value={af.owner} onChange={e=>setAf({...af,owner:e.target.value})} placeholder="Owner full name(s)" autoCapitalize="words"/>
       <div className="row">
         <input value={af.mobile} onChange={e=>setAf({...af,mobile:e.target.value})} placeholder="Mobile" inputMode="tel"/>
         <input value={af.email} onChange={e=>setAf({...af,email:e.target.value})} placeholder="Email" inputMode="email"/>
       </div>
-      <div className="row"><button className="pri" disabled={saving||(!af.address.trim()&&!af.owner.trim())} onClick={addOne}>{saving?"Adding…":"Add to board"}</button><button className="sec" onClick={()=>setShowAdd(false)}>Cancel</button></div>
+      <div className="act"><button className="pri" disabled={saving||(!af.address.trim()&&!af.owner.trim())} onClick={addOne}>{saving?"Adding…":"Add to board"}</button><button className="sec" onClick={()=>setShowAdd(false)}>Cancel</button></div>
     </div>}
     {items!=null&&items.length===0&&!showAdd&&<div className="sv-empty">No appraisals yet. They flow in from your calendar and email, or add one with “+ Appraisal”.</div>}
-    <div className="chs-cols">
-      {CHS_BUCKETS.map(bk=>{ const list=byBucket(bk.k); return <div key={bk.k} className={"chs-col"+(drag&&drag.over===bk.k?" over":"")} data-b={bk.k} ref={el=>{colRefs.current[bk.k]=el;}}>
-        <div className="chs-colh"><span className="chs-dot"/><span className="nm">{bk.l}</span><span className="ct">{list.length}</span><span className="hint">{bk.hint}</span></div>
-        <div className="chs-cards">
-          {list.length===0&&<div className="chs-empty">{bk.k==="new"?"New appraisals land here.":"Drag a card here."}</div>}
+    <div className="chb-board">
+      {CHS_BUCKETS.map(bk=>{ const list=byBucket(bk.k); return <div key={bk.k} className={"chb-col"+(drag&&drag.over===bk.k?" over":"")} data-b={bk.k} ref={el=>{colRefs.current[bk.k]=el;}}>
+        <div className="chb-colh"><span className="dot"/><span className="nm">{bk.l}</span><span className="ct">{list.length}</span><span className="hint">{bk.hint}</span></div>
+        <div className="chb-cards">
+          {list.length===0&&<div className="chb-empty">{bk.k==="new"?"New appraisals land here":"Drag a card here"}</div>}
           {list.map(card)}
         </div>
       </div>; })}
     </div>
-    {drag&&<div className="chs-drag" style={{left:drag.x,top:drag.y}}>
+    {drag&&<div className="chb-ghost" style={{left:drag.x,top:drag.y}}>
       <div className="a">{streetLine(drag.card.address,drag.card.suburb)||drag.card.address||"Appraisal"}</div>
       {(drag.card.owners||[]).length?<div className="o">{(drag.card.owners||[]).join(" & ")}</div>:null}
     </div>}
