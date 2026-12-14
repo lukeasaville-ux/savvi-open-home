@@ -6452,190 +6452,22 @@ const SV_MOBILE_CSS = `
 
 @media (max-width:999px){ .app .scr{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px));} }
 
-/* Chasing / appraisals board styles now live in CHS_CSS, injected by the ChasingBoard
-   component itself so they load on BOTH desktop and mobile (this mobile-only bundle
-   used to be the sole home of .chs, which left the desktop board completely unstyled). */
+/* Chase styles live in CHASE_CSS, injected by the Chase components themselves (desktop + phone). */
 `;
 
-// ── Chasing / appraisals board ───────────────────────────────────────────────
-// A shared drag-and-drop board (phone = stacked sections, desktop = columns) for
-// chasing appraisals. Cards flow in from the calendar + email intake scan, land in
-// "New", and we drag each into Hot / Warm / Luke-warm to track where the seller is at.
-const CHS_BUCKETS=[
-  {k:"new",l:"New",hint:"to sort"},
-  {k:"hot",l:"Hot",hint:"under 30 days"},
-  {k:"warm",l:"Warm",hint:"30 to 90 days"},
-  {k:"lukewarm",l:"Luke-warm",hint:"90 days plus"},
-];
+// Source labels for a chase record (where the appraisal came from).
 const CHS_SRC={calendar:"Appraisal",email:"Email",manual:"Added",scan:"Lead"};
-function chsAgo(ms){ if(!ms) return ""; const d=Math.floor((Date.now()-ms)/86400000); if(d<=0) return "today"; if(d===1) return "yesterday"; if(d<30) return d+" days ago"; const m=Math.round(d/30.4); if(m<=1) return "about a month ago"; if(m<12) return m+" months ago"; return "over a year ago"; }
-// Appraisal "temperature" by how long since it was done — the colour that tells you who's going cold.
-function chsUrg(ms){ if(!ms) return "fresh"; const d=(Date.now()-ms)/86400000; if(d<10) return "fresh"; if(d<28) return "cool"; return "cold"; }
-const CHB_ICON={
-  phone:"M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z",
-  chat:"M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z",
-};
-const ChbIco=({name})=><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{name==="mail"?<><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 7l-10 6L2 7"/></>:<path d={CHB_ICON[name]}/>}</svg>;
-const CHS_CSS = `
-.chb{display:flex;flex-direction:column;gap:16px;padding:2px 0 10px;font-family:var(--font-sans);--chb-fresh:#2E8B57;--chb-cool:#C07A1C;--chb-cold:#C6413A;}
-.chb-head{display:flex;align-items:flex-end;gap:12px;}
-.chb-htext{display:flex;flex-direction:column;gap:3px;}
-.chb-title{font-weight:750;font-size:18px;color:var(--savvi-brown);letter-spacing:-.02em;line-height:1;}
-.chb-sub{font-size:12.5px;color:var(--ink-muted);}
-.chb-sub b{color:var(--chb-cold);font-weight:700;}
-.chb-add{margin-left:auto;background:var(--savvi-brown);color:var(--savvi-butter);border:none;border-radius:10px;padding:10px 15px;font-weight:600;font-size:13px;cursor:pointer;font-family:var(--font-sans);transition:opacity .12s;}
-.chb-add:hover{opacity:.88;}
-.chb-addform{background:#fff;border:1px solid var(--hairline);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:9px;box-shadow:0 2px 10px rgba(49,30,16,.05);}
-.chb-addform input{font-family:var(--font-sans);font-size:14px;padding:10px 12px;border:1px solid var(--hairline);border-radius:9px;background:${LINEN};color:var(--ink);}
-.chb-addform input:focus{outline:2px solid var(--savvi-sky);outline-offset:-1px;}
-.chb-addform .row{display:flex;gap:9px;}
-.chb-addform .row input{flex:1;min-width:0;}
-.chb-addform .act{display:flex;gap:9px;}
-.chb-addform .act button{flex:1;padding:10px;border-radius:9px;border:none;font-weight:600;font-size:13.5px;cursor:pointer;font-family:var(--font-sans);}
-.chb-addform .pri{background:var(--savvi-brown);color:var(--savvi-butter);}
-.chb-addform .pri:disabled{opacity:.45;cursor:default;}
-.chb-addform .sec{background:color-mix(in srgb,var(--savvi-brown) 8%,transparent);color:var(--savvi-brown);}
-.chb-board{display:flex;flex-direction:column;gap:12px;}
-.chb-col{--c:#B9AE9C;background:color-mix(in srgb,var(--c) 7%,#fff);border:1px solid color-mix(in srgb,var(--c) 22%,var(--hairline));border-radius:16px;padding:12px 12px 14px;transition:box-shadow .12s,border-color .12s,background .12s;}
-.chb-col[data-b="hot"]{--c:var(--savvi-orange);}
-.chb-col[data-b="warm"]{--c:#E2912F;}
-.chb-col[data-b="lukewarm"]{--c:var(--savvi-sky);}
-.chb-col.over{border-color:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 30%,transparent);background:color-mix(in srgb,var(--c) 13%,#fff);}
-.chb-colh{display:flex;align-items:center;gap:8px;margin-bottom:11px;padding:0 2px;}
-.chb-colh .dot{width:10px;height:10px;border-radius:50%;background:var(--c);flex-shrink:0;}
-.chb-colh .nm{font-weight:750;font-size:14.5px;color:var(--savvi-brown);letter-spacing:-.01em;}
-.chb-colh .ct{font-size:12px;font-weight:700;color:var(--savvi-brown);background:color-mix(in srgb,var(--c) 20%,#fff);border-radius:20px;padding:1px 8px;min-width:22px;text-align:center;font-variant-numeric:tabular-nums;}
-.chb-colh .hint{margin-left:auto;font-size:10px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-muted);}
-.chb-cards{display:flex;flex-direction:column;gap:9px;min-height:30px;}
-.chb-empty{font-size:12px;color:var(--ink-muted);padding:12px 4px;text-align:center;border:1px dashed color-mix(in srgb,var(--c) 32%,var(--hairline));border-radius:11px;}
-.chb-card{position:relative;display:flex;gap:8px;--c:#B9AE9C;background:#fff;border:1px solid var(--hairline);border-radius:13px;padding:12px 12px 11px;box-shadow:0 1px 3px rgba(49,30,16,.045);transition:box-shadow .12s;}
-.chb-card:hover{box-shadow:0 5px 16px rgba(49,30,16,.1);}
-.chb-card::before{content:"";position:absolute;left:0;top:11px;bottom:11px;width:3px;border-radius:0 3px 3px 0;background:var(--c);}
-.chb-card[data-b="hot"]{--c:var(--savvi-orange);}
-.chb-card[data-b="warm"]{--c:#E2912F;}
-.chb-card[data-b="lukewarm"]{--c:var(--savvi-sky);}
-.chb-grip{flex-shrink:0;align-self:stretch;width:16px;display:grid;grid-template-columns:repeat(2,3px);grid-auto-rows:3px;gap:3px;align-content:center;justify-content:center;cursor:grab;touch-action:none;opacity:.45;}
-.chb-grip span{width:3px;height:3px;border-radius:50%;background:var(--ink-muted);}
-.chb-grip:hover{opacity:.75;}
-.chb-grip:active{cursor:grabbing;}
-.chb-main{min-width:0;flex:1;}
-.chb-addr{font-weight:700;font-size:14.5px;color:var(--savvi-brown);letter-spacing:-.01em;line-height:1.25;}
-.chb-own{font-size:13px;color:var(--ink);margin-top:2px;}
-.chb-pills{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;}
-.chb-src{font-size:9px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--savvi-brown);background:color-mix(in srgb,var(--savvi-brown) 9%,transparent);border-radius:20px;padding:2px 7px;}
-.chb-age{font-size:11px;font-weight:650;border-radius:20px;padding:2px 8px 2px 7px;display:inline-flex;align-items:center;gap:5px;}
-.chb-age::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;}
-.chb-age[data-u="fresh"]{color:var(--chb-fresh);background:color-mix(in srgb,var(--chb-fresh) 13%,transparent);}
-.chb-age[data-u="cool"]{color:var(--chb-cool);background:color-mix(in srgb,var(--chb-cool) 16%,transparent);}
-.chb-age[data-u="cold"]{color:var(--chb-cold);background:color-mix(in srgb,var(--chb-cold) 14%,transparent);}
-.chb-note{font-size:12.5px;color:var(--ink-muted);margin-top:8px;line-height:1.4;}
-.chb-acts{display:flex;gap:7px;align-items:center;margin-top:11px;}
-.chb-ico{display:inline-flex;align-items:center;justify-content:center;gap:5px;font-size:12px;font-weight:650;text-decoration:none;height:30px;padding:0 11px;border-radius:8px;background:color-mix(in srgb,var(--savvi-brown) 7%,transparent);color:var(--savvi-brown);border:none;cursor:pointer;font-family:var(--font-sans);transition:background .12s;}
-.chb-ico:hover{background:color-mix(in srgb,var(--savvi-brown) 14%,transparent);}
-.chb-ico svg{width:13px;height:13px;}
-.chb-rm{margin-left:auto;background:none;border:none;color:var(--ink-muted);font-size:12px;cursor:pointer;padding:6px 4px;font-family:var(--font-sans);opacity:.7;transition:color .12s,opacity .12s;}
-.chb-rm:hover{color:var(--chb-cold);opacity:1;}
-.chb-ghost{position:fixed;z-index:400;pointer-events:none;background:#fff;border:1px solid var(--savvi-orange);border-radius:12px;padding:10px 13px;box-shadow:0 16px 38px rgba(0,0,0,.24);max-width:250px;transform:translate(-16px,-12px);}
-.chb-ghost .a{font-weight:700;font-size:13px;color:var(--savvi-brown);}
-.chb-ghost .o{font-size:12px;color:var(--ink-muted);margin-top:1px;}
-@media(min-width:1000px){
-  .chb-board{flex-direction:row;align-items:flex-start;gap:14px;}
-  .chb-col{flex:1 1 0;min-width:0;}
-}
-`;
 
-function ChasingBoard(){
-  const [items,setItems]=useState(null);
-  const [drag,setDrag]=useState(null);        // {id, card, x, y, over}
-  const [showAdd,setShowAdd]=useState(false);
-  const [af,setAf]=useState({address:"",owner:"",mobile:"",email:""});
-  const [saving,setSaving]=useState(false);
-  const colRefs=useRef({});
-  const load=()=>{ call("getAppraisals").then(r=>{ setItems(r&&r.ok&&Array.isArray(r.data)?r.data:[]); }).catch(()=>setItems([])); };
-  useEffect(()=>{ load(); },[]);
-  const byBucket=b=>(items||[]).filter(a=>(a.bucket||"new")===b).sort((x,y)=>(x.apptAt||0)-(y.apptAt||0)); // oldest first = most overdue to chase on top
-  const bucketAt=(x,y)=>{ const keys=Object.keys(colRefs.current); for(const k of keys){ const el=colRefs.current[k]; if(!el) continue; const r=el.getBoundingClientRect(); if(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom) return k; } return null; };
-  const grab=(e,card)=>{ e.preventDefault(); e.stopPropagation(); try{ e.target.setPointerCapture&&e.target.setPointerCapture(e.pointerId); }catch(_){} setDrag({id:card.id,card,x:e.clientX,y:e.clientY,over:card.bucket||"new"}); };
-  useEffect(()=>{
-    if(!drag) return;
-    const mv=(e)=>{ const x=e.clientX,y=e.clientY; setDrag(d=>d?{...d,x,y,over:bucketAt(x,y)}:d); };
-    const up=(e)=>{ const over=bucketAt(e.clientX,e.clientY); setDrag(cur=>{ if(cur&&over&&over!==(cur.card.bucket||"new")){ setItems(xs=>(xs||[]).map(a=>a.id===cur.id?{...a,bucket:over}:a)); call("setAppraisalBucket",{id:cur.id,bucket:over}).catch(()=>{}); } return null; }); };
-    window.addEventListener("pointermove",mv); window.addEventListener("pointerup",up); window.addEventListener("pointercancel",up);
-    return ()=>{ window.removeEventListener("pointermove",mv); window.removeEventListener("pointerup",up); window.removeEventListener("pointercancel",up); };
-  },[drag&&drag.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const remove=(card)=>{ setItems(xs=>(xs||[]).filter(a=>a.id!==card.id)); call("removeAppraisal",{id:card.id}).catch(()=>{}); };
-  const addOne=async()=>{ if(!af.address.trim()&&!af.owner.trim()) return; setSaving(true);
-    const owners=af.owner.trim()?af.owner.split(/,|&|\band\b/i).map(s=>s.trim()).filter(Boolean):[];
-    const contacts=(af.mobile.trim()||af.email.trim())?[{name:owners[0]||"",mobile:af.mobile.trim(),email:af.email.trim()}]:[];
-    try{ const r=await call("upsertAppraisal",{address:af.address.trim(),owners,contacts,source:"manual",bucket:"new",apptAt:Date.now()});
-      if(r&&r.ok){ setAf({address:"",owner:"",mobile:"",email:""}); setShowAdd(false); load(); }
-    }finally{ setSaving(false); }
-  };
-  const tel=m=>"tel:"+(toE164AU(m)||m), sms=m=>"sms:"+(toE164AU(m)||m);
-  const card=(a)=>{ const b=a.bucket||"new"; const c0=(a.contacts||[])[0]||{}; const owners=(a.owners||[]).filter(Boolean).join(" & "); const u=chsUrg(a.apptAt);
-    return <div className="chb-card" data-b={b} key={a.id}>
-      <div className="chb-grip" onPointerDown={e=>grab(e,a)} title="Drag to a column" aria-label="Drag to a column">{[0,1,2,3,4,5].map(i=><span key={i}/>)}</div>
-      <div className="chb-main">
-        <div className="chb-addr">{streetLine(a.address,a.suburb)||a.address||"(address to confirm)"}</div>
-        {owners&&<div className="chb-own">{owners}</div>}
-        <div className="chb-pills">
-          <span className="chb-src">{CHS_SRC[a.source]||"Lead"}</span>
-          {a.apptAt?<span className="chb-age" data-u={u}>Appraised {chsAgo(a.apptAt)}</span>:null}
-        </div>
-        {a.note&&<div className="chb-note">{a.note}</div>}
-        <div className="chb-acts">
-          {c0.mobile?<><a className="chb-ico" href={tel(c0.mobile)}><ChbIco name="phone"/>Call</a><a className="chb-ico" href={sms(c0.mobile)}><ChbIco name="chat"/>Text</a></>:null}
-          {c0.email?<a className="chb-ico" href={outlookHref(c0.email)} onClick={e=>openEmail(e,c0.email)}><ChbIco name="mail"/>Email</a>:null}
-          <button className="chb-rm" onClick={()=>remove(a)}>Remove</button>
-        </div>
-      </div>
-    </div>;
-  };
-  const total=(items||[]).length; const cold=(items||[]).filter(a=>chsUrg(a.apptAt)==="cold").length;
-  return <div className="chb">
-    <style>{CHS_CSS}</style>
-    <div className="chb-head">
-      <div className="chb-htext">
-        <div className="chb-title">Chasing</div>
-        <div className="chb-sub">{items==null?"Loading…":total===0?"Nothing in play yet":<>{total} in play{cold>0?<> · <b>{cold} going cold</b></>:null}</>}</div>
-      </div>
-      <button className="chb-add" onClick={()=>setShowAdd(s=>!s)}>{showAdd?"Close":"+ Appraisal"}</button>
-    </div>
-    {showAdd&&<div className="chb-addform">
-      <input value={af.address} onChange={e=>setAf({...af,address:e.target.value})} placeholder="Property address" autoCapitalize="words"/>
-      <input value={af.owner} onChange={e=>setAf({...af,owner:e.target.value})} placeholder="Owner full name(s)" autoCapitalize="words"/>
-      <div className="row">
-        <input value={af.mobile} onChange={e=>setAf({...af,mobile:e.target.value})} placeholder="Mobile" inputMode="tel"/>
-        <input value={af.email} onChange={e=>setAf({...af,email:e.target.value})} placeholder="Email" inputMode="email"/>
-      </div>
-      <div className="act"><button className="pri" disabled={saving||(!af.address.trim()&&!af.owner.trim())} onClick={addOne}>{saving?"Adding…":"Add to board"}</button><button className="sec" onClick={()=>setShowAdd(false)}>Cancel</button></div>
-    </div>}
-    {items!=null&&items.length===0&&!showAdd&&<div className="sv-empty">No appraisals yet. They flow in from your calendar and email, or add one with “+ Appraisal”.</div>}
-    <div className="chb-board">
-      {CHS_BUCKETS.map(bk=>{ const list=byBucket(bk.k); return <div key={bk.k} className={"chb-col"+(drag&&drag.over===bk.k?" over":"")} data-b={bk.k} ref={el=>{colRefs.current[bk.k]=el;}}>
-        <div className="chb-colh"><span className="dot"/><span className="nm">{bk.l}</span><span className="ct">{list.length}</span><span className="hint">{bk.hint}</span></div>
-        <div className="chb-cards">
-          {list.length===0&&<div className="chb-empty">{bk.k==="new"?"New appraisals land here":"Drag a card here"}</div>}
-          {list.map(card)}
-        </div>
-      </div>; })}
-    </div>
-    {drag&&<div className="chb-ghost" style={{left:drag.x,top:drag.y}}>
-      <div className="a">{streetLine(drag.card.address,drag.card.suburb)||drag.card.address||"Appraisal"}</div>
-      {(drag.card.owners||[]).length?<div className="o">{(drag.card.owners||[]).join(" & ")}</div>:null}
-    </div>}
-  </div>;
-}
-
-// ── Chase (desktop) ──────────────────────────────────────────────────────────
-// The rebuilt prospecting list (replaces the kanban on desktop; phone keeps ChasingBoard
-// until its own commit). A follow-up-sorted table: heat is a per-row dropdown + a filter,
-// never a column layout. Design tokens are scoped to .chd (brief: every colour a token,
-// square corners, orange = overdue only). See /Users/luke/Downloads/savvi-chase/BRIEF.md §4.
+// ── Chase ────────────────────────────────────────────────────────────────────
+// The rebuilt prospecting list (replaced the old drag-and-drop kanban everywhere).
+// Desktop = ChaseDesktop (follow-up-sorted table + ChaseDetail panel); phone = ChasePhone
+// (due-first list, one-at-a-time sorter, ChaseDetail as a full-screen sheet). Heat is a
+// filter, never a layout. Design tokens are scoped to .chd-split / .chp (every colour a
+// token, square corners, orange = overdue). Spec: BRIEF.md in the savvi-chase handoff.
 const CHD_HEAT_LABEL={unsorted:"Set heat",under_30:"Under 30","30_to_60":"30 to 60","60_plus":"60 plus",off_market:"Off market"};
 const CHD_HEAT_OPTS=[{k:"under_30",l:"Under 30"},{k:"30_to_60",l:"30 to 60"},{k:"60_plus",l:"60 plus"},{k:"off_market",l:"Off market"},{k:"unsorted",l:"To sort"}];
 const chdMk=k=> k==="30_to_60"?"m30_to_60":k==="60_plus"?"m60_plus":k; // CSS class can't start with a digit
-const chdFmtK=n=>{ n=Math.round(n); if(n>=1000000) return "$"+(n/1000000).toFixed(n%1000000?1:0)+"m"; if(n>=1000) return "$"+Math.round(n/1000)+"k"; return "$"+n; };
+const chdFmtK=n=>{ n=Math.round(n); if(n>=1000000) return "$"+(n/1000000).toFixed(2).replace(/\.?0+$/,"")+"m"; if(n>=1000) return "$"+Math.round(n/1000)+"k"; return "$"+n; };
 function chdExpect(lo,hi){ const L=lo!=null?Math.round(lo/100):null,H=hi!=null?Math.round(hi/100):null; if(L==null&&H==null) return "—"; if(L!=null&&H!=null&&L!==H) return chdFmtK(L)+" – "+chdFmtK(H); const v=L!=null?L:H; return "$"+v.toLocaleString("en-AU"); }
 function chdLastSpoke(ms){ if(!ms) return {t:"—",old:false}; const d=Math.floor((Date.now()-ms)/86400000); const old=d>180; let t; if(d<=0) t="today"; else if(d===1) t="1 day"; else if(d<365) t=d+" days"; else t="Over a year"; return {t,old}; }
 function chdFollowup(ms){ if(!ms) return {kind:"none",t:"Not set"}; const t0=new Date(); t0.setHours(0,0,0,0); const d0=new Date(ms); const day=new Date(d0); day.setHours(0,0,0,0); const diff=Math.round((day-t0)/86400000); if(diff<0) return {kind:"overdue",t:"Overdue "+Math.abs(diff)+"d"}; if(diff===0) return {kind:"today",t:"Today"}; return {kind:"date",t:d0.toLocaleDateString("en-AU",{weekday:"short",day:"numeric",month:"short"}).replace(",","")}; }
@@ -6644,11 +6476,76 @@ const chdFullDate=ms=>new Date(ms).toLocaleDateString("en-AU",{weekday:"long",da
 const chdShortDate=ms=>new Date(ms).toLocaleDateString("en-AU",{day:"numeric",month:"short"});
 const chdCap=s=>s?String(s)[0].toUpperCase()+String(s).slice(1):s;
 const CHD_KINDS=[{k:"call",l:"Call"},{k:"text",l:"Text"},{k:"email",l:"Email"},{k:"meeting",l:"Meeting"},{k:"note",l:"Note"}];
+// First names only, everywhere an owner is shown (brief section 4 / check 8).
+const chdFirst=s=>String(s||"").trim().split(/\s+/)[0]||"";
+const chdOwners=a=>{ const o=((a&&a.owners)||[]).map(chdFirst).filter(Boolean); if(o.length) return o; const c=(((a&&a.contacts)||[])[0]||{}).name; return c?[chdFirst(c)].filter(Boolean):[]; };
+const chdDay0=()=>{ const d=new Date(); d.setHours(0,0,0,0); return d.getTime(); };
+// Brief section 4 order: overdue (longest first), due today, due later (soonest first), then
+// no follow-up set with the longest since last contact first (never contacted leads).
+const chdCmpFollowup=(x,y)=>{ const fx=x.nextFollowupAt, fy=y.nextFollowupAt;
+  if(fx&&fy) return fx-fy; if(fx&&!fy) return -1; if(!fx&&fy) return 1;
+  const lx=x.lastContactAt||0, ly=y.lastContactAt||0; if(lx!==ly) return lx-ly;
+  return (x.addedAt||x.createdAt||0)-(y.addedAt||y.createdAt||0); };
+// DEV-only (#mob preview): sample records so the phone Chase can be design-reviewed without a
+// login. import.meta.env.DEV is statically false in production, so this is stripped at build.
+const _CHASE_DEMO = import.meta.env.DEV && typeof window!=="undefined" && (window.location.hash||"").startsWith("#mob");
+const _chaseDemoItems=()=>{ const D=86400000, n=chdDay0()+9*3600000; const r=(id,address,suburb,owner,o)=>Object.assign({id,address,suburb,owners:owner?[owner]:[],contacts:owner?[{name:owner,mobile:"0400 000 00"+id.slice(-1),email:""}]:[],source:"calendar",heat:"unsorted",apptAt:n-40*D,addedAt:n-40*D,lastContactAt:null,nextFollowupAt:null,nextFollowupNote:null,expectationLow:null,expectationHigh:null},o||{});
+  return [
+    r("d1","5/27 Oxley Road","Hawthorn","Priya",{heat:"under_30",expectationLow:54000000,expectationHigh:57000000,lastContactAt:n-9*D,nextFollowupAt:n-3*D,nextFollowupNote:"Call about the styling quote."}),
+    r("d2","3/22 Manningtree Road","Hawthorn","Raf",{heat:"off_market",expectationLow:61000000,expectationHigh:61000000,lastContactAt:n-44*D,nextFollowupAt:n-9*D}),
+    r("d3","8/112 Burwood Road","Hawthorn","Michael",{heat:"under_30",expectationLow:72000000,expectationHigh:76000000,lastContactAt:n-2*D,nextFollowupAt:n}),
+    r("d4","14/7 Linda Crescent","Hawthorn","Helen",{heat:"off_market",expectationLow:88000000,expectationHigh:88000000,lastContactAt:n-30*D,nextFollowupAt:n+12*D,nextFollowupNote:"Call about the February launch."}),
+    r("d5","9/155 Mary Street","Hawthorn","Josephine",{heat:"30_to_60",expectationLow:69000000,expectationHigh:69000000,lastContactAt:n-12*D,nextFollowupAt:n+4*D}),
+    r("d6","2/19 Lennox Street","Hawthorn","Dan",{heat:"60_plus",expectationLow:47000000,expectationHigh:50000000,lastContactAt:n-21*D}),
+    r("d7","501/7 Montrose Street","Hawthorn East","Jess",{expectationLow:62500000,expectationHigh:62500000,lastContactAt:n-61*D}),
+    r("d8","13/19 Kireep Road","Balwyn","",{source:"scan",lastContactAt:n-400*D}),
+    r("d9","4/229 Cotham Road","Kew","Brent",{}),
+  ]; };
+// Parse what an agent types for the owner's number: "880k", "$880,000", "540 to 570k", "1.2m".
+// Returns null (blank), false (cannot read it) or [lowCents, highCents].
+function chdParseExpect(str){ const t=String(str||"").toLowerCase().replace(/takes|expecting/g,"").replace(/[$,\s]/g,""); if(!t||t==="—"||t==="-") return null;
+  const parts=t.split(/–|—|-|to/).filter(Boolean); if(!parts.length||parts.length>2) return false;
+  const m=parts.map(x=>x.match(/^(\d+(?:\.\d+)?)(k|m)?$/)); if(m.some(x=>!x)) return false;
+  const unit=m[m.length-1][2]||"";
+  const vals=m.map(x=>{ let v=parseFloat(x[1]); const u=x[2]||""; if(u==="m") v*=1e6; else if(u==="k") v*=1e3; else if(unit==="m"&&v<100) v*=1e6; else if(v<10000) v*=1e3; return Math.round(v); });
+  if(vals.some(v=>!(v>0))) return false;
+  return [Math.min.apply(null,vals)*100,Math.max.apply(null,vals)*100]; }
+const chdPlusDays=n=>{ const d=new Date(); d.setHours(12,0,0,0); d.setDate(d.getDate()+n); return chdInputDate(d); };
+// Shared Chase data + writes for the desktop and phone views. Writes are optimistic; if the
+// backend does not confirm one, the list reloads from the server (so the screen never shows a
+// change that was not saved) and `err` raises a banner.
+function useChase(){
+  const [items,setItems]=useState(null);
+  const [err,setErr]=useState("");
+  const load=()=>{ if(_CHASE_DEMO){ setItems(xs=>xs||_chaseDemoItems()); return; } call("getAppraisals").then(r=>{ setItems(r&&r.ok&&Array.isArray(r.data)?r.data:[]); }).catch(()=>setItems([])); };
+  useEffect(()=>{ load(); },[]);
+  const write=async(action,params)=>{ if(_CHASE_DEMO) return {ok:true};
+    let r=null; try{ r=await call(action,params); }catch(e){ r=null; }
+    if(!r||r.ok===false){ setErr("That change did not save. Check your connection and try again."); load(); }
+    return r; };
+  const patch=(id,p)=>setItems(xs=>(xs||[]).map(z=>z.id===id?{...z,...p}:z));
+  const setHeat=(a,k)=>{ if(k===(a.heat||"unsorted")) return; patch(a.id,{heat:k,heatAt:Date.now()}); write("setAppraisalHeat",{id:a.id,heat:k}); };
+  const setFollowup=async(id,ms,note)=>{ patch(id,{nextFollowupAt:ms,nextFollowupNote:(note||null)}); await write("setAppraisalFollowup",{id,nextFollowupAt:ms,nextFollowupNote:(note||"")}); };
+  const contactLogged=(id,ts)=>setItems(xs=>(xs||[]).map(z=>z.id===id?{...z,lastContactAt:Math.max(z.lastContactAt||0,ts||Date.now())}:z));
+  const archive=async(id)=>{ setItems(xs=>(xs||[]).filter(z=>z.id!==id)); await write("archiveAppraisal",{id}); };
+  const add=async(af)=>{ const owners=af.owner.trim()?af.owner.split(/,|&|\band\b/i).map(chdFirst).filter(Boolean):[];
+    const contacts=(af.mobile.trim()||af.email.trim())?[{name:owners[0]||"",mobile:af.mobile.trim(),email:af.email.trim()}]:[];
+    const r=await write("upsertAppraisal",{address:af.address.trim(),owners,contacts,source:"manual",bucket:"new",apptAt:Date.now()});
+    if(r&&r.ok){ load(); return true; } return false; };
+  const edit=async(id,f)=>{ patch(id,f); await write("updateAppraisal",{id,...f}); };
+  return {items,err,clearErr:()=>setErr(""),load,setHeat,setFollowup,contactLogged,archive,add,edit};
+}
 const CHASE_CSS = `
-.chd-split{--surface-page:#F7F6F4;--surface-raised:#FAF9F7;--surface-muted:#F2F0EE;--hairline-soft:#EDEBE9;--butter-line:#E0D4B4;--on-brown-muted:#B7A990;
-  display:flex;align-items:flex-start;font-family:var(--font-sans);color:var(--ink);}
-.chd-split *{box-sizing:border-box;}
-.chd{flex:1 1 auto;min-width:0;}
+.chd-split,.chp{--surface-page:#F7F6F4;--surface-raised:#FAF9F7;--surface-muted:#F2F0EE;--hairline-soft:#EDEBE9;--butter-line:#E0D4B4;--on-brown-muted:#B7A990;
+  font-family:var(--font-sans);color:var(--ink);line-height:1.25;}
+.chd-split{display:flex;align-items:flex-start;}
+.chd-split *,.chp *{box-sizing:border-box;}
+.chd-split button,.chp button{line-height:1.25;}
+.chd-err{display:flex;align-items:center;gap:12px;background:var(--savvi-brown);color:var(--on-brown);padding:10px 13px;font-size:12.5px;margin-bottom:14px;}
+.chd-err span{flex-grow:1;}
+.chd-err button{flex:none;background:none;border:1px solid var(--on-brown-muted);color:var(--on-brown);padding:5px 10px;font-size:11.5px;cursor:pointer;font-family:var(--font-sans);}
+.chd-noteerr{margin-top:9px;font-size:12px;color:var(--ink);background:var(--savvi-butter);border-left:3px solid var(--savvi-brown);padding:8px 10px;}
+.chd{flex:1 1 auto;min-width:0;container-type:inline-size;}
 .chd-head{display:flex;align-items:flex-end;gap:16px;}
 .chd-htext{flex-grow:1;min-width:0;}
 .chd-title{font-family:var(--font-display);font-size:25px;line-height:1.1;color:var(--ink);}
@@ -6675,15 +6572,15 @@ const CHASE_CSS = `
 .chd-tosort.on{outline:2px solid var(--savvi-orange);outline-offset:-1px;}
 .chd-table{margin-top:14px;background:var(--surface);border:1px solid var(--hairline);}
 .chd-thead{display:flex;gap:14px;padding:9px 14px;border-bottom:1px solid var(--hairline);background:var(--surface-raised);}
-.chd-lab{font-size:9.5px;letter-spacing:1.7px;text-transform:uppercase;color:var(--ink-muted);}
+.chd-lab{font-size:9.5px;letter-spacing:1.7px;text-transform:uppercase;color:var(--ink-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .chd-row{display:flex;gap:14px;padding:11px 14px;align-items:center;border-bottom:1px solid var(--hairline-soft);cursor:pointer;}
 .chd-row:last-child{border-bottom:0;}
 .chd-row:hover{background:var(--surface-raised);}
 .chd-row.sel{background:var(--savvi-butter);border-left:3px solid var(--savvi-brown);padding-left:11px;}
 .chd-row.sel:hover{background:var(--savvi-butter);}
 .chd-c-prop{flex-grow:1;min-width:0;display:block;}
-.chd-addr{display:block;font-size:13.5px;font-weight:700;color:var(--ink);}
-.chd-own{display:block;font-size:11.5px;color:var(--ink-muted);margin-top:2px;}
+.chd-addr{display:block;font-size:13.5px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.chd-own{display:block;font-size:11.5px;color:var(--ink-muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .chd-c-exp{width:104px;flex:none;font-size:12px;color:var(--ink);}
 .chd-c-last{width:92px;flex:none;font-size:12px;color:var(--ink-muted);}
 .chd-c-last.old{color:var(--savvi-orange);font-weight:700;}
@@ -6694,11 +6591,14 @@ const CHASE_CSS = `
 .chd-fu.today{color:var(--savvi-brown);background:var(--savvi-butter);border:1px solid var(--butter-line);font-weight:700;}
 .chd-fu.date{color:var(--ink);}
 .chd-c-heat{width:126px;flex:none;position:relative;}
+@container (max-width:760px){.chd-c-last{display:none;}}
+@container (max-width:650px){.chd-c-exp{display:none;}}
 .chd-heatbtn{display:inline-flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--hairline);padding:4px 8px;font-size:11px;color:var(--ink);cursor:pointer;font-family:var(--font-sans);}
 .chd-heatbtn.unsorted{background:var(--savvi-butter);border-color:var(--butter-line);font-weight:700;}
 .chd-heatbtn:hover{background:var(--surface-muted);}
 .chd-heatbtn.unsorted:hover{background:var(--savvi-butter);}
 .chd-menu{position:absolute;z-index:30;top:calc(100% + 3px);left:0;background:var(--surface);border:1px solid var(--hairline);box-shadow:0 8px 24px rgba(49,30,16,.14);min-width:150px;padding:4px;}
+.chd-menu.up{top:auto;bottom:calc(100% + 3px);}
 .chd-mi{display:flex;align-items:center;gap:8px;width:100%;padding:7px 9px;font-size:12px;background:none;border:0;cursor:pointer;color:var(--ink);font-family:var(--font-sans);text-align:left;}
 .chd-mi:hover{background:var(--surface-muted);}
 .chd-mi.on{font-weight:700;}
@@ -6720,6 +6620,8 @@ const CHASE_CSS = `
 .chd-d-tag.off{background:var(--savvi-sky);}
 .chd-d-tag.plain{background:var(--surface-muted);}
 .chd-d-tag.unsorted{background:var(--savvi-butter);border:1px solid var(--butter-line);}
+button.chd-d-tag{border:0;cursor:pointer;font-family:var(--font-sans);}
+button.chd-d-tag.unsorted{border:1px solid var(--butter-line);}
 .chd-d-addr{font-family:var(--font-display);font-size:24px;line-height:1.1;color:var(--ink);margin-top:10px;}
 .chd-d-sub{font-size:12px;color:var(--ink-muted);margin-top:4px;}
 .chd-d-owner{border:1px solid var(--hairline);padding:11px 13px;margin-top:14px;display:flex;align-items:center;gap:11px;}
@@ -6737,7 +6639,7 @@ const CHASE_CSS = `
 .chd-fub .date{font-size:13px;color:var(--ink);margin-top:6px;font-weight:700;}
 .chd-fub .note{font-size:12px;color:var(--ink-muted);margin-top:3px;line-height:1.4;}
 .chd-fub .none{font-size:12.5px;color:var(--ink-muted);margin-top:6px;}
-.chd-fub .acts{display:flex;gap:7px;margin-top:10px;}
+.chd-fub .chd-acts{display:flex;gap:7px;margin-top:10px;}
 .chd-fub button{padding:6px 11px;font-size:11.5px;cursor:pointer;border:0;font-family:var(--font-sans);}
 .chd-fub .pri{background:var(--savvi-brown);color:var(--on-brown);font-weight:700;}
 .chd-fub .pri:disabled{opacity:.45;cursor:default;}
@@ -6751,6 +6653,8 @@ const CHASE_CSS = `
 .chd-kinds{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px;}
 .chd-kinds button{padding:6px 10px;font-size:11.5px;border:1px solid var(--hairline);background:var(--surface);cursor:pointer;color:var(--ink);font-family:var(--font-sans);}
 .chd-kinds button:hover{background:var(--surface-muted);}
+.chd-kinds button{display:inline-flex;align-items:center;gap:6px;}
+.chd-kinds button.on{font-weight:700;background:var(--surface-muted);}
 .chd-hist-lab{font-size:9.5px;letter-spacing:1.4px;text-transform:uppercase;color:var(--ink-muted);margin-top:16px;}
 .chd-hist{margin-top:9px;}
 .chd-hist .e{padding:11px 0;border-bottom:1px solid var(--hairline-soft);}
@@ -6761,49 +6665,137 @@ const CHASE_CSS = `
 .chd-hist .empty{font-size:12px;color:var(--ink-muted);padding:4px 0;}
 .chd-d-archive{display:block;margin-top:18px;background:none;border:0;color:var(--ink-muted);font-size:11.5px;cursor:pointer;font-family:var(--font-sans);text-decoration:underline;padding:4px 0;}
 .chd-d-archive:hover{color:var(--ink);}
+.chd-d-foot{display:flex;gap:18px;margin-top:18px;}
+.chd-d-foot .chd-d-archive{margin-top:0;}
+.chd-detail .chd-addform.chd-editform{margin-top:12px;max-width:none;}
+.chd-editform .hint{font-size:11.5px;color:var(--ink-muted);margin-top:-3px;}
+.chd-editform .bad{font-size:12px;color:var(--ink);background:var(--savvi-butter);border-left:3px solid var(--savvi-brown);padding:7px 10px;}
+.chp{min-height:100%;padding-bottom:10px;}
+.chp-top{position:sticky;top:0;z-index:5;background:var(--savvi-brown);padding:calc(14px + env(safe-area-inset-top,0px)) 16px 16px;display:flex;align-items:flex-start;gap:14px;}
+.chp-top img{height:17px;width:53px;display:block;margin-top:7px;flex:none;}
+.chp-ttl{flex-grow:1;min-width:0;}
+.chp-ttl .h{font-family:var(--font-display);font-size:24px;line-height:1.1;color:var(--on-brown);}
+.chp-ttl .s{font-size:12px;color:var(--on-brown-muted);margin-top:3px;}
+.chp-ttl .s .od{color:var(--savvi-orange);font-weight:700;}
+.chp-hbtns{display:flex;gap:7px;flex:none;}
+.chp-hbtn{width:34px;height:34px;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;border-radius:0;border:1px solid color-mix(in srgb,var(--savvi-butter) 28%,transparent);background:color-mix(in srgb,var(--savvi-butter) 10%,transparent);color:var(--savvi-butter);}
+.chp-hbtn.add,.chp-hbtn.on{background:var(--savvi-butter);border-color:var(--savvi-butter);color:var(--savvi-brown);}
+.chp-pad{padding:13px 16px 0;}
+.chp-search input{display:block;width:100%;font-family:var(--font-sans);font-size:16px;padding:10px 12px;border:1px solid var(--hairline);background:var(--surface);color:var(--ink);border-radius:0;}
+.chp-search input:focus{outline:2px solid var(--savvi-sky);outline-offset:-1px;}
+.chp .chd-addform{margin-top:0;max-width:none;}
+.chp .chd-addform input{font-size:16px;border-radius:0;min-width:0;}
+.chp .chd-err{margin:13px 16px 0;}
+.chp-filters{display:flex;gap:5px;padding:13px 16px 0;overflow-x:auto;scrollbar-width:none;}
+.chp-filters::-webkit-scrollbar{display:none;}
+.chp-chip{flex:none;background:var(--surface);border:1px solid var(--hairline);color:var(--ink);padding:8px 10px;font-size:11.5px;cursor:pointer;font-family:var(--font-sans);white-space:nowrap;border-radius:0;}
+.chp-chip.on{background:var(--savvi-brown);color:var(--on-brown);border-color:var(--savvi-brown);font-weight:700;}
+.chp-nudge{margin:11px 16px 0;background:var(--savvi-butter);border-left:3px solid var(--savvi-orange);padding:9px 12px;display:flex;align-items:center;gap:10px;}
+.chp-nudge .t{flex-grow:1;font-size:11.5px;color:var(--ink);line-height:1.35;}
+.chp-nudge .t span{display:block;color:var(--ink-muted);}
+.chp-nudge button,.chp-empty button,.chp-done button{flex:none;background:var(--savvi-brown);color:var(--on-brown);padding:8px 12px;font-size:11.5px;font-weight:700;border:0;cursor:pointer;font-family:var(--font-sans);border-radius:0;}
+.chp-lhead{display:flex;align-items:baseline;gap:8px;padding:13px 16px 0;margin-bottom:7px;}
+.chp-lhead .l{flex-grow:1;font-size:9.5px;letter-spacing:1.8px;text-transform:uppercase;color:var(--ink-muted);}
+.chp-lhead .n{font-size:9.5px;letter-spacing:1.3px;text-transform:uppercase;color:var(--ink-muted);}
+.chp-card{margin:0 16px;background:var(--surface);border:1px solid var(--hairline);}
+.chp-row{display:block;padding:10px 13px;min-height:76px;border-bottom:1px solid var(--hairline-soft);cursor:pointer;}
+.chp-row:last-child{border-bottom:0;}
+.chp-row:active{background:var(--surface-raised);}
+.chp-r1{display:flex;align-items:baseline;gap:9px;}
+.chp-r1 .a{flex-grow:1;min-width:0;font-size:14px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.chp-r1 .x{flex:none;font-size:11.5px;color:var(--ink);}
+.chp-r2{font-size:11.5px;color:var(--ink-muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.chp-r2 .old{color:var(--savvi-orange);font-weight:700;}
+.chp-r3{display:flex;align-items:center;gap:7px;margin-top:6px;}
+.chp-fu{flex:none;font-size:10px;font-weight:700;color:var(--savvi-brown);background:var(--savvi-butter);padding:2px 6px;}
+.chp-fu.overdue{background:var(--savvi-orange);}
+.chp-fu.none{background:var(--surface-muted);color:var(--ink);font-weight:400;}
+.chp-heat{flex:none;display:inline-flex;align-items:center;gap:5px;font-size:10px;color:var(--ink);background:var(--surface-muted);padding:2px 7px;}
+.chp-heat .chd-mk{width:6px;height:6px;}
+.chp-heat.unsorted{background:var(--savvi-butter);font-weight:700;}
+.chp-acts{margin:-8px -7px -8px auto;flex:none;display:flex;}
+.chp-acts a{font-size:11px;color:var(--ink-muted);text-decoration:none;padding:9px 7px;}
+.chp-acts a.off{opacity:.4;pointer-events:none;}
+.chp-empty{padding:16px 13px;}
+.chp-empty .t{font-size:14px;font-weight:700;color:var(--ink);}
+.chp-empty .s{font-size:12px;color:var(--ink-muted);margin-top:3px;line-height:1.4;}
+.chp-empty button{margin-top:11px;}
+.chp-sheet{position:fixed;inset:0;z-index:70;background:var(--surface);display:flex;flex-direction:column;}
+.chp-sheet.sort{background:var(--surface-page);}
+.chp-sheet-top{flex:none;background:var(--savvi-brown);color:var(--on-brown);padding:calc(9px + env(safe-area-inset-top,0px)) 16px 9px;display:flex;align-items:center;gap:12px;min-height:54px;}
+.chp-sheet-top .chp-back{flex:none;background:none;border:0;color:var(--on-brown);font-size:14px;font-weight:600;cursor:pointer;font-family:var(--font-sans);padding:9px 8px 9px 0;}
+.chp-sheet-top .tt{flex-grow:1;min-width:0;font-family:var(--font-display);font-size:19px;line-height:1;}
+.chp-sheet-top .pg{flex:none;font-size:12px;color:var(--on-brown-muted);}
+.chp-sheet-body{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(100px + env(safe-area-inset-bottom,0px));}
+.chp-sheet .chd-detail{width:auto;margin:0;position:static;max-height:none;overflow:visible;border:0;padding:16px;}
+.chp-sheet .chd-d-close{display:none;}
+.chp-sheet .chd-d-tag{padding:7px 10px;font-size:10.5px;}
+.chp-sheet .chd-d-sub{font-size:13px;}
+.chp-sheet .chd-d-oname{font-size:14px;}
+.chp-sheet .chd-d-ophone{font-size:12.5px;}
+.chp-sheet .chd-d-cta a{padding:13px 0;font-size:14px;}
+.chp-sheet .chd-fub .date{font-size:15px;}
+.chp-sheet .chd-fub .note,.chp-sheet .chd-fub .none{font-size:13px;}
+.chp-sheet .chd-fub button{padding:10px 14px;font-size:13px;}
+.chp-sheet .chd-fub input,.chp-sheet .chd-log input,.chp-sheet .chd-addform input{font-size:16px;padding:11px 12px;border-radius:0;}
+.chp-sheet .chd-fub input[type=date]{-webkit-appearance:none;appearance:none;min-height:46px;text-align:left;}
+.chp-sheet .chd-log button{padding:11px 16px;font-size:13px;}
+.chp-sheet .chd-kinds button{padding:10px 13px;font-size:13px;}
+.chp-sheet .chd-hist .b{font-size:13px;}
+.chp-sheet .chd-d-archive{font-size:13px;padding:10px 0;}
+.chp-sort{padding:22px 16px 0;}
+.chp-sort .facts{font-size:13px;color:var(--ink-muted);margin-top:8px;line-height:1.5;}
+.chp-sort .q{font-size:9.5px;letter-spacing:1.8px;text-transform:uppercase;color:var(--ink-muted);margin:24px 0 9px;}
+.chp-sbtn{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--surface);border:1px solid var(--hairline);padding:13px 14px;margin-top:-1px;cursor:pointer;font-family:var(--font-sans);color:var(--ink);border-radius:0;}
+.chp-sbtn .chd-mk{width:9px;height:9px;}
+.chp-sbtn .l{display:block;font-size:15px;font-weight:700;}
+.chp-sbtn .d{display:block;font-size:12px;color:var(--ink-muted);margin-top:2px;}
+.chp-sbtn.on,.chp-sbtn:active{background:var(--savvi-butter);}
+.chp-sbtn.skip{margin-top:10px;justify-content:center;background:none;}
+.chp-sbtn.skip .l{font-weight:400;font-size:14px;color:var(--ink-muted);}
+.chp-sort .foot{display:flex;justify-content:space-between;margin-top:10px;}
+.chp-sort .foot button{background:none;border:0;color:var(--ink-muted);font-size:13px;text-decoration:underline;cursor:pointer;font-family:var(--font-sans);padding:10px 0;}
+.chp-sort .foot button:disabled{opacity:.35;cursor:default;}
+.chp-done{padding:40px 16px 0;}
+.chp-done .s{font-size:14px;color:var(--ink-muted);margin-top:8px;line-height:1.5;}
+.chp-done button{margin-top:18px;padding:12px 18px;font-size:13px;}
 `;
 function ChaseDesktop(){
-  const [items,setItems]=useState(null);
+  const ch=useChase(); const items=ch.items;
   const [filter,setFilter]=useState("all");     // all | under_30 | 30_to_60 | 60_plus | off_market | unsorted
   const [sort,setSort]=useState("followup");     // followup | lastspoke
   const [menuId,setMenuId]=useState(null);
+  const [menuUp,setMenuUp]=useState(false);     // open the heat menu upward for rows near the bottom of the screen
   const [showAdd,setShowAdd]=useState(false);
   const [af,setAf]=useState({address:"",owner:"",mobile:"",email:""});
   const [saving,setSaving]=useState(false);
   const [selId,setSelId]=useState(null);
-  const load=()=>{ call("getAppraisals").then(r=>{ setItems(r&&r.ok&&Array.isArray(r.data)?r.data:[]); }).catch(()=>setItems([])); };
-  useEffect(()=>{ load(); },[]);
   useEffect(()=>{ if(!menuId) return; const close=()=>setMenuId(null); window.addEventListener("click",close); return ()=>window.removeEventListener("click",close); },[menuId]);
   const rows=items||[];
   const heatOf=a=>a.heat||"unsorted";
   const counts=useMemo(()=>{ const c={all:rows.length,under_30:0,"30_to_60":0,"60_plus":0,off_market:0,unsorted:0}; rows.forEach(a=>{ const h=a.heat||"unsorted"; c[h]=(c[h]||0)+1; }); return c; },[rows]);
-  const nowDay=(()=>{ const d=new Date(); d.setHours(0,0,0,0); return d.getTime(); })();
+  const nowDay=chdDay0();
   const dueThisWeek=rows.filter(a=>a.nextFollowupAt&&a.nextFollowupAt>=nowDay&&a.nextFollowupAt<nowDay+7*86400000).length;
   const overdue=rows.filter(a=>a.nextFollowupAt&&a.nextFollowupAt<nowDay).length;
   const shown=useMemo(()=>{
     let r=rows.filter(a=> filter==="all" ? true : (a.heat||"unsorted")===filter);
     return r.slice().sort((x,y)=>{
       if(sort==="lastspoke"){ const lx=x.lastContactAt||Infinity, ly=y.lastContactAt||Infinity; return lx-ly; }
-      const fx=x.nextFollowupAt, fy=y.nextFollowupAt;
-      if(fx&&fy) return fx-fy; if(fx&&!fy) return -1; if(!fx&&fy) return 1;
-      return (x.addedAt||x.createdAt||0)-(y.addedAt||y.createdAt||0);
+      return chdCmpFollowup(x,y);
     });
   },[rows,filter,sort]);
-  const setHeat=(a,k)=>{ setMenuId(null); if(k===(a.heat||"unsorted")) return; setItems(xs=>(xs||[]).map(z=>z.id===a.id?{...z,heat:k,heatAt:Date.now()}:z)); call("setAppraisalHeat",{id:a.id,heat:k}).catch(()=>{}); };
+  const setHeat=(a,k)=>{ setMenuId(null); ch.setHeat(a,k); };
   const sel=(items||[]).find(a=>a.id===selId)||null;
-  const patchFollowup=async(id,ms,note)=>{ setItems(xs=>(xs||[]).map(z=>z.id===id?{...z,nextFollowupAt:ms,nextFollowupNote:(note||null)}:z)); await call("setAppraisalFollowup",{id,nextFollowupAt:ms,nextFollowupNote:(note||"")}).catch(()=>{}); };
-  const patchContact=(id,ts)=>{ setItems(xs=>(xs||[]).map(z=>z.id===id?{...z,lastContactAt:Math.max(z.lastContactAt||0,ts||Date.now())}:z)); };
-  const doArchive=async(id)=>{ setSelId(s=>s===id?null:s); setItems(xs=>(xs||[]).filter(z=>z.id!==id)); await call("archiveAppraisal",{id}).catch(()=>{}); };
+  const doArchive=(id)=>{ setSelId(s=>s===id?null:s); return ch.archive(id); };
   const addOne=async()=>{ if(!af.address.trim()&&!af.owner.trim()) return; setSaving(true);
-    const owners=af.owner.trim()?af.owner.split(/,|&|\band\b/i).map(s=>s.trim()).filter(Boolean):[];
-    const contacts=(af.mobile.trim()||af.email.trim())?[{name:owners[0]||"",mobile:af.mobile.trim(),email:af.email.trim()}]:[];
-    try{ const r=await call("upsertAppraisal",{address:af.address.trim(),owners,contacts,source:"manual",bucket:"new",apptAt:Date.now()}); if(r&&r.ok){ setAf({address:"",owner:"",mobile:"",email:""}); setShowAdd(false); load(); } }
+    try{ if(await ch.add(af)){ setAf({address:"",owner:"",mobile:"",email:""}); setShowAdd(false); } }
     finally{ setSaving(false); }
   };
   const FILTERS=[{k:"all",l:"All"},{k:"under_30",l:"Under 30"},{k:"30_to_60",l:"30 to 60"},{k:"60_plus",l:"60 plus"},{k:"off_market",l:"Off market"}];
   return <div className="chd-split">
     <style>{CHASE_CSS}</style>
     <div className="chd">
+    {ch.err&&<div className="chd-err"><span>{ch.err}</span><button onClick={ch.clearErr}>Dismiss</button></div>}
     <div className="chd-head">
       <div className="chd-htext">
         <div className="chd-title">Chase</div>
@@ -6831,7 +6823,7 @@ function ChaseDesktop(){
         <span className="chd-lab chd-c-heat">Heat</span>
       </div>
       {items==null?null:shown.length===0?<div className="chd-empty">{filter==="all"?"No appraisals in play yet. They flow in from your calendar and email, or add one with “+ Appraisal”.":"Nothing in this view."}</div>:shown.map(a=>{
-        const heat=a.heat||"unsorted"; const own=(a.owners||[]).filter(Boolean).join(" & ");
+        const heat=a.heat||"unsorted"; const own=chdOwners(a).join(" & ");
         const sub=[a.suburb,CHS_SRC[a.source]||null,own||"no owner recorded"].filter(Boolean).join(" · ");
         const ls=chdLastSpoke(a.lastContactAt); const fu=chdFollowup(a.nextFollowupAt);
         return <div className={"chd-row"+(selId===a.id?" sel":"")} key={a.id} onClick={()=>setSelId(a.id)}>
@@ -6840,10 +6832,10 @@ function ChaseDesktop(){
           <span className={"chd-c-last"+(ls.old?" old":"")}>{ls.t}</span>
           <span className="chd-c-fu"><span className={"chd-fu "+fu.kind}>{fu.t}</span></span>
           <span className="chd-c-heat">
-            <button className={"chd-heatbtn"+(heat==="unsorted"?" unsorted":"")} onClick={e=>{ e.stopPropagation(); setMenuId(menuId===a.id?null:a.id); }}>
+            <button className={"chd-heatbtn"+(heat==="unsorted"?" unsorted":"")} onClick={e=>{ e.stopPropagation(); setMenuUp(e.currentTarget.getBoundingClientRect().bottom+175>window.innerHeight); setMenuId(menuId===a.id?null:a.id); }}>
               {heat!=="unsorted"&&<span className={"chd-mk "+chdMk(heat)}/>}{CHD_HEAT_LABEL[heat]||"Set heat"} ▾
             </button>
-            {menuId===a.id&&<div className="chd-menu" onClick={e=>e.stopPropagation()}>
+            {menuId===a.id&&<div className={"chd-menu"+(menuUp?" up":"")} onClick={e=>e.stopPropagation()}>
               {CHD_HEAT_OPTS.map(o=><button key={o.k} className={"chd-mi"+(o.k===heat?" on":"")} onClick={()=>setHeat(a,o.k)}>{o.k!=="unsorted"?<span className={"chd-mk "+chdMk(o.k)}/>:<span className="chd-mk" style={{visibility:"hidden"}}/>}{o.l}</button>)}
             </div>}
           </span>
@@ -6851,11 +6843,11 @@ function ChaseDesktop(){
       })}
     </div>
     </div>
-    {sel&&<ChaseDetail a={sel} onClose={()=>setSelId(null)} onFollowup={patchFollowup} onArchive={doArchive} onContactLogged={patchContact}/>}
+    {sel&&<ChaseDetail a={sel} onClose={()=>setSelId(null)} onHeat={ch.setHeat} onFollowup={ch.setFollowup} onArchive={doArchive} onContactLogged={ch.contactLogged} onEdit={ch.edit}/>}
   </div>;
 }
 
-function ChaseDetail({a,onClose,onFollowup,onArchive,onContactLogged}){
+function ChaseDetail({a,onClose,onHeat,onFollowup,onArchive,onContactLogged,onEdit}){
   const [notes,setNotes]=useState(null);
   const [fuEdit,setFuEdit]=useState(false);
   const [fuDate,setFuDate]=useState("");
@@ -6863,26 +6855,54 @@ function ChaseDetail({a,onClose,onFollowup,onArchive,onContactLogged}){
   const [noteText,setNoteText]=useState("");
   const [kindPick,setKindPick]=useState(false);
   const [busy,setBusy]=useState(false);
+  const [heatPick,setHeatPick]=useState(false);
+  const [noteErr,setNoteErr]=useState(false);
+  const [edit,setEdit]=useState(null);          // null | {address,suburb,owner,mobile,email,expect,bad}
   const c0=(a.contacts||[])[0]||{};
-  const firstOwner=((a.owners||[]).filter(Boolean)[0])||(c0.name?String(c0.name).trim().split(/\s+/)[0]:"")||"";
+  const firstOwner=chdOwners(a)[0]||"";
   const hasOwner=!!firstOwner;
   const heat=a.heat||"unsorted"; const mob=c0.mobile||""; const em=c0.email||"";
-  useEffect(()=>{ setNotes(null); setFuEdit(false); setFuDate(""); setFuNote(""); setNoteText(""); setKindPick(false);
+  useEffect(()=>{ setNotes(null); setFuEdit(false); setFuDate(""); setFuNote(""); setNoteText(""); setKindPick(false); setHeatPick(false); setNoteErr(false); setEdit(null);
+    if(_CHASE_DEMO){ setNotes([]); return; }
     call("getChaseNotes",{id:a.id}).then(r=>setNotes(r&&r.ok&&Array.isArray(r.data)?r.data:[])).catch(()=>setNotes([]));
   },[a.id]);
-  const startReschedule=()=>{ setFuDate(a.nextFollowupAt?chdInputDate(a.nextFollowupAt):""); setFuNote(a.nextFollowupNote||""); setFuEdit(true); };
+  // Rescheduling keeps a future date; a new or just-completed follow-up defaults to a week out,
+  // so the editor never opens on a blank date.
+  const startReschedule=(fresh)=>{ const keep=!fresh&&a.nextFollowupAt&&a.nextFollowupAt>=chdDay0(); setFuDate(keep?chdInputDate(a.nextFollowupAt):chdPlusDays(7)); setFuNote(fresh?"":(a.nextFollowupNote||"")); setFuEdit(true); };
   const saveFollowup=async()=>{ if(!fuDate) return; setBusy(true); try{ await onFollowup(a.id,new Date(fuDate+"T09:00:00").getTime(),fuNote.trim()); setFuEdit(false); } finally{ setBusy(false); } };
-  const markDone=async()=>{ setBusy(true); try{ await onFollowup(a.id,null,""); } finally{ setBusy(false); } startReschedule(); };
-  const saveNote=async(kind)=>{ const body=noteText.trim(); setKindPick(false); if(!body) return; setBusy(true);
-    try{ const r=await call("addChaseNote",{id:a.id,kind,body}); if(r&&r.ok&&r.note){ setNotes(ns=>[r.note,...(ns||[])]); setNoteText(""); if(kind==="call"||kind==="text"||kind==="email"||kind==="meeting") onContactLogged(a.id,r.note.createdAt); } }
+  const markDone=async()=>{ setBusy(true); try{ await onFollowup(a.id,null,""); } finally{ setBusy(false); } startReschedule(true); };
+  const saveNote=async(kind)=>{ const body=noteText.trim(); setKindPick(false); if(!body) return; setBusy(true); setNoteErr(false);
+    try{ const r=_CHASE_DEMO?{ok:true,note:{id:"n"+Date.now(),chaseItemId:a.id,author:"luke",kind,body,createdAt:Date.now()}}:await call("addChaseNote",{id:a.id,kind,body});
+      if(r&&r.ok&&r.note){ setNotes(ns=>[r.note,...(ns||[])]); setNoteText(""); if(kind==="call"||kind==="text"||kind==="email"||kind==="meeting") onContactLogged(a.id,r.note.createdAt); }
+      else setNoteErr(true); }
+    catch(e){ setNoteErr(true); }
     finally{ setBusy(false); }
   };
   const tagCls=heat==="off_market"?"off":heat==="unsorted"?"unsorted":"plain";
   const tagLabel=heat==="off_market"?"Strictly off market":heat==="unsorted"?"Set heat":CHD_HEAT_LABEL[heat];
-  const subParts=[a.suburb,a.apptAt?("appraised "+chdShortDate(a.apptAt)):null].filter(Boolean);
+  const exp=chdExpect(a.expectationLow,a.expectationHigh);
+  const subParts=[a.suburb,a.apptAt?("appraised "+chdShortDate(a.apptAt)):null,exp!=="—"?("expecting "+exp):null].filter(Boolean);
+  const openEdit=()=>setEdit({address:a.address||"",suburb:a.suburb||"",owner:chdOwners(a).join(" & "),mobile:c0.mobile||"",email:c0.email||"",expect:exp!=="—"?exp:"",bad:false});
+  const saveEdit=async()=>{ const ex=chdParseExpect(edit.expect); if(ex===false){ setEdit({...edit,bad:true}); return; }
+    const owners=edit.owner.trim()?edit.owner.split(/,|&|\band\b/i).map(chdFirst).filter(Boolean):[];
+    const first={name:owners[0]||"",mobile:edit.mobile.trim(),email:edit.email.trim()};
+    const contacts=((first.mobile||first.email)?[first]:[]).concat((a.contacts||[]).slice(1));
+    setBusy(true); try{ await onEdit(a.id,{address:edit.address.trim(),suburb:edit.suburb.trim(),owners,contacts,expectationLow:ex?ex[0]:null,expectationHigh:ex?ex[1]:null}); setEdit(null); } finally{ setBusy(false); } };
   return <aside className="chd-detail">
     <button className="chd-d-close" onClick={onClose} aria-label="Close">×</button>
-    <span className={"chd-d-tag "+tagCls}>{heat!=="off_market"&&heat!=="unsorted"&&<span className={"chd-mk "+chdMk(heat)}/>}{tagLabel}</span>
+    {onHeat?<button type="button" className={"chd-d-tag "+tagCls} onClick={()=>setHeatPick(v=>!v)} aria-label="Change heat">{heat!=="off_market"&&heat!=="unsorted"&&<span className={"chd-mk "+chdMk(heat)}/>}{tagLabel} ▾</button>
+      :<span className={"chd-d-tag "+tagCls}>{heat!=="off_market"&&heat!=="unsorted"&&<span className={"chd-mk "+chdMk(heat)}/>}{tagLabel}</span>}
+    {heatPick&&onHeat&&<div className="chd-kinds">{CHD_HEAT_OPTS.map(o=><button key={o.k} className={o.k===heat?"on":""} onClick={()=>{ setHeatPick(false); onHeat(a,o.k); }}>{o.k!=="unsorted"&&<span className={"chd-mk "+chdMk(o.k)}/>}{o.l}</button>)}</div>}
+    {edit?<div className="chd-addform chd-editform">
+      <input value={edit.address} onChange={e=>setEdit({...edit,address:e.target.value})} placeholder="Property address" autoCapitalize="words"/>
+      <input value={edit.suburb} onChange={e=>setEdit({...edit,suburb:e.target.value})} placeholder="Suburb" autoCapitalize="words"/>
+      <input value={edit.owner} onChange={e=>setEdit({...edit,owner:e.target.value})} placeholder="Owner first name(s)" autoCapitalize="words"/>
+      <div className="row"><input value={edit.mobile} onChange={e=>setEdit({...edit,mobile:e.target.value})} placeholder="Mobile" inputMode="tel"/><input value={edit.email} onChange={e=>setEdit({...edit,email:e.target.value})} placeholder="Email" inputMode="email"/></div>
+      <input value={edit.expect} onChange={e=>setEdit({...edit,expect:e.target.value,bad:false})} placeholder="Owner's number, e.g. 880k or 540k to 570k"/>
+      <div className="hint">The owner's number, not the appraisal. Leave blank if they have not said.</div>
+      {edit.bad&&<div className="bad">Could not read that number. Try 880k, or 540k to 570k.</div>}
+      <div className="act"><button className="pri" disabled={busy} onClick={saveEdit}>{busy?"Saving…":"Save details"}</button><button className="sec" onClick={()=>setEdit(null)}>Cancel</button></div>
+    </div>:<>
     <div className="chd-d-addr">{streetLine(a.address,a.suburb)||a.address||"(address to confirm)"}</div>
     {subParts.length>0&&<div className="chd-d-sub">{subParts.join(" · ")}</div>}
     <div className="chd-d-owner">
@@ -6897,19 +6917,21 @@ function ChaseDetail({a,onClose,onFollowup,onArchive,onContactLogged}){
       <a className={"text"+(mob?"":" off")} href={mob?("sms:"+(toE164AU(mob)||mob)):undefined}>Text</a>
       <a className={"email"+(em?"":" off")} href={em?outlookHref(em):undefined} onClick={em?(e=>openEmail(e,em)):undefined}>Email</a>
     </div>
+    </>}
     <div className="chd-fub">
       <div className="lab">Next follow-up</div>
       {fuEdit?<>
-        <input type="date" value={fuDate} onChange={e=>setFuDate(e.target.value)}/>
+        <div className="chd-kinds">{[["Tomorrow",1],["1 week",7],["2 weeks",14],["1 month",30]].map(([l,n])=><button key={l} type="button" className={fuDate===chdPlusDays(n)?"on":""} onClick={()=>setFuDate(chdPlusDays(n))}>{l}</button>)}</div>
+        <input type="date" value={fuDate} onChange={e=>setFuDate(e.target.value)} aria-label="Follow-up date"/>
         <input type="text" value={fuNote} onChange={e=>setFuNote(e.target.value)} placeholder="What's the next step?"/>
-        <div className="acts"><button className="pri" disabled={busy||!fuDate} onClick={saveFollowup}>Save follow-up</button>{a.nextFollowupAt&&<button className="sec" onClick={()=>setFuEdit(false)}>Cancel</button>}</div>
+        <div className="chd-acts"><button className="pri" disabled={busy||!fuDate} onClick={saveFollowup}>Save follow-up</button>{a.nextFollowupAt&&<button className="sec" onClick={()=>setFuEdit(false)}>Cancel</button>}</div>
       </>:a.nextFollowupAt?<>
         <div className="date">{chdFullDate(a.nextFollowupAt)}</div>
         {a.nextFollowupNote&&<div className="note">{a.nextFollowupNote}</div>}
-        <div className="acts"><button className="pri" disabled={busy} onClick={markDone}>Mark done</button><button className="sec" onClick={startReschedule}>Reschedule</button></div>
+        <div className="chd-acts"><button className="pri" disabled={busy} onClick={markDone}>Mark done</button><button className="sec" onClick={()=>startReschedule(false)}>Reschedule</button></div>
       </>:<>
         <div className="none">No follow-up set.</div>
-        <div className="acts"><button className="pri" onClick={startReschedule}>Set a follow-up</button></div>
+        <div className="chd-acts"><button className="pri" onClick={()=>startReschedule(false)}>Set a follow-up</button></div>
       </>}
     </div>
     <div className="chd-log">
@@ -6917,13 +6939,151 @@ function ChaseDetail({a,onClose,onFollowup,onArchive,onContactLogged}){
       <button onClick={()=>{ if(noteText.trim()) setKindPick(true); }}>Save</button>
     </div>
     {kindPick&&<div className="chd-kinds">{CHD_KINDS.map(k=><button key={k.k} onClick={()=>saveNote(k.k)}>{k.l}</button>)}</div>}
+    {noteErr&&<div className="chd-noteerr">That note did not save. Check your connection and try again.</div>}
     <div className="chd-hist-lab">History</div>
     <div className="chd-hist">
       {notes==null?<div className="empty">Loading…</div>:notes.length===0?<div className="empty">Nothing logged yet.</div>:notes.map(n=>
         <div className="e" key={n.id}><div className="m">{chdShortDate(n.createdAt)} · {chdCap(n.author)} · {n.kind}</div><div className="b">{n.body}</div></div>)}
     </div>
-    <button className="chd-d-archive" onClick={()=>{ if(window.confirm("Archive this appraisal? It drops off the board but isn't deleted.")) onArchive(a.id); }}>Archive this appraisal</button>
+    <div className="chd-d-foot">
+      {onEdit&&!edit&&<button className="chd-d-archive" onClick={openEdit}>Edit details</button>}
+      <button className="chd-d-archive" onClick={()=>{ if(window.confirm("Archive this appraisal? It drops off the list but isn't deleted.")) onArchive(a.id); }}>Archive this appraisal</button>
+    </div>
   </aside>;
+}
+
+// ── Chase (phone) ────────────────────────────────────────────────────────────
+// Brief section 6: brown header with counts, five short filter chips (default Due), a butter
+// nudge into the one-at-a-time sorter, 76px rows in one white card. A row opens ChaseDetail
+// as a full-screen sheet, so everything the desktop panel does works on the phone too.
+function chpFollowup(ms){ const f=chdFollowup(ms); if(f.kind!=="overdue") return f; const n=parseInt(f.t.replace(/\D/g,""),10)||0; return {kind:"overdue",t:"Overdue "+n+(n===1?" day":" days")}; }
+function chpLastSpoke(ms){ if(!ms) return {t:"never spoken",old:false}; const l=chdLastSpoke(ms); if(l.t==="today") return {t:"last spoke today",old:false}; if(l.t==="Over a year") return {t:"last spoke over a year ago",old:true}; return {t:"last spoke "+l.t+" ago",old:l.old}; }
+const CHP_NUM=["zero","one","two","three","four","five","six","seven","eight","nine","ten"];
+function chpSortTime(n){ const m=Math.round(n*10/60); if(m<1) return "Takes under a minute."; return "Takes about "+(CHP_NUM[m]||m)+(m===1?" minute.":" minutes."); }
+const CHP_FILTERS=[{k:"due",l:"Due"},{k:"under_30",l:"Under 30"},{k:"30_to_60",l:"30–60"},{k:"60_plus",l:"60+"},{k:"off_market",l:"Off mkt"}];
+const CHP_HEAT={unsorted:"Set heat",under_30:"Under 30","30_to_60":"30–60","60_plus":"60+",off_market:"Off market"};
+const CHP_SORT_OPTS=[{k:"under_30",l:"Under 30",d:"Going to market inside a month"},{k:"30_to_60",l:"30 to 60",d:"One to two months away"},{k:"60_plus",l:"60 plus",d:"Further out, still worth the call"},{k:"off_market",l:"Off market",d:"Would sell at the right price, will not advertise"}];
+
+// One-at-a-time sorter: an address and five buttons (four heats + skip), instead of the list.
+function ChaseSorter({items,onHeat,onArchive,onClose}){
+  const [queue]=useState(()=>items.filter(a=>(a.heat||"unsorted")==="unsorted").sort(chdCmpFollowup).map(a=>a.id));
+  const [i,setI]=useState(0);
+  const byId=useMemo(()=>{ const m={}; items.forEach(a=>{ m[a.id]=a; }); return m; },[items]);
+  useEffect(()=>{ if(i<queue.length&&!byId[queue[i]]) setI(i+1); },[i,byId]); // archived mid-sort: move on
+  const done=i>=queue.length;
+  const cur=done?null:(byId[queue[i]]||null);
+  const prev=(()=>{ for(let j=i-1;j>=0;j--){ if(byId[queue[j]]) return j; } return -1; })();
+  const sorted=queue.filter(id=>byId[id]&&(byId[id].heat||"unsorted")!=="unsorted").length;
+  const left=queue.filter(id=>byId[id]&&(byId[id].heat||"unsorted")==="unsorted").length;
+  const pick=k=>{ if(cur&&k) onHeat(cur,k); setI(i+1); };
+  const heat=cur?(cur.heat||"unsorted"):"unsorted";
+  const ex=cur?chdExpect(cur.expectationLow,cur.expectationHigh):"—";
+  return <div className="chp-sheet sort">
+    <div className="chp-sheet-top"><button className="chp-back" onClick={onClose}>‹ Chase</button><div className="tt">Sort appraisals</div>{!done&&<div className="pg">{i+1} of {queue.length}</div>}</div>
+    <div className="chp-sheet-body">
+      {done?<div className="chp-done">
+        <div className="chd-d-addr">{left===0?"All sorted.":"That's the list."}</div>
+        <div className="s">{sorted} sorted{left>0?(", "+left+" still to sort"):""}. Set a follow-up on each one so nothing slips.</div>
+        <button onClick={onClose}>Back to Chase</button>
+      </div>:cur?<div className="chp-sort">
+        <div className="chd-d-addr">{streetLine(cur.address,cur.suburb)||cur.address||"(address to confirm)"}</div>
+        <div className="facts">{[cur.suburb,chdOwners(cur).join(" & ")||"no owner recorded",cur.apptAt?("appraised "+chdShortDate(cur.apptAt)):null].filter(Boolean).join(" · ")}<br/>{[ex!=="—"?("Expecting "+ex):null,chdCap(chpLastSpoke(cur.lastContactAt).t)].filter(Boolean).join(" · ")}</div>
+        <div className="q">When is this one likely to sell?</div>
+        {CHP_SORT_OPTS.map(o=><button key={o.k} className={"chp-sbtn"+(heat===o.k?" on":"")} onClick={()=>pick(o.k)}><span className={"chd-mk "+chdMk(o.k)}/><span><span className="l">{o.l}</span><span className="d">{o.d}</span></span></button>)}
+        <button className="chp-sbtn skip" onClick={()=>pick(null)}><span className="l">Skip for now</span></button>
+        <div className="foot"><button disabled={prev<0} onClick={()=>setI(prev)}>Back one</button><button onClick={()=>{ if(window.confirm("Archive this appraisal? It drops off the list but isn't deleted.")) onArchive(cur.id); }}>Archive this one</button></div>
+      </div>:null}
+    </div>
+  </div>;
+}
+
+function ChasePhone(){
+  const ch=useChase(); const items=ch.items; const rows=items||[];
+  const [filter,setFilter]=useState("due");     // due | under_30 | 30_to_60 | 60_plus | off_market | nofu
+  const [q,setQ]=useState(""); const [searchOn,setSearchOn]=useState(false);
+  const [showAdd,setShowAdd]=useState(false);
+  const [af,setAf]=useState({address:"",owner:"",mobile:"",email:""});
+  const [saving,setSaving]=useState(false);
+  const [selId,setSelId]=useState(null);
+  const [sorting,setSorting]=useState(false);
+  const root=useRef(null);
+  const toTop=()=>{ const h=root.current&&root.current.closest(".svm-host"); if(h&&h.scrollTo) h.scrollTo({top:0}); };
+  const dayEnd=chdDay0()+86400000;
+  const overdue=rows.filter(a=>a.nextFollowupAt&&a.nextFollowupAt<chdDay0()).length;
+  const unsorted=rows.filter(a=>(a.heat||"unsorted")==="unsorted").length;
+  const nofu=rows.filter(a=>!a.nextFollowupAt).length;
+  const qq=q.trim().toLowerCase();
+  const shown=useMemo(()=>{ let r;
+    if(qq) r=rows.filter(a=>((a.address||"")+" "+(a.suburb||"")+" "+chdOwners(a).join(" ")).toLowerCase().includes(qq));
+    else if(filter==="due") r=rows.filter(a=>a.nextFollowupAt&&a.nextFollowupAt<dayEnd);
+    else if(filter==="nofu") r=rows.filter(a=>!a.nextFollowupAt);
+    else r=rows.filter(a=>(a.heat||"unsorted")===filter);
+    return r.slice().sort(chdCmpFollowup); },[items,filter,qq,dayEnd]);
+  const upcoming=useMemo(()=>rows.filter(a=>a.nextFollowupAt&&a.nextFollowupAt>=dayEnd).sort(chdCmpFollowup),[items,dayEnd]);
+  const sel=rows.find(a=>a.id===selId)||null;
+  const addOne=async()=>{ if(!af.address.trim()&&!af.owner.trim()) return; setSaving(true);
+    try{ if(await ch.add(af)){ setAf({address:"",owner:"",mobile:"",email:""}); setShowAdd(false); } }
+    finally{ setSaving(false); }
+  };
+  const label=qq?"Results":filter==="due"?"Due or overdue":filter==="nofu"?"No follow-up set":CHD_HEAT_LABEL[filter];
+  const row=a=>{ const heat=a.heat||"unsorted"; const mob=((a.contacts||[])[0]||{}).mobile||""; const tel=mob?(toE164AU(mob)||mob):"";
+    const own=chdOwners(a).join(" & "); const ls=chpLastSpoke(a.lastContactAt); const fu=chpFollowup(a.nextFollowupAt);
+    const ex=chdExpect(a.expectationLow,a.expectationHigh);
+    return <div className="chp-row" key={a.id} role="button" tabIndex={0} onClick={()=>setSelId(a.id)}>
+      <div className="chp-r1"><span className="a">{streetLine(a.address,a.suburb)||a.address||"(address to confirm)"}</span>{ex!=="—"&&<span className="x">{heat==="off_market"&&!ex.includes("–")?"Takes ":""}{ex}</span>}</div>
+      <div className="chp-r2">{[a.suburb,own||"no owner recorded"].filter(Boolean).join(" · ")} · <span className={ls.old?"old":""}>{ls.t}</span></div>
+      <div className="chp-r3">
+        <span className={"chp-fu "+fu.kind}>{fu.t}</span>
+        <span className={"chp-heat"+(heat==="unsorted"?" unsorted":"")}>{heat!=="unsorted"&&<span className={"chd-mk "+chdMk(heat)}/>}{CHP_HEAT[heat]||"Set heat"}</span>
+        <span className="chp-acts" onClick={e=>e.stopPropagation()}><a className={mob?"":"off"} href={mob?("tel:"+tel):undefined}>Call</a><a className={mob?"":"off"} href={mob?("sms:"+tel):undefined}>Text</a></span>
+      </div>
+    </div>; };
+  const empty=()=>{
+    if(rows.length===0) return <><div className="t">No appraisals in play yet.</div><div className="s">They flow in from your calendar and email, or add one with the plus button.</div></>;
+    if(qq) return <><div className="t">No matches.</div><div className="s">Search looks at the address, suburb and owner's first name.</div></>;
+    if(filter==="due") return <><div className="t">Nothing due.</div><div className="s">{nofu>0?(nofu+(nofu===1?" record has":" records have")+" no follow-up set."):"Every record has a follow-up set."}</div>{nofu>0&&<button onClick={()=>setFilter("nofu")}>Show them</button>}</>;
+    if(filter==="nofu") return <><div className="t">Every record has a follow-up set.</div></>;
+    return <><div className="t">Nothing marked {CHD_HEAT_LABEL[filter]} yet.</div><div className="s">Set heat from a record, or run the sorter.</div></>;
+  };
+  return <div className="chp" ref={root}>
+    <style>{CHASE_CSS}</style>
+    <div className="chp-top">
+      <img src={wordmark} alt="Savvi"/>
+      <div className="chp-ttl"><div className="h">Chase</div><div className="s">{items==null?"Loading…":<>{rows.length} in play · {overdue>0?<span className="od">{overdue} overdue</span>:"nothing overdue"}</>}</div></div>
+      <div className="chp-hbtns">
+        <button className={"chp-hbtn"+(searchOn?" on":"")} aria-label="Search Chase" onClick={()=>{ if(searchOn) setQ(""); setSearchOn(s=>!s); setShowAdd(false); toTop(); }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.7" y2="16.7"/></svg></button>
+        <button className="chp-hbtn add" aria-label={showAdd?"Close":"Add to Chase"} onClick={()=>{ setShowAdd(s=>!s); toTop(); }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true" style={showAdd?{transform:"rotate(45deg)"}:undefined}><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+      </div>
+    </div>
+    {ch.err&&<div className="chd-err"><span>{ch.err}</span><button onClick={ch.clearErr}>Dismiss</button></div>}
+    {searchOn&&<div className="chp-pad chp-search"><input autoFocus value={q} onChange={e=>setQ(e.target.value)} placeholder="Search address or owner…"/></div>}
+    {showAdd&&<div className="chp-pad"><div className="chd-addform">
+      <input value={af.address} onChange={e=>setAf({...af,address:e.target.value})} placeholder="Property address" autoCapitalize="words"/>
+      <input value={af.owner} onChange={e=>setAf({...af,owner:e.target.value})} placeholder="Owner first name(s)" autoCapitalize="words"/>
+      <div className="row"><input value={af.mobile} onChange={e=>setAf({...af,mobile:e.target.value})} placeholder="Mobile" inputMode="tel"/><input value={af.email} onChange={e=>setAf({...af,email:e.target.value})} placeholder="Email" inputMode="email"/></div>
+      <div className="act"><button className="pri" disabled={saving||(!af.address.trim()&&!af.owner.trim())} onClick={addOne}>{saving?"Adding…":"Add to Chase"}</button><button className="sec" onClick={()=>setShowAdd(false)}>Cancel</button></div>
+    </div></div>}
+    <div className="chp-filters">
+      {CHP_FILTERS.map(f=><button key={f.k} className={"chp-chip"+(!qq&&filter===f.k?" on":"")} onClick={()=>{ setFilter(f.k); setQ(""); setSearchOn(false); }}>{f.l}</button>)}
+    </div>
+    {unsorted>0&&!qq&&<div className="chp-nudge">
+      <span className="t">{unsorted} {unsorted===1?"appraisal has":"appraisals have"} never been sorted.<span>{chpSortTime(unsorted)}</span></span>
+      <button onClick={()=>setSorting(true)}>Sort now</button>
+    </div>}
+    <div className="chp-lhead"><span className="l">{label}</span><span className="n">{items==null?"":shown.length}</span></div>
+    {items==null?<div className="chp-card"><div className="chp-empty"><div className="s">Loading…</div></div></div>
+      :shown.length>0?<div className="chp-card">{shown.map(row)}</div>
+      :<div className="chp-card"><div className="chp-empty">{empty()}</div></div>}
+    {items!=null&&!qq&&filter==="due"&&shown.length===0&&upcoming.length>0&&<>
+      <div className="chp-lhead"><span className="l">Coming up</span><span className="n">{upcoming.length}</span></div>
+      <div className="chp-card">{upcoming.map(row)}</div>
+    </>}
+    {sorting&&<ChaseSorter items={rows} onHeat={ch.setHeat} onArchive={ch.archive} onClose={()=>setSorting(false)}/>}
+    {sel&&<div className="chp-sheet">
+      <div className="chp-sheet-top"><button className="chp-back" onClick={()=>setSelId(null)}>‹ Chase</button></div>
+      <div className="chp-sheet-body"><ChaseDetail a={sel} onClose={()=>setSelId(null)} onHeat={ch.setHeat} onFollowup={ch.setFollowup} onArchive={id=>{ setSelId(null); return ch.archive(id); }} onContactLogged={ch.contactLogged} onEdit={ch.edit}/></div>
+    </div>}
+  </div>;
 }
 
 // DEV-ONLY visual-preview bypass (?demo=mob). Stripped from production by import.meta.env.DEV.
@@ -7013,17 +7173,17 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
   const gopenProp=(p)=>{ closeSearch(); enterListing(p); };
 
   const synced=indexing?"Syncing…":(index?("Synced "+crmAgo(new Date(indexAt).toISOString())):"Loading…");
-  const titles={today:"Today",contacts:"Contacts",listings:"Listings",more:"More",targets:"Targets",chasing:"Chasing"};
+  const titles={today:"Today",contacts:"Contacts",listings:"Listings",more:"More",targets:"Targets"};
   // Split live listings into on-market vs under-offer so this count reconciles with the
   // Active-listings KPI instead of contradicting it (section 3.4 / check #7: mobile said
   // "32 on the market", desktop "20 active", same data, one counted under-offer, one did not).
   const _uoCount=liveListings.filter(p=>String(p.statusText||"").toLowerCase()==="under offer").length;
   const _onMarket=liveListings.length-_uoCount;
-  const subt={today:new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"}),contacts:contacts?`${contacts.length} people · ${hotCount} hot`:"loading…",listings:`${_onMarket} on the market${_uoCount>0?` · ${_uoCount} under offer`:""}`,more:"Everything else",targets:"Pace against the 2026 plan",chasing:"Chase and categorise your appraisals"};
+  const subt={today:new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"}),contacts:contacts?`${contacts.length} people · ${hotCount} hot`:"loading…",listings:`${_onMarket} on the market${_uoCount>0?` · ${_uoCount} under offer`:""}`,more:"Everything else",targets:"Pace against the 2026 plan"};
   // ︎ forces text (monochrome) presentation: ✍ ✎ ⚒ otherwise render as colour emoji.
   const moreItems=[
     {ic:"◉︎",l:"Contacts",s:"Browse every buyer",on:()=>setMtab("contacts")},
-    {ic:"◱︎",l:"Chasing",s:"Appraisals: hot, warm, luke-warm",on:()=>setMtab("chasing")},
+    {ic:"\u25A4\uFE0E",l:"Listings",s:"Every listing on the market",on:()=>setMtab("listings")},
     {ic:"◎︎",l:"Buyer match",s:"Find buyers for a property",on:()=>crm.setShowMatch(true)},
     {ic:"✍︎",l:"Sign a contract",s:"Send a Contract of Sale",on:()=>crm.setShowContract(true)},
     {ic:"✎︎",l:"New authority",s:"Listing authority",on:()=>crm.setShowAuthority(true)},
@@ -7056,13 +7216,14 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
         </button>; })}
       </div>
     </div>}
-    <div className="svm-top">
+    {mtab!=="chasing"&&<div className="svm-top">
       <img src={wordmark} alt="Savvi"/>
       <div className="svm-ttl"><div className="h">{titles[mtab]||"Savvi"}</div><div className="s">{subt[mtab]||""}</div></div>
       <button className="svm-gs-btn" onClick={()=>setGqOpen(true)} aria-label="Search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg></button>
       <button className="svm-sync" onClick={()=>loadIndex(true)} aria-label="Sync now">↻</button>
-    </div>
-    <div className="svm-screen">
+    </div>}
+    {mtab==="chasing"&&<ChasePhone/>}
+    <div className="svm-screen" style={mtab==="chasing"?{display:"none"}:undefined}>
 
       {mtab==="today"&&<>
         <div className="svm-scopebar">
@@ -7129,8 +7290,6 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
         <button className="svm-logout" onClick={onLogout}>Log out</button>
       </>}
 
-      {mtab==="chasing"&&<ChasingBoard/>}
-
       {mtab==="targets"&&<>
         {!svModel&&<div className="sv-empty" style={{padding:40,textAlign:"center"}}>{tdata===undefined?"Loading targets…":"Targets data isn't available right now. It refreshes each night from the Stocklist."}</div>}
         {svModel&&<>
@@ -7147,8 +7306,8 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
 
 function MobileTabBar({ mtab, setMtab }){
   // ︎ forces text (monochrome) presentation so no glyph renders as a colour emoji.
-  const tabs=[{k:"today",l:"Today",ic:"☀︎"},{k:"opens",l:"Opens",ic:"⌂︎"},{k:"targets",l:"Targets",ic:"◎︎"},{k:"listings",l:"Listings",ic:"▤︎"},{k:"more",l:"More",ic:"⋯︎"}];
-  const on=(k)=> k==="more" ? (mtab==="more"||mtab==="contacts"||mtab==="chasing") : mtab===k;
+  const tabs=[{k:"today",l:"Today",ic:"☀︎"},{k:"opens",l:"Opens",ic:"⌂︎"},{k:"chasing",l:"Chase",ic:<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{display:"block"}}><path d="M3 6h13"/><path d="M3 12h9"/><path d="M3 18h13"/><path d="M17 9l4 3-4 3"/></svg>},{k:"targets",l:"Targets",ic:"◎︎"},{k:"more",l:"More",ic:"⋯︎"}];
+  const on=(k)=> k==="more" ? (mtab==="more"||mtab==="contacts"||mtab==="listings") : mtab===k;
   return <nav className="svm-tabbar">{tabs.map(t=><button key={t.k} className={on(t.k)?"on":""} onClick={()=>setMtab(t.k)}>
     <span className="ic">{t.ic}</span><span className="lb">{t.l}</span>
   </button>)}</nav>;
@@ -7503,7 +7662,7 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
   const _paceToDate = _tgtTeam.netGci * _per.elapsedPct/100;
   const _paceDollar = (svModel?svModel.team.netGci:0) - _paceToDate;
 
-  const TABS=[{k:"today",l:"Today",ic:"☀︎",ct:feed.length||null},{k:"opens",l:"Opens",ic:"⌂",ct:opens.length},{k:"listings",l:"Listings",ic:"▤",ct:activeCount},{k:"contacts",l:"Contacts",ic:"◉",ct:contacts?contacts.length:null},{k:"chasing",l:"Chasing",ic:"◱"},{k:"targets",l:"Targets",ic:"◪",ct:teamPct!=null?Math.round(teamPct)+"%":null},{k:"match",l:"Buyer match",ic:"◎"}];
+  const TABS=[{k:"today",l:"Today",ic:"☀︎",ct:feed.length||null},{k:"opens",l:"Opens",ic:"⌂",ct:opens.length},{k:"listings",l:"Listings",ic:"▤",ct:activeCount},{k:"contacts",l:"Contacts",ic:"◉",ct:contacts?contacts.length:null},{k:"chasing",l:"Chase",ic:"◱"},{k:"targets",l:"Targets",ic:"◪",ct:teamPct!=null?Math.round(teamPct)+"%":null},{k:"match",l:"Buyer match",ic:"◎"}];
   const title={today:"Today",targets:"Targets",opens:"Open homes",listings:"Listings",contacts:"Contacts",owners:"Owners",match:"Buyer match"}[tab];
   const subtitle={today:new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"}),targets:"Pace against the 2026 plan",opens:`${opens.length} this week`,listings:`${activeCount} active`,contacts:contacts?`${contacts.length} people · ${hotCount} hot`:"loading…",owners:index?`${index.owners.length} people who own property with Savvi`:"loading…",match:"Describe a property, find the buyers"}[tab];
   const _q=dq.trim().toLowerCase(); const _m=o=>!_q||((o.address||"")+" "+(o.suburb||"")).toLowerCase().includes(_q);
