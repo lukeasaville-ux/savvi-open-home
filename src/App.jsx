@@ -6474,6 +6474,8 @@ function chdFollowup(ms){ if(!ms) return {kind:"none",t:"Not set"}; const t0=new
 const chdInputDate=d=>{ const z=new Date(d); const p=n=>String(n).padStart(2,"0"); return z.getFullYear()+"-"+p(z.getMonth()+1)+"-"+p(z.getDate()); };
 const chdFullDate=ms=>new Date(ms).toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"});
 const chdShortDate=ms=>new Date(ms).toLocaleDateString("en-AU",{day:"numeric",month:"short"});
+// An appraisal still in the diary reads "booked", one that has happened reads "appraised".
+const chdAppt=ms=>(ms>Date.now()?"appraisal booked ":"appraised ")+chdShortDate(ms);
 const chdCap=s=>s?String(s)[0].toUpperCase()+String(s).slice(1):s;
 const CHD_KINDS=[{k:"call",l:"Call"},{k:"text",l:"Text"},{k:"email",l:"Email"},{k:"meeting",l:"Meeting"},{k:"note",l:"Note"}];
 // First names only, everywhere an owner is shown (brief section 4 / check 8).
@@ -6881,7 +6883,7 @@ function ChaseDetail({a,onClose,onHeat,onFollowup,onArchive,onContactLogged,onEd
   const tagCls=heat==="off_market"?"off":heat==="unsorted"?"unsorted":"plain";
   const tagLabel=heat==="off_market"?"Strictly off market":heat==="unsorted"?"Set heat":CHD_HEAT_LABEL[heat];
   const exp=chdExpect(a.expectationLow,a.expectationHigh);
-  const subParts=[a.suburb,a.apptAt?("appraised "+chdShortDate(a.apptAt)):null,exp!=="—"?("expecting "+exp):null].filter(Boolean);
+  const subParts=[a.suburb,a.apptAt?chdAppt(a.apptAt):null,exp!=="—"?("expecting "+exp):null].filter(Boolean);
   const openEdit=()=>setEdit({address:a.address||"",suburb:a.suburb||"",owner:chdOwners(a).join(" & "),mobile:c0.mobile||"",email:c0.email||"",expect:exp!=="—"?exp:"",bad:false});
   const saveEdit=async()=>{ const ex=chdParseExpect(edit.expect); if(ex===false){ setEdit({...edit,bad:true}); return; }
     const owners=edit.owner.trim()?edit.owner.split(/,|&|\band\b/i).map(chdFirst).filter(Boolean):[];
@@ -6987,7 +6989,7 @@ function ChaseSorter({items,onHeat,onArchive,onClose}){
         <button onClick={onClose}>Back to Chase</button>
       </div>:cur?<div className="chp-sort">
         <div className="chd-d-addr">{streetLine(cur.address,cur.suburb)||cur.address||"(address to confirm)"}</div>
-        <div className="facts">{[cur.suburb,chdOwners(cur).join(" & ")||"no owner recorded",cur.apptAt?("appraised "+chdShortDate(cur.apptAt)):null].filter(Boolean).join(" · ")}<br/>{[ex!=="—"?("Expecting "+ex):null,chdCap(chpLastSpoke(cur.lastContactAt).t)].filter(Boolean).join(" · ")}</div>
+        <div className="facts">{[cur.suburb,chdOwners(cur).join(" & ")||"no owner recorded",cur.apptAt?chdAppt(cur.apptAt):null].filter(Boolean).join(" · ")}<br/>{[ex!=="—"?("Expecting "+ex):null,chdCap(chpLastSpoke(cur.lastContactAt).t)].filter(Boolean).join(" · ")}</div>
         <div className="q">When is this one likely to sell?</div>
         {CHP_SORT_OPTS.map(o=><button key={o.k} className={"chp-sbtn"+(heat===o.k?" on":"")} onClick={()=>pick(o.k)}><span className={"chd-mk "+chdMk(o.k)}/><span><span className="l">{o.l}</span><span className="d">{o.d}</span></span></button>)}
         <button className="chp-sbtn skip" onClick={()=>pick(null)}><span className="l">Skip for now</span></button>
