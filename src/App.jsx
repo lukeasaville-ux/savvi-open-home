@@ -2353,7 +2353,7 @@ const isExchanged = oh => ["sold","settled","sold pending settlement"].includes(
 // Always compose to a purchaser in Outlook web (Luke works out of Outlook, not the default mail app).
 const outlookHref=(email,subject)=>`https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(email||"")}${subject?`&subject=${encodeURIComponent(subject)}`:""}`;
 const SD_ICON={ phone:"M6.6 10.8c1.4 2.8 3.8 5.2 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.3 1.1.4 2.3.6 3.6.6.6 0 1 .5 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.5-1 1-1h3.5c.6 0 1 .4 1 1 0 1.2.2 2.4.6 3.6.1.4 0 .7-.3 1l-2.2 2.2z", chat:"M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H8l-4 4V5a1 1 0 0 1 1-1z", mail:"M3 6h18v12H3zM3 6l9 7 9-7" };
-const SdCta=({href,icon,label,ext})=>(<a href={href} {...(ext?{target:"_blank",rel:"noopener noreferrer"}:{})} style={{display:"inline-flex",alignItems:"center",gap:6,padding:"7px 13px",borderRadius:100,border:`1px solid ${SAND_D}`,background:"#fff",color:BLUE_D,fontSize:13,fontWeight:800,textDecoration:"none",fontFamily:"'Neue Haas Unica Pro',sans-serif"}}><svg width="13" height="13" viewBox="0 0 24 24" fill={icon==="phone"?"currentColor":"none"} stroke={icon==="phone"?"none":"currentColor"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={SD_ICON[icon]}/></svg>{label}</a>);
+const SdCta=({href,icon,label,ext,onClick})=>(<a href={href} onClick={onClick} {...((ext&&!onClick)?{target:"_blank",rel:"noopener noreferrer"}:{})} style={{display:"inline-flex",alignItems:"center",gap:6,padding:"7px 13px",borderRadius:100,border:`1px solid ${SAND_D}`,background:"#fff",color:BLUE_D,fontSize:13,fontWeight:800,textDecoration:"none",fontFamily:"'Neue Haas Unica Pro',sans-serif"}}><svg width="13" height="13" viewBox="0 0 24 24" fill={icon==="phone"?"currentColor":"none"} stroke={icon==="phone"?"none":"currentColor"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={SD_ICON[icon]}/></svg>{label}</a>);
 
 // Purchaser contact (Call / Text / Email-in-Outlook buttons) + sale price + settlement /
 // unconditional / deposit dates + conditions (each with what it is for). Renders instantly from the
@@ -2391,7 +2391,7 @@ function SaleDetails({ openHome }){
         {(purch.mobile||purch.email)&&<div style={{display:"flex",flexWrap:"wrap",gap:8,marginTop:9}}>
           {purch.mobile&&<SdCta href={`tel:${purch.mobile}`} icon="phone" label="Call"/>}
           {purch.mobile&&<SdCta href={`sms:${purch.mobile}`} icon="chat" label="Text"/>}
-          {purch.email&&<SdCta href={outlookHref(purch.email,emailSubj)} icon="mail" label="Email" ext/>}
+          {purch.email&&<SdCta href={outlookHref(purch.email,emailSubj)} icon="mail" label="Email" onClick={e=>openEmail(e,purch.email,emailSubj)}/>}
         </div>}
       </div>:<div style={{fontSize:12.5,color:BROWN_L,marginBottom:10}}>No purchaser on file yet.</div>}
       {(settleVal||uncond.expected||uncond.actual||dep.release||dep.amount!=null||sale.saleDate)&&<div style={{marginBottom:conds.length?10:0}}>
@@ -6585,7 +6585,7 @@ function ChasingBoard(){
         {a.note&&<div className="chb-note">{a.note}</div>}
         <div className="chb-acts">
           {c0.mobile?<><a className="chb-ico" href={tel(c0.mobile)}><ChbIco name="phone"/>Call</a><a className="chb-ico" href={sms(c0.mobile)}><ChbIco name="chat"/>Text</a></>:null}
-          {c0.email?<a className="chb-ico" href={outlookHref(c0.email)} target="_blank" rel="noopener noreferrer"><ChbIco name="mail"/>Email</a>:null}
+          {c0.email?<a className="chb-ico" href={outlookHref(c0.email)} onClick={e=>openEmail(e,c0.email)}><ChbIco name="mail"/>Email</a>:null}
           <button className="chb-rm" onClick={()=>remove(a)}>Remove</button>
         </div>
       </div>
