@@ -6627,6 +6627,169 @@ function ChasingBoard(){
   </div>;
 }
 
+// ── Chase (desktop) ──────────────────────────────────────────────────────────
+// The rebuilt prospecting list (replaces the kanban on desktop; phone keeps ChasingBoard
+// until its own commit). A follow-up-sorted table: heat is a per-row dropdown + a filter,
+// never a column layout. Design tokens are scoped to .chd (brief: every colour a token,
+// square corners, orange = overdue only). See /Users/luke/Downloads/savvi-chase/BRIEF.md §4.
+const CHD_HEAT_LABEL={unsorted:"Set heat",under_30:"Under 30","30_to_60":"30 to 60","60_plus":"60 plus",off_market:"Off market"};
+const CHD_HEAT_OPTS=[{k:"under_30",l:"Under 30"},{k:"30_to_60",l:"30 to 60"},{k:"60_plus",l:"60 plus"},{k:"off_market",l:"Off market"},{k:"unsorted",l:"To sort"}];
+const chdMk=k=> k==="30_to_60"?"m30_to_60":k==="60_plus"?"m60_plus":k; // CSS class can't start with a digit
+const chdFmtK=n=>{ n=Math.round(n); if(n>=1000000) return "$"+(n/1000000).toFixed(n%1000000?1:0)+"m"; if(n>=1000) return "$"+Math.round(n/1000)+"k"; return "$"+n; };
+function chdExpect(lo,hi){ const L=lo!=null?Math.round(lo/100):null,H=hi!=null?Math.round(hi/100):null; if(L==null&&H==null) return "—"; if(L!=null&&H!=null&&L!==H) return chdFmtK(L)+" – "+chdFmtK(H); const v=L!=null?L:H; return "$"+v.toLocaleString("en-AU"); }
+function chdLastSpoke(ms){ if(!ms) return {t:"—",old:false}; const d=Math.floor((Date.now()-ms)/86400000); const old=d>180; let t; if(d<=0) t="today"; else if(d===1) t="1 day"; else if(d<365) t=d+" days"; else t="Over a year"; return {t,old}; }
+function chdFollowup(ms){ if(!ms) return {kind:"none",t:"Not set"}; const t0=new Date(); t0.setHours(0,0,0,0); const d0=new Date(ms); const day=new Date(d0); day.setHours(0,0,0,0); const diff=Math.round((day-t0)/86400000); if(diff<0) return {kind:"overdue",t:"Overdue "+Math.abs(diff)+"d"}; if(diff===0) return {kind:"today",t:"Today"}; return {kind:"date",t:d0.toLocaleDateString("en-AU",{weekday:"short",day:"numeric",month:"short"}).replace(",","")}; }
+const CHASE_CSS = `
+.chd{--surface-page:#F7F6F4;--surface-raised:#FAF9F7;--surface-muted:#F2F0EE;--hairline-soft:#EDEBE9;--butter-line:#E0D4B4;--on-brown-muted:#B7A990;
+  font-family:var(--font-sans);color:var(--ink);padding:20px 24px 26px;}
+.chd *{box-sizing:border-box;}
+.chd-head{display:flex;align-items:flex-end;gap:16px;}
+.chd-htext{flex-grow:1;min-width:0;}
+.chd-title{font-family:var(--font-display);font-size:25px;line-height:1.1;color:var(--ink);}
+.chd-sub{font-size:12.5px;color:var(--ink-muted);margin-top:4px;}
+.chd-sub b{color:var(--ink);font-weight:700;}
+.chd-sub .od{color:var(--savvi-orange);font-weight:700;}
+.chd-btn{flex:none;background:var(--surface);border:1px solid var(--hairline);color:var(--ink);padding:9px 13px;font-size:12px;cursor:pointer;font-family:var(--font-sans);}
+.chd-btn:hover{background:var(--surface-muted);}
+.chd-btn.pri{background:var(--savvi-brown);color:var(--on-brown);border-color:var(--savvi-brown);font-weight:700;padding:9px 14px;}
+.chd-btn.pri:hover{opacity:.9;}
+.chd-filters{display:flex;gap:7px;margin-top:15px;flex-wrap:wrap;align-items:center;}
+.chd-chip{background:var(--surface);border:1px solid var(--hairline);padding:8px 12px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;color:var(--ink);font-family:var(--font-sans);}
+.chd-chip:hover{background:var(--surface-muted);}
+.chd-chip.on{background:var(--savvi-brown);color:var(--on-brown);border-color:var(--savvi-brown);font-weight:700;}
+.chd-chip .ct{color:var(--ink-muted);}
+.chd-chip.on .ct{color:var(--on-brown-muted);}
+.chd-mk{width:7px;height:7px;display:block;flex:none;}
+.chd-mk.under_30{background:var(--savvi-orange);}
+.chd-mk.m30_to_60{background:var(--savvi-brown);}
+.chd-mk.m60_plus{border:1.5px solid var(--ink-muted);}
+.chd-mk.off_market{background:var(--savvi-sky);}
+.chd-tosort{margin-left:auto;background:var(--savvi-butter);border:0;border-left:3px solid var(--savvi-orange);padding:8px 12px;font-size:12px;color:var(--ink);cursor:pointer;font-family:var(--font-sans);}
+.chd-tosort b{font-weight:700;}
+.chd-tosort.on{outline:2px solid var(--savvi-orange);outline-offset:-1px;}
+.chd-table{margin-top:14px;background:var(--surface);border:1px solid var(--hairline);}
+.chd-thead{display:flex;gap:14px;padding:9px 14px;border-bottom:1px solid var(--hairline);background:var(--surface-raised);}
+.chd-lab{font-size:9.5px;letter-spacing:1.7px;text-transform:uppercase;color:var(--ink-muted);}
+.chd-row{display:flex;gap:14px;padding:11px 14px;align-items:center;border-bottom:1px solid var(--hairline-soft);}
+.chd-row:last-child{border-bottom:0;}
+.chd-c-prop{flex-grow:1;min-width:0;display:block;}
+.chd-addr{display:block;font-size:13.5px;font-weight:700;color:var(--ink);}
+.chd-own{display:block;font-size:11.5px;color:var(--ink-muted);margin-top:2px;}
+.chd-c-exp{width:104px;flex:none;font-size:12px;color:var(--ink);}
+.chd-c-last{width:92px;flex:none;font-size:12px;color:var(--ink-muted);}
+.chd-c-last.old{color:var(--savvi-orange);font-weight:700;}
+.chd-c-fu{width:110px;flex:none;}
+.chd-fu{font-size:11px;padding:2px 6px;}
+.chd-fu.none{color:var(--ink);background:var(--surface-muted);}
+.chd-fu.overdue{font-weight:700;color:var(--savvi-brown);background:var(--savvi-orange);}
+.chd-fu.today{color:var(--savvi-brown);background:var(--savvi-butter);border:1px solid var(--butter-line);font-weight:700;}
+.chd-fu.date{color:var(--ink);}
+.chd-c-heat{width:126px;flex:none;position:relative;}
+.chd-heatbtn{display:inline-flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--hairline);padding:4px 8px;font-size:11px;color:var(--ink);cursor:pointer;font-family:var(--font-sans);}
+.chd-heatbtn.unsorted{background:var(--savvi-butter);border-color:var(--butter-line);font-weight:700;}
+.chd-heatbtn:hover{background:var(--surface-muted);}
+.chd-heatbtn.unsorted:hover{background:var(--savvi-butter);}
+.chd-menu{position:absolute;z-index:30;top:calc(100% + 3px);left:0;background:var(--surface);border:1px solid var(--hairline);box-shadow:0 8px 24px rgba(49,30,16,.14);min-width:150px;padding:4px;}
+.chd-mi{display:flex;align-items:center;gap:8px;width:100%;padding:7px 9px;font-size:12px;background:none;border:0;cursor:pointer;color:var(--ink);font-family:var(--font-sans);text-align:left;}
+.chd-mi:hover{background:var(--surface-muted);}
+.chd-mi.on{font-weight:700;}
+.chd-empty{padding:34px 16px;text-align:center;color:var(--ink-muted);font-size:13px;}
+.chd-addform{margin-top:14px;background:var(--surface);border:1px solid var(--hairline);padding:14px;display:flex;flex-direction:column;gap:9px;max-width:520px;}
+.chd-addform input{font-family:var(--font-sans);font-size:14px;padding:10px 12px;border:1px solid var(--hairline);background:var(--surface-page);color:var(--ink);}
+.chd-addform input:focus{outline:2px solid var(--savvi-sky);outline-offset:-1px;}
+.chd-addform .row{display:flex;gap:9px;}
+.chd-addform .row input{flex:1;min-width:0;}
+.chd-addform .act{display:flex;gap:9px;}
+.chd-addform .act button{flex:none;padding:10px 16px;border:0;font-weight:700;font-size:13px;cursor:pointer;font-family:var(--font-sans);}
+.chd-addform .pri{background:var(--savvi-brown);color:var(--on-brown);}
+.chd-addform .pri:disabled{opacity:.45;cursor:default;}
+.chd-addform .sec{background:var(--surface-muted);color:var(--ink);}
+`;
+function ChaseDesktop(){
+  const [items,setItems]=useState(null);
+  const [filter,setFilter]=useState("all");     // all | under_30 | 30_to_60 | 60_plus | off_market | unsorted
+  const [sort,setSort]=useState("followup");     // followup | lastspoke
+  const [menuId,setMenuId]=useState(null);
+  const [showAdd,setShowAdd]=useState(false);
+  const [af,setAf]=useState({address:"",owner:"",mobile:"",email:""});
+  const [saving,setSaving]=useState(false);
+  const load=()=>{ call("getAppraisals").then(r=>{ setItems(r&&r.ok&&Array.isArray(r.data)?r.data:[]); }).catch(()=>setItems([])); };
+  useEffect(()=>{ load(); },[]);
+  useEffect(()=>{ if(!menuId) return; const close=()=>setMenuId(null); window.addEventListener("click",close); return ()=>window.removeEventListener("click",close); },[menuId]);
+  const rows=items||[];
+  const heatOf=a=>a.heat||"unsorted";
+  const counts=useMemo(()=>{ const c={all:rows.length,under_30:0,"30_to_60":0,"60_plus":0,off_market:0,unsorted:0}; rows.forEach(a=>{ const h=a.heat||"unsorted"; c[h]=(c[h]||0)+1; }); return c; },[rows]);
+  const nowDay=(()=>{ const d=new Date(); d.setHours(0,0,0,0); return d.getTime(); })();
+  const dueThisWeek=rows.filter(a=>a.nextFollowupAt&&a.nextFollowupAt>=nowDay&&a.nextFollowupAt<nowDay+7*86400000).length;
+  const overdue=rows.filter(a=>a.nextFollowupAt&&a.nextFollowupAt<nowDay).length;
+  const shown=useMemo(()=>{
+    let r=rows.filter(a=> filter==="all" ? true : (a.heat||"unsorted")===filter);
+    return r.slice().sort((x,y)=>{
+      if(sort==="lastspoke"){ const lx=x.lastContactAt||Infinity, ly=y.lastContactAt||Infinity; return lx-ly; }
+      const fx=x.nextFollowupAt, fy=y.nextFollowupAt;
+      if(fx&&fy) return fx-fy; if(fx&&!fy) return -1; if(!fx&&fy) return 1;
+      return (x.addedAt||x.createdAt||0)-(y.addedAt||y.createdAt||0);
+    });
+  },[rows,filter,sort]);
+  const setHeat=(a,k)=>{ setMenuId(null); if(k===(a.heat||"unsorted")) return; setItems(xs=>(xs||[]).map(z=>z.id===a.id?{...z,heat:k,heatAt:Date.now()}:z)); call("setAppraisalHeat",{id:a.id,heat:k}).catch(()=>{}); };
+  const addOne=async()=>{ if(!af.address.trim()&&!af.owner.trim()) return; setSaving(true);
+    const owners=af.owner.trim()?af.owner.split(/,|&|\band\b/i).map(s=>s.trim()).filter(Boolean):[];
+    const contacts=(af.mobile.trim()||af.email.trim())?[{name:owners[0]||"",mobile:af.mobile.trim(),email:af.email.trim()}]:[];
+    try{ const r=await call("upsertAppraisal",{address:af.address.trim(),owners,contacts,source:"manual",bucket:"new",apptAt:Date.now()}); if(r&&r.ok){ setAf({address:"",owner:"",mobile:"",email:""}); setShowAdd(false); load(); } }
+    finally{ setSaving(false); }
+  };
+  const FILTERS=[{k:"all",l:"All"},{k:"under_30",l:"Under 30"},{k:"30_to_60",l:"30 to 60"},{k:"60_plus",l:"60 plus"},{k:"off_market",l:"Off market"}];
+  return <div className="chd">
+    <style>{CHASE_CSS}</style>
+    <div className="chd-head">
+      <div className="chd-htext">
+        <div className="chd-title">Chase</div>
+        <div className="chd-sub">{items==null?"Loading…":<>{rows.length} in play{dueThisWeek>0&&<> · <b>{dueThisWeek} due this week</b></>}{overdue>0&&<> · <span className="od">{overdue} overdue</span></>}</>}</div>
+      </div>
+      <button className="chd-btn" onClick={()=>setSort(s=>s==="followup"?"lastspoke":"followup")}>Sort by: {sort==="followup"?"Follow-up":"Last spoke"} ▾</button>
+      <button className="chd-btn pri" onClick={()=>setShowAdd(s=>!s)}>{showAdd?"Close":"+ Appraisal"}</button>
+    </div>
+    {showAdd&&<div className="chd-addform">
+      <input value={af.address} onChange={e=>setAf({...af,address:e.target.value})} placeholder="Property address" autoCapitalize="words"/>
+      <input value={af.owner} onChange={e=>setAf({...af,owner:e.target.value})} placeholder="Owner first name(s)" autoCapitalize="words"/>
+      <div className="row"><input value={af.mobile} onChange={e=>setAf({...af,mobile:e.target.value})} placeholder="Mobile" inputMode="tel"/><input value={af.email} onChange={e=>setAf({...af,email:e.target.value})} placeholder="Email" inputMode="email"/></div>
+      <div className="act"><button className="pri" disabled={saving||(!af.address.trim()&&!af.owner.trim())} onClick={addOne}>{saving?"Adding…":"Add to Chase"}</button><button className="sec" onClick={()=>setShowAdd(false)}>Cancel</button></div>
+    </div>}
+    <div className="chd-filters">
+      {FILTERS.map(f=><button key={f.k} className={"chd-chip"+(filter===f.k?" on":"")} onClick={()=>setFilter(f.k)}>{f.k!=="all"&&<span className={"chd-mk "+chdMk(f.k)}/>}{f.l} <span className="ct">{counts[f.k]||0}</span></button>)}
+      <button className={"chd-tosort"+(filter==="unsorted"?" on":"")} onClick={()=>setFilter(filter==="unsorted"?"all":"unsorted")}><b>{counts.unsorted||0} to sort</b> · never categorised</button>
+    </div>
+    <div className="chd-table">
+      <div className="chd-thead">
+        <span className="chd-lab chd-c-prop">Property and owner</span>
+        <span className="chd-lab chd-c-exp">Expecting</span>
+        <span className="chd-lab chd-c-last">Last spoke</span>
+        <span className="chd-lab chd-c-fu">Follow-up</span>
+        <span className="chd-lab chd-c-heat">Heat</span>
+      </div>
+      {items==null?null:shown.length===0?<div className="chd-empty">{filter==="all"?"No appraisals in play yet. They flow in from your calendar and email, or add one with “+ Appraisal”.":"Nothing in this view."}</div>:shown.map(a=>{
+        const heat=a.heat||"unsorted"; const own=(a.owners||[]).filter(Boolean).join(" & ");
+        const sub=[a.suburb,CHS_SRC[a.source]||null,own||"no owner recorded"].filter(Boolean).join(" · ");
+        const ls=chdLastSpoke(a.lastContactAt); const fu=chdFollowup(a.nextFollowupAt);
+        return <div className="chd-row" key={a.id}>
+          <span className="chd-c-prop"><span className="chd-addr">{streetLine(a.address,a.suburb)||a.address||"(address to confirm)"}</span><span className="chd-own">{sub}</span></span>
+          <span className="chd-c-exp">{chdExpect(a.expectationLow,a.expectationHigh)}</span>
+          <span className={"chd-c-last"+(ls.old?" old":"")}>{ls.t}</span>
+          <span className="chd-c-fu"><span className={"chd-fu "+fu.kind}>{fu.t}</span></span>
+          <span className="chd-c-heat">
+            <button className={"chd-heatbtn"+(heat==="unsorted"?" unsorted":"")} onClick={e=>{ e.stopPropagation(); setMenuId(menuId===a.id?null:a.id); }}>
+              {heat!=="unsorted"&&<span className={"chd-mk "+chdMk(heat)}/>}{CHD_HEAT_LABEL[heat]||"Set heat"} ▾
+            </button>
+            {menuId===a.id&&<div className="chd-menu" onClick={e=>e.stopPropagation()}>
+              {CHD_HEAT_OPTS.map(o=><button key={o.k} className={"chd-mi"+(o.k===heat?" on":"")} onClick={()=>setHeat(a,o.k)}>{o.k!=="unsorted"?<span className={"chd-mk "+chdMk(o.k)}/>:<span className="chd-mk" style={{visibility:"hidden"}}/>}{o.l}</button>)}
+            </div>}
+          </span>
+        </div>;
+      })}
+    </div>
+  </div>;
+}
+
 // DEV-ONLY visual-preview bypass (?demo=mob). Stripped from production by import.meta.env.DEV.
 // MobileShell accepts an optional `demoData` ({tdata, index}) so the phone CRM
 // can be previewed without a live backend/login during local dev. It is never
@@ -7316,7 +7479,7 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
 
           {tab==="pipeline"&&<GciPanel/>}
 
-          {tab==="chasing"&&<div className="crm-card" style={{padding:"18px 20px"}}><ChasingBoard/></div>}
+          {tab==="chasing"&&<ChaseDesktop/>}
 
           {tab==="contacts"&&<div className="crm-card">
             <div className="crm-filters">
