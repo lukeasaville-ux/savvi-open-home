@@ -6671,7 +6671,7 @@ button.chd-d-tag.unsorted{border:1px solid var(--butter-line);}
 .chd-hist .e:first-child{padding-top:0;}
 .chd-hist .e:last-child{border-bottom:0;}
 .chd-hist .m{font-size:10.5px;letter-spacing:1.1px;text-transform:uppercase;color:var(--ink-muted);}
-.chd-hist .b{font-size:12px;color:var(--ink);margin-top:4px;line-height:1.45;}
+.chd-hist .b{font-size:12px;color:var(--ink);margin-top:4px;line-height:1.45;white-space:pre-line;overflow-wrap:anywhere;}
 .chd-hist .empty{font-size:12px;color:var(--ink-muted);padding:4px 0;}
 .chd-d-archive{display:block;margin-top:18px;background:none;border:0;color:var(--ink-muted);font-size:11.5px;cursor:pointer;font-family:var(--font-sans);text-decoration:underline;padding:4px 0;}
 .chd-d-archive:hover{color:var(--ink);}
@@ -6876,7 +6876,11 @@ function ChaseDetail({a,onClose,onHeat,onFollowup,onArchive,onContactLogged,onEd
   const hasOwner=!!firstOwner;
   const heat=a.heat||"unsorted"; const mob=c0.mobile||""; const em=c0.email||"";
   useEffect(()=>{ setNotes(null); setFuEdit(false); setFuDate(""); setFuNote(""); setNoteText(""); setKindPick(false); setHeatPick(false); setNoteErr(false); setEdit(null);
-    if(_CHASE_DEMO){ setNotes([]); return; }
+    if(_CHASE_DEMO){ const _n=Date.now(), _D=86400000; setNotes(a.id!=="d1"?[]:[
+        {id:"x1",chaseItemId:"d1",author:"luke",kind:"call",auto:true,body:"Called Priya, 4 min",createdAt:_n-9*_D},
+        {id:"x2",chaseItemId:"d1",author:"luke",kind:"text",auto:true,body:"3:05pm Priya: Hi Luke, any word on the styling quote?\n3:20pm Luke: Chasing it today, will call you this afternoon\n3:21pm Priya: (photo or attachment)",createdAt:_n-9*_D-3600000},
+        {id:"x3",chaseItemId:"d1",author:"luke",kind:"note",auto:true,body:"Called Priya, no answer",createdAt:_n-10*_D},
+        {id:"x4",chaseItemId:"d1",author:"sam",kind:"meeting",body:"Appraised at $540k to $570k. Wants to list after the styling is sorted.",createdAt:_n-21*_D}]); return; }
     call("getChaseNotes",{id:a.id}).then(r=>setNotes(r&&r.ok&&Array.isArray(r.data)?r.data:[])).catch(()=>setNotes([]));
   },[a.id]);
   // Rescheduling keeps a future date; a new or just-completed follow-up defaults to a week out,
@@ -6956,7 +6960,7 @@ function ChaseDetail({a,onClose,onHeat,onFollowup,onArchive,onContactLogged,onEd
     <div className="chd-hist-lab">History</div>
     <div className="chd-hist">
       {notes==null?<div className="empty">Loading…</div>:notes.length===0?<div className="empty">Nothing logged yet.</div>:notes.map(n=>
-        <div className="e" key={n.id}><div className="m">{chdShortDate(n.createdAt)} · {chdCap(n.author)} · {n.kind}</div><div className="b">{n.body}</div></div>)}
+        <div className="e" key={n.id}><div className="m">{chdShortDate(n.createdAt)} · {chdCap(n.author)} · {n.kind}{n.auto?" · from phone":""}</div><div className="b">{n.body}</div></div>)}
     </div>
     <div className="chd-d-foot">
       {onEdit&&!edit&&<button className="chd-d-archive" onClick={openEdit}>Edit details</button>}
