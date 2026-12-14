@@ -280,7 +280,7 @@ async function loadPropMeta() {
     (j?.data || []).forEach(p => {
       const id = p?.id?.record_id; if (!id) return;
       const v = f => p?.values?.[f]?.[0]?.value;
-      map[id] = { address: v("address") || "", suburb: v("suburb") || "", price: v("price_guide") || v("price") || v("display_price") || "", beds: v("beds") ?? null, baths: v("baths") ?? null, car: v("car_spaces") ?? v("car") ?? null, vendorIds: (p?.values?.vendor || []).map(x => x.target_record_id).filter(Boolean), statusText: (v("status_text") || "").toLowerCase(), settlementDate: v("settlement_date") || null, soldPrice: (p?.values?.sold_price?.[0]?.currency_value ?? null), campaignStart: v("campaign_start") || null, auctionDate: v("auction_date") || null, listingNotes: v("listing_notes") || "", vendorNames: v("vendor_names") || "", accessNotes: v("access_notes") || "" };
+      map[id] = { address: v("address") || "", suburb: v("suburb") || "", price: v("price_guide") || v("price") || v("display_price") || "", beds: v("beds") ?? null, baths: v("baths") ?? null, car: v("car_spaces") ?? v("car") ?? null, vendorIds: (p?.values?.vendor || []).map(x => x.target_record_id).filter(Boolean), statusText: (v("status_text") || "").toLowerCase(), settlementDate: v("settlement_date") || null, soldPrice: (p?.values?.sold_price?.[0]?.currency_value ?? null), campaignStart: v("campaign_start") || null, auctionDate: v("auction_date") || null, listingNotes: v("listing_notes") || "", vendorNames: v("vendor_names") || "", accessNotes: v("access_notes") || "", saleDetails: (()=>{ try { return JSON.parse(v("sale_details") || "null"); } catch (e) { return null; } })() };
     });
     _propMetaCache = { t: Date.now(), map };
   } catch (e) {}
@@ -2350,15 +2350,24 @@ const SOLDISH = ["sold","settled","sold pending settlement","under offer"];
 const isSoldish = oh => SOLDISH.includes(String(oh?.statusText||"").toLowerCase().trim());
 const isExchanged = oh => ["sold","settled","sold pending settlement"].includes(String(oh?.statusText||"").toLowerCase().trim());
 
-// Purchaser contact + sale price + settlement / unconditional / deposit dates + conditions (each
-// with what it is for), pulled on demand from the backend (getListingParties -> Box+Dice voucher).
+// Always compose to a purchaser in Outlook web (Luke works out of Outlook, not the default mail app).
+const outlookHref=(email,subject)=>`https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(email||"")}${subject?`&subject=${encodeURIComponent(subject)}`:""}`;
+const SD_ICON={ phone:"M6.6 10.8c1.4 2.8 3.8 5.2 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.3 1.1.4 2.3.6 3.6.6.6 0 1 .5 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.5-1 1-1h3.5c.6 0 1 .4 1 1 0 1.2.2 2.4.6 3.6.1.4 0 .7-.3 1l-2.2 2.2z", chat:"M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H8l-4 4V5a1 1 0 0 1 1-1z", mail:"M3 6h18v12H3zM3 6l9 7 9-7" };
+const SdCta=({href,icon,label,ext})=>(<a href={href} {...(ext?{target:"_blank",rel:"noopener noreferrer"}:{})} style={{display:"inline-flex",alignItems:"center",gap:6,padding:"7px 13px",borderRadius:100,border:`1px solid ${SAND_D}`,background:"#fff",color:BLUE_D,fontSize:13,fontWeight:800,textDecoration:"none",fontFamily:"'Neue Haas Unica Pro',sans-serif"}}><svg width="13" height="13" viewBox="0 0 24 24" fill={icon==="phone"?"currentColor":"none"} stroke={icon==="phone"?"none":"currentColor"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={SD_ICON[icon]}/></svg>{label}</a>);
+
+// Purchaser contact (Call / Text / Email-in-Outlook buttons) + sale price + settlement /
+// unconditional / deposit dates + conditions (each with what it is for). Renders instantly from the
+// sale_details already loaded with the property; only fetches if that cache isn't present yet.
 function SaleDetails({ openHome }){
   const pid=openHome?.propertyId||openHome?.id;
   const st=String(openHome?.statusText||"").toLowerCase().trim();
-  const [d,setD]=useState(null); const [err,setErr]=useState(false);
-  useEffect(()=>{ let on=true; setD(null); setErr(false);
-    if(pid){ Attio.getListingParties(pid).then(r=>{ if(!on)return; r?setD(r):setErr(true); }).catch(()=>{ if(on)setErr(true); }); }
-    return ()=>{on=false;}; },[pid]);
+  const pm=propMetaGet(pid)||{};
+  const pre=openHome?.saleDetails||pm.saleDetails||null;   // already in memory -> no network wait
+  const [fetched,setFetched]=useState(null); const [err,setErr]=useState(false);
+  useEffect(()=>{ if(pre){ setErr(false); return; } let on=true; setFetched(null); setErr(false);
+    if(pid){ Attio.getListingParties(pid).then(r=>{ if(!on)return; r?setFetched(r):setErr(true); }).catch(()=>{ if(on)setErr(true); }); }
+    return ()=>{on=false;}; },[pid,pre]);
+  const d = pre ? { purchaser:pre.purchaser, soldPrice:(openHome?.soldPrice??pm.soldPrice??pre.salePrice), settlementDate:(openHome?.settlementDate||pm.settlementDate||""), sale:pre, statusText:st } : fetched;
   if(!d) return <div style={{padding:"12px 14px",fontSize:13,color:BROWN_L}}>{err?"Could not load sale details.":"Loading sale details…"}</div>;
   const sale=d.sale||{}; const purch=(d.purchaser&&(d.purchaser.name||d.purchaser.mobile||d.purchaser.email))?d.purchaser:null;
   const price=d.soldPrice??sale.salePrice; const uncond=sale.unconditional||{}; const dep=sale.deposit||{}; const conds=sale.conditions||[];
@@ -2368,6 +2377,7 @@ function SaleDetails({ openHome }){
   const row=(label,val)=>val?<div style={{display:"flex",justifyContent:"space-between",gap:10,padding:"6px 0",borderTop:`1px solid ${SAND_D}`}}><span style={{fontSize:12.5,color:BROWN_L}}>{label}</span><span style={{fontSize:13,fontWeight:700,color:ESPRESSO,textAlign:"right"}}>{val}</span></div>:null;
   const statusLbl=st==="under offer"?"Under offer":(st==="sold pending settlement"?"Sold · pending settlement":"Sold");
   const settleVal=sale.settlement&&(sale.settlement.actual||sale.settlement.expected);
+  const emailSubj=purch&&purch.name?`${purch.name} · ${openHome?.address||"your purchase"}`:(openHome?.address||"");
   return (
     <div style={{padding:"4px 14px 12px"}}>
       <div style={{display:"flex",flexWrap:"wrap",gap:8,alignItems:"center",marginBottom:8}}>
@@ -2377,9 +2387,11 @@ function SaleDetails({ openHome }){
       {purch?<div style={{background:LINEN,border:`1px solid ${SAND_D}`,borderRadius:10,padding:"10px 13px",marginBottom:10}}>
         <div style={{fontSize:10.5,fontWeight:800,color:BROWN_L,textTransform:"uppercase",letterSpacing:.5,marginBottom:3}}>Purchaser</div>
         <div style={{fontWeight:700,fontSize:14.5,color:ESPRESSO}}>{purch.name||"Name not on file"}</div>
-        {(purch.mobile||purch.email)&&<div style={{fontSize:13,marginTop:4,display:"flex",flexWrap:"wrap",gap:"3px 16px"}}>
-          {purch.mobile&&<a href={`tel:${purch.mobile}`} style={{color:BLUE_D,textDecoration:"none",fontWeight:700}}>{purch.mobile}</a>}
-          {purch.email&&<a href={`mailto:${purch.email}`} style={{color:BLUE_D,textDecoration:"none"}}>{purch.email}</a>}
+        {(purch.mobile||purch.email)&&<div style={{fontSize:12,color:BROWN_L,marginTop:3}}>{[purch.mobile,purch.email].filter(Boolean).join("  ·  ")}</div>}
+        {(purch.mobile||purch.email)&&<div style={{display:"flex",flexWrap:"wrap",gap:8,marginTop:9}}>
+          {purch.mobile&&<SdCta href={`tel:${purch.mobile}`} icon="phone" label="Call"/>}
+          {purch.mobile&&<SdCta href={`sms:${purch.mobile}`} icon="chat" label="Text"/>}
+          {purch.email&&<SdCta href={outlookHref(purch.email,emailSubj)} icon="mail" label="Email" ext/>}
         </div>}
       </div>:<div style={{fontSize:12.5,color:BROWN_L,marginBottom:10}}>No purchaser on file yet.</div>}
       {(settleVal||uncond.expected||uncond.actual||dep.release||dep.amount!=null||sale.saleDate)&&<div style={{marginBottom:conds.length?10:0}}>
@@ -5732,14 +5744,14 @@ function _doneSave(agent,set){ try{ localStorage.setItem(_todoKey(agent)+"_done"
 
 /* Today to-do list: manual lines + CRM suggestions, tick -> strike -> drop to the bottom. */
 function SvTodo({agent,index,indexing,suggestions,onOpenContact}){
-  const [items,setItems]=useState([]);          // manual + scan items, from the per-agent backend store
+  const [items,setItems]=useState(()=>_todoLoad(agent));  // manual + scan items; cached locally so the list paints instantly
   const [done,setDone]=useState(()=>_doneLoad(agent));  // dismissed CRM suggestions (per day, local)
   const [txt,setTxt]=useState("");
-  const [loaded,setLoaded]=useState(false);
+  const [loaded,setLoaded]=useState(()=>_todoLoad(agent).length>0);
   const [crmId,setCrmId]=useState(null);   // which lead is being added to the CRM
   const [cf,setCf]=useState({name:"",mobile:"",email:"",note:"",date:""});
   const [cSaving,setCSaving]=useState(false);
-  const refresh=()=>{ call("getTodos").then(r=>{ if(r&&r.ok&&Array.isArray(r.data)) setItems(r.data); setLoaded(true); }).catch(()=>setLoaded(true)); };
+  const refresh=()=>{ call("getTodos").then(r=>{ if(r&&r.ok&&Array.isArray(r.data)){ setItems(r.data); _todoSave(agent,r.data); } setLoaded(true); }).catch(()=>setLoaded(true)); };
   const _isName=s=>s&&!/^\+?[\d\s()-]+$/.test(s);  // a stored "name" that is really a phone number isn't a name
   const startCrm=x=>{ setCrmId(x.id); setCf({ name:_isName(x.name)?x.name:"", mobile:x.mobile||"", email:x.email||"", note:x.summary||x.sub||"", date:"" }); };
   // Approve a texted/voicemail lead into Attio: create the person (deduped server-side), save the
@@ -5756,7 +5768,8 @@ function SvTodo({agent,index,indexing,suggestions,onOpenContact}){
       }
       setCSaving(false);
     }catch(e){ setCSaving(false); } };
-  useEffect(()=>{ setDone(_doneLoad(agent)); refresh(); },[agent]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(()=>{ setDone(_doneLoad(agent)); setItems(_todoLoad(agent)); setLoaded(_todoLoad(agent).length>0); refresh(); },[agent]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(()=>{ _todoSave(agent,items); },[items]); // keep the local cache in step with ticks / adds / removes // eslint-disable-line react-hooks/exhaustive-deps
   // Optimistic add: keep the typed item on screen and swap in the server id when it returns, instead of
   // re-reading getTodos (which, being eventually consistent, can come back WITHOUT the just-added item
   // and make it vanish). Drop the item only if the write failed.
@@ -6817,7 +6830,9 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
   const [lstatus,setLstatus]=useState("active");  // listings tab status filter: active|sold|under offer|withdrawn|off-market|all
   const [tq,setTq]=useState(""); const [tf,setTf]=useState("all");     // detail table search + filter
   const [cq,setCq]=useState(""); const [cf,setCf]=useState("all"); const [csort,setCsort]=useState({k:"last",d:-1}); const [csel,setCsel]=useState({}); const [chl,setChl]=useState(-1);
-  const [cbulk,setCbulk]=useState(false); const [showDupes,setShowDupes]=useState(false); const [showInfo,setShowInfo]=useState(false); const [showSale,setShowSale]=useState(false);
+  const [cbulk,setCbulk]=useState(false); const [showDupes,setShowDupes]=useState(false); const [showInfo,setShowInfo]=useState(false);
+  const [wsTab,setWsTab]=useState("buyers");  // within a listing: "sale" | "buyers". Sold listings open on Sale details.
+  useEffect(()=>{ setWsTab(isExchanged(sel)?"sale":"buyers"); },[sel&&sel.id,sel&&sel.statusText]); // eslint-disable-line react-hooks/exhaustive-deps
   const [oq,setOq]=useState(""); const [of,setOf]=useState("all");
   // Inbox: which Savvi mailbox, the recent messages, the one being read.
   const [mbox,setMbox]=useState(()=>{ const k=String(agentName||"luke").toLowerCase().split(" ")[0]; return ["luke","sam","madeline"].includes(k)?k:"luke"; });
@@ -6962,15 +6977,18 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
           {oh.contractUrl?<button className="crm-btn" onClick={()=>crm.openQuickContract(oh)}>Send contract</button>:<ContractUpload compact label="Add contract PDF" propertyId={oh.propertyId} onUploaded={crm.applyContractUrl}/>}
           <button className="crm-btn" onClick={()=>{ setReportMode(true); if(!tRows.some(b=>wsel[b.id])){ const s={}; tRows.forEach(b=>{s[b.id]=true;}); setWsel(s); } if(crm.refreshBuyers) crm.refreshBuyers(); }}>Vendor report</button>
           {!isExchanged(oh)&&<button className="crm-btn" onClick={()=>crm.setShowMatch(true)}>Matching buyers</button>}
-          {isSoldish(oh)&&<button className="crm-btn" onClick={()=>setShowSale(v=>!v)}>Sale details {showSale?"▴":"▾"}</button>}
           <button className="crm-btn" onClick={()=>crm.setShowAssistant(true)}>AI assistant</button>
           <button className="crm-btn" onClick={()=>setShowInfo(v=>!v)}>Listing info {showInfo?"▴":"▾"}</button>
           <button className="crm-btn" style={{marginLeft:"auto"}} onClick={()=>crm.refreshBuyers()} disabled={loading}>↻ Refresh</button>
         </div>
-        {showSale&&isSoldish(oh)&&<div className="crm-info" style={{borderTop:`3px solid var(--savvi-brown)`}}><SaleDetails openHome={oh}/></div>}
         {showInfo&&<div className="crm-info"><OpenListingInfo openHome={oh} onContractUploaded={crm.applyContractUrl}/></div>}
       </div>
-      <div className="crm-card tbl">
+      {isSoldish(oh)&&<div style={{display:"flex",gap:8,padding:"0 0 12px"}}>
+        <button className={`fchip${wsTab==="sale"?" on":""}`} onClick={()=>setWsTab("sale")}>Sale details</button>
+        <button className={`fchip${wsTab==="buyers"?" on":""}`} onClick={()=>setWsTab("buyers")}>Buyers<span className="n" style={{marginLeft:5,opacity:.7}}>{propReal.length}</span></button>
+      </div>}
+      {isSoldish(oh)&&wsTab==="sale"&&<div className="crm-card" style={{paddingBottom:14}}><SaleDetails openHome={oh}/></div>}
+      <div className="crm-card tbl" style={isSoldish(oh)&&wsTab==="sale"?{display:"none"}:undefined}>
         <div className="crm-filters">
           {tFilters.map(([k,l,n])=><button key={k} className={`fchip${tf===k?" on":""}`} onClick={()=>setTf(k)}>{l}<span className="n">{n}</span></button>)}
           <input value={tq} onChange={e=>setTq(e.target.value)} placeholder="Search this listing's buyers…"/>
