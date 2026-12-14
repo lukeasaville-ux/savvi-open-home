@@ -921,7 +921,7 @@ function toE164AU(raw) {
 // Blank or unknown status counts as LIVE, so we never hide a buyer we're unsure about.
 // (Deliberately NOT treating "under offer" as dead, backup buyers on an under-offer
 // property are still live prospects; flip this if Luke wants them hidden too.)
-function isDeadListing(s){ return ["sold","settled","withdrawn","off-market","off market","leased","rented"].includes(String(s||"").toLowerCase().trim()); }
+function isDeadListing(s){ return ["sold","settled","sold pending settlement","withdrawn","off-market","off market","leased","rented"].includes(String(s||"").toLowerCase().trim()); }
 
 // Compose a new email in Outlook (the app if installed, otherwise Outlook on the
 // web) instead of the OS default handler (Apple Mail). Never falls back to mailto:.
@@ -2295,7 +2295,7 @@ function ContractUpload({ propertyId, onUploaded, compact=false, label="Add cont
   </span>;
 }
 // Status pill for a non-active listing: [label, text colour, background].
-const STATUS_BADGE = { "sold":["Sold","#3E8E5A","#EAF5EE"], "under offer":["Under offer","#B7770D","#FBF0DC"], "withdrawn":["Withdrawn","#8A7A66","#F0ECE3"], "off-market":["Off market","#8A7A66","#F0ECE3"] };
+const STATUS_BADGE = { "sold":["Sold","#3E8E5A","#EAF5EE"], "sold pending settlement":["Sold · pending settlement","#3E8E5A","#EAF5EE"], "settled":["Sold · settled","#3E8E5A","#EAF5EE"], "under offer":["Under offer","#B7770D","#FBF0DC"], "withdrawn":["Withdrawn","#8A7A66","#F0ECE3"], "off-market":["Off market","#8A7A66","#F0ECE3"] };
 const statusBadge = s => STATUS_BADGE[String(s||"").toLowerCase()] || null;
 
 function OpenListingInfo({ openHome, onContractUploaded }){
@@ -2309,7 +2309,7 @@ function OpenListingInfo({ openHome, onContractUploaded }){
   // For a sold / under-offer listing, pull the purchaser + sale details on demand.
   const [parties,setParties]=useState(null);
   const st=String(openHome?.statusText||"").toLowerCase();
-  useEffect(()=>{ let on=true; setParties(null); if(pid&&(st==="sold"||st==="under offer")){ Attio.getListingParties(pid).then(r=>{ if(on&&r) setParties(r); }).catch(()=>{}); } return ()=>{on=false;}; },[pid,st]);
+  useEffect(()=>{ let on=true; setParties(null); if(pid&&(st==="sold"||st==="settled"||st==="sold pending settlement"||st==="under offer")){ Attio.getListingParties(pid).then(r=>{ if(on&&r) setParties(r); }).catch(()=>{}); } return ()=>{on=false;}; },[pid,st]);
   const soldPrice=openHome?.soldPrice??parties?.soldPrice;
   const settlementDate=openHome?.settlementDate||parties?.settlementDate;
   const purch=parties&&parties.purchaser&&(parties.purchaser.name||parties.purchaser.mobile||parties.purchaser.email)?parties.purchaser:null;
@@ -2339,6 +2339,64 @@ function OpenListingInfo({ openHome, onContractUploaded }){
         <div style={{fontSize:10.5,fontWeight:800,color:"#B7770D",textTransform:"uppercase",letterSpacing:.6,margin:"5px 2px 0"}}>Office use only. Never send to buyers.</div>
       </div>}
       {notes&&<div style={{background:LINEN,border:`1px solid ${SAND_D}`,borderRadius:10,padding:"12px 13px",fontSize:13,lineHeight:1.5,color:ESPRESSO,whiteSpace:"pre-wrap"}}>{notes}</div>}
+    </div>
+  );
+}
+
+// A listing is "sold-ish" (has a purchaser + sale record) once it is sold, exchanged
+// (pending settlement) or under offer. Buyer-matching is pointless once sold, so the open screen
+// swaps the "Matching buyers" button for a "Sale details" dropdown for these.
+const SOLDISH = ["sold","settled","sold pending settlement","under offer"];
+const isSoldish = oh => SOLDISH.includes(String(oh?.statusText||"").toLowerCase().trim());
+const isExchanged = oh => ["sold","settled","sold pending settlement"].includes(String(oh?.statusText||"").toLowerCase().trim());
+
+// Purchaser contact + sale price + settlement / unconditional / deposit dates + conditions (each
+// with what it is for), pulled on demand from the backend (getListingParties -> Box+Dice voucher).
+function SaleDetails({ openHome }){
+  const pid=openHome?.propertyId||openHome?.id;
+  const st=String(openHome?.statusText||"").toLowerCase().trim();
+  const [d,setD]=useState(null); const [err,setErr]=useState(false);
+  useEffect(()=>{ let on=true; setD(null); setErr(false);
+    if(pid){ Attio.getListingParties(pid).then(r=>{ if(!on)return; r?setD(r):setErr(true); }).catch(()=>{ if(on)setErr(true); }); }
+    return ()=>{on=false;}; },[pid]);
+  if(!d) return <div style={{padding:"12px 14px",fontSize:13,color:BROWN_L}}>{err?"Could not load sale details.":"Loading sale details…"}</div>;
+  const sale=d.sale||{}; const purch=(d.purchaser&&(d.purchaser.name||d.purchaser.mobile||d.purchaser.email))?d.purchaser:null;
+  const price=d.soldPrice??sale.salePrice; const uncond=sale.unconditional||{}; const dep=sale.deposit||{}; const conds=sale.conditions||[];
+  const today=new Date().toISOString().slice(0,10);
+  const money=n=>(n!=null&&!isNaN(n))?("$"+Number(n).toLocaleString("en-US")):null;
+  const fd=x=>x?fmtAuction(x):"";
+  const row=(label,val)=>val?<div style={{display:"flex",justifyContent:"space-between",gap:10,padding:"6px 0",borderTop:`1px solid ${SAND_D}`}}><span style={{fontSize:12.5,color:BROWN_L}}>{label}</span><span style={{fontSize:13,fontWeight:700,color:ESPRESSO,textAlign:"right"}}>{val}</span></div>:null;
+  const statusLbl=st==="under offer"?"Under offer":(st==="sold pending settlement"?"Sold · pending settlement":"Sold");
+  const settleVal=sale.settlement&&(sale.settlement.actual||sale.settlement.expected);
+  return (
+    <div style={{padding:"4px 14px 12px"}}>
+      <div style={{display:"flex",flexWrap:"wrap",gap:8,alignItems:"center",marginBottom:8}}>
+        <span style={{fontSize:11.5,fontWeight:800,color:st==="under offer"?"#B7770D":"#3E8E5A",background:st==="under offer"?"#FBF0DC":"#EAF5EE",borderRadius:100,padding:"3px 10px"}}>{statusLbl}</span>
+        {money(price)&&<span style={{fontSize:14.5,fontWeight:800,color:ESPRESSO}}>{money(price)}</span>}
+      </div>
+      {purch?<div style={{background:LINEN,border:`1px solid ${SAND_D}`,borderRadius:10,padding:"10px 13px",marginBottom:10}}>
+        <div style={{fontSize:10.5,fontWeight:800,color:BROWN_L,textTransform:"uppercase",letterSpacing:.5,marginBottom:3}}>Purchaser</div>
+        <div style={{fontWeight:700,fontSize:14.5,color:ESPRESSO}}>{purch.name||"Name not on file"}</div>
+        {(purch.mobile||purch.email)&&<div style={{fontSize:13,marginTop:4,display:"flex",flexWrap:"wrap",gap:"3px 16px"}}>
+          {purch.mobile&&<a href={`tel:${purch.mobile}`} style={{color:BLUE_D,textDecoration:"none",fontWeight:700}}>{purch.mobile}</a>}
+          {purch.email&&<a href={`mailto:${purch.email}`} style={{color:BLUE_D,textDecoration:"none"}}>{purch.email}</a>}
+        </div>}
+      </div>:<div style={{fontSize:12.5,color:BROWN_L,marginBottom:10}}>No purchaser on file yet.</div>}
+      {(settleVal||uncond.expected||uncond.actual||dep.release||dep.amount!=null||sale.saleDate)&&<div style={{marginBottom:conds.length?10:0}}>
+        <div style={{fontSize:10.5,fontWeight:800,color:BROWN_L,textTransform:"uppercase",letterSpacing:.5,marginBottom:2}}>Key dates</div>
+        {row("Settlement", settleVal?(fd(sale.settlement.actual||sale.settlement.expected)+(sale.settlement.actual?" ✓":"")):null)}
+        {row("Unconditional", uncond.actual?(fd(uncond.actual)+" ✓"):(uncond.is?"Unconditional":(uncond.expected?fd(uncond.expected):null)))}
+        {row("Deposit", dep.amount!=null?(money(dep.amount)+(dep.paid!=null&&dep.paid>=dep.amount?" · paid":(dep.due?" · due "+fd(dep.due):""))):null)}
+        {row("Deposit release", dep.release?fd(dep.release):null)}
+        {row("Sale date", sale.saleDate?fd(sale.saleDate):null)}
+      </div>}
+      {conds.length>0&&<div>
+        <div style={{fontSize:10.5,fontWeight:800,color:BROWN_L,textTransform:"uppercase",letterSpacing:.5,marginBottom:2}}>Conditions</div>
+        {conds.map((c,i)=>{ const past=c.due&&c.due<today; return <div key={i} style={{display:"flex",justifyContent:"space-between",gap:10,padding:"6px 0",borderTop:`1px solid ${SAND_D}`}}>
+          <span style={{fontSize:13,fontWeight:700,color:ESPRESSO}}>{c.type||"Condition"}</span>
+          <span style={{fontSize:12.5,color:past?"#3E8E5A":"#B7770D",fontWeight:700}}>{c.due?("due "+fd(c.due)):"—"}</span>
+        </div>; })}
+      </div>}
     </div>
   );
 }
@@ -6759,7 +6817,7 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
   const [lstatus,setLstatus]=useState("active");  // listings tab status filter: active|sold|under offer|withdrawn|off-market|all
   const [tq,setTq]=useState(""); const [tf,setTf]=useState("all");     // detail table search + filter
   const [cq,setCq]=useState(""); const [cf,setCf]=useState("all"); const [csort,setCsort]=useState({k:"last",d:-1}); const [csel,setCsel]=useState({}); const [chl,setChl]=useState(-1);
-  const [cbulk,setCbulk]=useState(false); const [showDupes,setShowDupes]=useState(false); const [showInfo,setShowInfo]=useState(false);
+  const [cbulk,setCbulk]=useState(false); const [showDupes,setShowDupes]=useState(false); const [showInfo,setShowInfo]=useState(false); const [showSale,setShowSale]=useState(false);
   const [oq,setOq]=useState(""); const [of,setOf]=useState("all");
   // Inbox: which Savvi mailbox, the recent messages, the one being read.
   const [mbox,setMbox]=useState(()=>{ const k=String(agentName||"luke").toLowerCase().split(" ")[0]; return ["luke","sam","madeline"].includes(k)?k:"luke"; });
@@ -6903,11 +6961,13 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
           <button className="crm-btn" disabled={!propAll.some(b=>b.email)} onClick={()=>emailBuyers(propReal)}>Email buyers</button>
           {oh.contractUrl?<button className="crm-btn" onClick={()=>crm.openQuickContract(oh)}>Send contract</button>:<ContractUpload compact label="Add contract PDF" propertyId={oh.propertyId} onUploaded={crm.applyContractUrl}/>}
           <button className="crm-btn" onClick={()=>{ setReportMode(true); if(!tRows.some(b=>wsel[b.id])){ const s={}; tRows.forEach(b=>{s[b.id]=true;}); setWsel(s); } if(crm.refreshBuyers) crm.refreshBuyers(); }}>Vendor report</button>
-          <button className="crm-btn" onClick={()=>crm.setShowMatch(true)}>Matching buyers</button>
+          {!isExchanged(oh)&&<button className="crm-btn" onClick={()=>crm.setShowMatch(true)}>Matching buyers</button>}
+          {isSoldish(oh)&&<button className="crm-btn" onClick={()=>setShowSale(v=>!v)}>Sale details {showSale?"▴":"▾"}</button>}
           <button className="crm-btn" onClick={()=>crm.setShowAssistant(true)}>AI assistant</button>
           <button className="crm-btn" onClick={()=>setShowInfo(v=>!v)}>Listing info {showInfo?"▴":"▾"}</button>
           <button className="crm-btn" style={{marginLeft:"auto"}} onClick={()=>crm.refreshBuyers()} disabled={loading}>↻ Refresh</button>
         </div>
+        {showSale&&isSoldish(oh)&&<div className="crm-info" style={{borderTop:`3px solid var(--savvi-brown)`}}><SaleDetails openHome={oh}/></div>}
         {showInfo&&<div className="crm-info"><OpenListingInfo openHome={oh} onContractUploaded={crm.applyContractUrl}/></div>}
       </div>
       <div className="crm-card tbl">
@@ -6982,12 +7042,12 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
       {tab==="opens"&&opens.filter(m).length===0&&<div className="crm-empty">No opens match.</div>}
       {tab==="listings"&&<>
         <div className="crm-filters" style={{border:"none",padding:"0 0 12px"}}>
-          {[["active","Active"],["sold","Sold"],["under offer","Under offer"],["withdrawn","Withdrawn"],["off-market","Off market"],["all","All"]].map(([k,l])=>{
-            const n=k==="all"?(allListings||[]).length:k==="active"?(allListings||[]).filter(p=>!["sold","withdrawn","off-market","under offer"].includes(String(p.statusText||"").toLowerCase())).length:(allListings||[]).filter(p=>String(p.statusText||"").toLowerCase()===k).length;
+          {[["active","Active"],["sold","Sold"],["sold pending settlement","Pending settlement"],["under offer","Under offer"],["withdrawn","Withdrawn"],["off-market","Off market"],["all","All"]].map(([k,l])=>{
+            const n=k==="all"?(allListings||[]).length:k==="active"?(allListings||[]).filter(p=>!["sold","settled","sold pending settlement","withdrawn","off-market","under offer"].includes(String(p.statusText||"").toLowerCase())).length:(allListings||[]).filter(p=>String(p.statusText||"").toLowerCase()===k).length;
             return <button key={k} className={`fchip${lstatus===k?" on":""}`} onClick={()=>setLstatus(k)}>{l}<span className="n" style={{marginLeft:5,opacity:.7}}>{n}</span></button>;
           })}
         </div>
-        {(()=>{ const sel=(allListings||[]).filter(m).filter(p=>{ const st=String(p.statusText||"").toLowerCase(); return lstatus==="all"?true:lstatus==="active"?!["sold","withdrawn","off-market","under offer"].includes(st):st===lstatus; });
+        {(()=>{ const sel=(allListings||[]).filter(m).filter(p=>{ const st=String(p.statusText||"").toLowerCase(); return lstatus==="all"?true:lstatus==="active"?!["sold","settled","sold pending settlement","withdrawn","off-market","under offer"].includes(st):st===lstatus; });
           return sel.length?<div className="crm-grid">{sel.map(p=>{ const sb=statusBadge(p.statusText); return card(listingOh(p), sb?<div style={{marginTop:6}}><span style={{fontSize:10.5,fontWeight:800,color:sb[1],background:sb[2],borderRadius:100,padding:"2px 8px"}}>{sb[0]}</span>{p.settlementDate?<span style={{fontSize:11,color:BROWN_L,marginLeft:8}}>Settles {fmtAuction(p.settlementDate)}</span>:null}</div>:null); })}</div>:<div className="crm-empty">No listings match.</div>;
         })()}
       </>}
@@ -7004,7 +7064,7 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
   const bulkContacts=cselected.map(c=>({ id:c.contactId, contactId:c.contactId, name:c.name, mobile:c.mobile, email:c.email, interest:c.interest, notes:c.notes, doNotContact:!!c.doNotContact, _attioInspectionId:c.insps[0]?.id||null, _inspNotes:c.insps[0]?.notes||[] }));
 
   // ── Owners ──
-  const oRows=useMemo(()=>{ if(!index) return []; const q=oq.trim().toLowerCase(); const pk=phoneKey(oq); const live=p=>!["sold","withdrawn","off-market","under offer"].includes(p.statusText); return index.owners.map(o=>({...o,props:o.props.filter(p=>of==="all"||(of==="listed"?live(p):p.statusText===of))})).filter(o=>o.props.length).filter(o=>!q||(o.name||"").toLowerCase().includes(q)||(o.email||"").toLowerCase().includes(q)||(pk.length>=3&&phoneKey(o.mobile||"").includes(pk))||o.props.some(p=>(p.address||"").toLowerCase().includes(q))).sort((a,b)=>(b.props[0].campaignStart||"").localeCompare(a.props[0].campaignStart||"")); },[index,oq,of]);
+  const oRows=useMemo(()=>{ if(!index) return []; const q=oq.trim().toLowerCase(); const pk=phoneKey(oq); const live=p=>!["sold","settled","sold pending settlement","withdrawn","off-market","under offer"].includes(p.statusText); const _soldSet=["sold","settled","sold pending settlement"]; return index.owners.map(o=>({...o,props:o.props.filter(p=>of==="all"||(of==="listed"?live(p):of==="sold"?_soldSet.includes(p.statusText):p.statusText===of))})).filter(o=>o.props.length).filter(o=>!q||(o.name||"").toLowerCase().includes(q)||(o.email||"").toLowerCase().includes(q)||(pk.length>=3&&phoneKey(o.mobile||"").includes(pk))||o.props.some(p=>(p.address||"").toLowerCase().includes(q))).sort((a,b)=>(b.props[0].campaignStart||"").localeCompare(a.props[0].campaignStart||"")); },[index,oq,of]);
 
   // ── Today ──
   const feedRows=feed.filter(r=>feedFilter==="all"||r.k===feedFilter);
@@ -7241,7 +7301,7 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
 
           {tab==="owners"&&<div className="crm-card tbl">
             <div className="crm-filters">
-              {[["all","Everyone"],["listed","Listed now"],["sold","Sold with Savvi"],["off-market","Off market"],["withdrawn","Withdrawn"]].map(([k,l])=><button key={k} className={`fchip${of===k?" on":""}`} onClick={()=>setOf(k)}>{l}<span className="n">{k==="all"?(index?index.owners.length:0):(index?index.owners.filter(o=>o.props.some(p=>(k==="listed"?!["sold","withdrawn","off-market","under offer"].includes(p.statusText):p.statusText===k))).length:0)}</span></button>)}
+              {[["all","Everyone"],["listed","Listed now"],["sold","Sold with Savvi"],["off-market","Off market"],["withdrawn","Withdrawn"]].map(([k,l])=><button key={k} className={`fchip${of===k?" on":""}`} onClick={()=>setOf(k)}>{l}<span className="n">{k==="all"?(index?index.owners.length:0):(index?index.owners.filter(o=>o.props.some(p=>(k==="listed"?!["sold","settled","sold pending settlement","withdrawn","off-market","under offer"].includes(p.statusText):(k==="sold"?(p.statusText==="sold"||p.statusText==="settled"||p.statusText==="sold pending settlement"):p.statusText===k)))).length:0)}</span></button>)}
               <input value={oq} onChange={e=>setOq(e.target.value)} placeholder="Search owner, mobile, email or address…"/>
             </div>
             {!index&&<div style={{textAlign:"center",padding:40}}><div className="sp"/></div>}
@@ -7252,7 +7312,7 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
                 {i===0&&<td rowSpan={o.props.length}><div style={{display:"flex",alignItems:"center",gap:10}}><div className="av" style={{background:crmColor(o.name),width:30,height:30,fontSize:11}}>{crmInitials(o.name)}</div><div><div className="nm">{o.name}</div><div className="mut">{o.email||""}</div></div></div></td>}
                 {i===0&&<td rowSpan={o.props.length} className="num">{o.mobile||<span className="mut">—</span>}</td>}
                 <td className="wrap" style={{maxWidth:380}}><div style={{fontWeight:600,color:ESPRESSO}}>{streetLine(pr.address,pr.suburb)}</div><div className="mut" style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",maxWidth:360}} title={[pr.coOwners?`with ${pr.coOwners}`:"",pr.pastOwners?`bought from ${pr.pastOwners}`:""].filter(Boolean).join(" · ")}>{pr.suburb}{pr.coOwners?` · with ${pr.coOwners}`:""}{pr.pastOwners?` · bought from ${pr.pastOwners}`:""}</div></td>
-                <td>{(()=>{ const st=pr.statusText||"listed"; const map={sold:["Sold","ok"],withdrawn:["Withdrawn","cool"],"off-market":["Off market","info"],"under offer":["Under offer","warn"]}; const [t,c]=map[st]||["Listed","hot"]; return <span className={`chip ${c}`} style={{fontSize:10.5,fontWeight:800,padding:"2px 8px",borderRadius:100}}>{t}</span>; })()}</td>
+                <td>{(()=>{ const st=pr.statusText||"listed"; const map={sold:["Sold","ok"],settled:["Sold","ok"],"sold pending settlement":["Sold · pending","ok"],withdrawn:["Withdrawn","cool"],"off-market":["Off market","info"],"under offer":["Under offer","warn"]}; const [t,c]=map[st]||["Listed","hot"]; return <span className={`chip ${c}`} style={{fontSize:10.5,fontWeight:800,padding:"2px 8px",borderRadius:100}}>{t}</span>; })()}</td>
                 <td className="mut num">{pr.campaignStart?new Date(pr.campaignStart+"T00:00:00").toLocaleDateString("en-AU",{month:"short",year:"numeric"}):"—"}</td>
                 {i===0&&<td rowSpan={o.props.length}>{o.insps.length?<span className="chip info" style={{fontSize:10.5,fontWeight:800,padding:"2px 8px",borderRadius:100}}>{o.insps.length} inspection{o.insps.length===1?"":"s"}</span>:<span className="mut">—</span>}</td>}
               </tr>))}</tbody>
@@ -10060,6 +10120,7 @@ export default function App(){
   const[showAssistant,setShowAssistant]=useState(false);
   const[showGeneral,setShowGeneral]=useState(false);
   const[showInfo,setShowInfo]=useState(false);
+  const[showSale,setShowSale]=useState(false);
   const[showBulk,setShowBulk]=useState(false);
   const[showMatch,setShowMatch]=useState(false);
   const[aiPrefill,setAiPrefill]=useState(null);
@@ -10804,7 +10865,7 @@ export default function App(){
   const propIndex = {};
   visibleOpens.forEach(oh => { if (oh.propertyId) propIndex[oh.propertyId] = `${oh.address||""}${oh.suburb?", "+oh.suburb:""}`.trim(); });
   (allListings||[]).forEach(p => { const pid = p.propertyId||p.id; if (pid && !propIndex[pid]) propIndex[pid] = `${p.address||""}${p.suburb?", "+p.suburb:""}`.trim(); });
-  const isLiveStatus = s => !["sold","withdrawn","off-market","under offer"].includes(String(s||"").toLowerCase());
+  const isLiveStatus = s => !["sold","settled","sold pending settlement","withdrawn","off-market","off market","under offer"].includes(String(s||"").toLowerCase());
   const activeListings = (allListings||[]).filter(p => isLiveStatus(p.statusText));
   const pastListings = (allListings||[]).filter(p => !isLiveStatus(p.statusText));
   const listingsOnly = activeListings.filter(p => !openPropIds.has(Attio.id(p)));
@@ -11031,8 +11092,11 @@ export default function App(){
         {listingHasInfo(openHome)&&<button className="btn-outline" style={{flex:1}} onClick={()=>setShowInfo(s=>!s)}>Listing info {showInfo?"▲":"▼"}</button>}
       </div>
       <div className="acts" style={{paddingTop:8}}>
-        <button className="btn-outline" style={{flex:1}} onClick={()=>setShowMatch(true)}>Matching buyers</button>
+        {!isExchanged(openHome)&&<button className="btn-outline" style={{flex:1}} onClick={()=>setShowMatch(true)}>Matching buyers</button>}
+        {isSoldish(openHome)&&<button className="btn-outline" style={{flex:1}} onClick={()=>setShowSale(s=>!s)}>Sale details {showSale?"▲":"▼"}</button>}
       </div>
+
+      {showSale&&isSoldish(openHome)&&<div style={{borderTop:`3px solid var(--savvi-brown)`,marginTop:6}}><SaleDetails openHome={openHome}/></div>}
 
       {showInfo&&<OpenListingInfo openHome={openHome} onContractUploaded={applyContractUrl}/>}
 
