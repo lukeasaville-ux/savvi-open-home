@@ -6639,10 +6639,16 @@ const chdFmtK=n=>{ n=Math.round(n); if(n>=1000000) return "$"+(n/1000000).toFixe
 function chdExpect(lo,hi){ const L=lo!=null?Math.round(lo/100):null,H=hi!=null?Math.round(hi/100):null; if(L==null&&H==null) return "—"; if(L!=null&&H!=null&&L!==H) return chdFmtK(L)+" – "+chdFmtK(H); const v=L!=null?L:H; return "$"+v.toLocaleString("en-AU"); }
 function chdLastSpoke(ms){ if(!ms) return {t:"—",old:false}; const d=Math.floor((Date.now()-ms)/86400000); const old=d>180; let t; if(d<=0) t="today"; else if(d===1) t="1 day"; else if(d<365) t=d+" days"; else t="Over a year"; return {t,old}; }
 function chdFollowup(ms){ if(!ms) return {kind:"none",t:"Not set"}; const t0=new Date(); t0.setHours(0,0,0,0); const d0=new Date(ms); const day=new Date(d0); day.setHours(0,0,0,0); const diff=Math.round((day-t0)/86400000); if(diff<0) return {kind:"overdue",t:"Overdue "+Math.abs(diff)+"d"}; if(diff===0) return {kind:"today",t:"Today"}; return {kind:"date",t:d0.toLocaleDateString("en-AU",{weekday:"short",day:"numeric",month:"short"}).replace(",","")}; }
+const chdInputDate=d=>{ const z=new Date(d); const p=n=>String(n).padStart(2,"0"); return z.getFullYear()+"-"+p(z.getMonth()+1)+"-"+p(z.getDate()); };
+const chdFullDate=ms=>new Date(ms).toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"});
+const chdShortDate=ms=>new Date(ms).toLocaleDateString("en-AU",{day:"numeric",month:"short"});
+const chdCap=s=>s?String(s)[0].toUpperCase()+String(s).slice(1):s;
+const CHD_KINDS=[{k:"call",l:"Call"},{k:"text",l:"Text"},{k:"email",l:"Email"},{k:"meeting",l:"Meeting"},{k:"note",l:"Note"}];
 const CHASE_CSS = `
-.chd{--surface-page:#F7F6F4;--surface-raised:#FAF9F7;--surface-muted:#F2F0EE;--hairline-soft:#EDEBE9;--butter-line:#E0D4B4;--on-brown-muted:#B7A990;
-  font-family:var(--font-sans);color:var(--ink);padding:20px 24px 26px;}
-.chd *{box-sizing:border-box;}
+.chd-split{--surface-page:#F7F6F4;--surface-raised:#FAF9F7;--surface-muted:#F2F0EE;--hairline-soft:#EDEBE9;--butter-line:#E0D4B4;--on-brown-muted:#B7A990;
+  display:flex;align-items:flex-start;font-family:var(--font-sans);color:var(--ink);}
+.chd-split *{box-sizing:border-box;}
+.chd{flex:1 1 auto;min-width:0;}
 .chd-head{display:flex;align-items:flex-end;gap:16px;}
 .chd-htext{flex-grow:1;min-width:0;}
 .chd-title{font-family:var(--font-display);font-size:25px;line-height:1.1;color:var(--ink);}
@@ -6670,8 +6676,11 @@ const CHASE_CSS = `
 .chd-table{margin-top:14px;background:var(--surface);border:1px solid var(--hairline);}
 .chd-thead{display:flex;gap:14px;padding:9px 14px;border-bottom:1px solid var(--hairline);background:var(--surface-raised);}
 .chd-lab{font-size:9.5px;letter-spacing:1.7px;text-transform:uppercase;color:var(--ink-muted);}
-.chd-row{display:flex;gap:14px;padding:11px 14px;align-items:center;border-bottom:1px solid var(--hairline-soft);}
+.chd-row{display:flex;gap:14px;padding:11px 14px;align-items:center;border-bottom:1px solid var(--hairline-soft);cursor:pointer;}
 .chd-row:last-child{border-bottom:0;}
+.chd-row:hover{background:var(--surface-raised);}
+.chd-row.sel{background:var(--savvi-butter);border-left:3px solid var(--savvi-brown);padding-left:11px;}
+.chd-row.sel:hover{background:var(--savvi-butter);}
 .chd-c-prop{flex-grow:1;min-width:0;display:block;}
 .chd-addr{display:block;font-size:13.5px;font-weight:700;color:var(--ink);}
 .chd-own{display:block;font-size:11.5px;color:var(--ink-muted);margin-top:2px;}
@@ -6704,6 +6713,54 @@ const CHASE_CSS = `
 .chd-addform .pri{background:var(--savvi-brown);color:var(--on-brown);}
 .chd-addform .pri:disabled{opacity:.45;cursor:default;}
 .chd-addform .sec{background:var(--surface-muted);color:var(--ink);}
+.chd-detail{width:400px;flex:none;margin-left:24px;align-self:flex-start;position:sticky;top:0;max-height:calc(100vh - 120px);overflow-y:auto;background:var(--surface);border:1px solid var(--hairline);padding:20px;}
+.chd-d-close{float:right;background:none;border:0;cursor:pointer;color:var(--ink-muted);font-size:20px;line-height:1;padding:0 2px;font-family:var(--font-sans);}
+.chd-d-close:hover{color:var(--ink);}
+.chd-d-tag{display:inline-flex;align-items:center;gap:7px;padding:4px 9px;font-size:10px;letter-spacing:1.4px;text-transform:uppercase;font-weight:700;color:var(--savvi-brown);}
+.chd-d-tag.off{background:var(--savvi-sky);}
+.chd-d-tag.plain{background:var(--surface-muted);}
+.chd-d-tag.unsorted{background:var(--savvi-butter);border:1px solid var(--butter-line);}
+.chd-d-addr{font-family:var(--font-display);font-size:24px;line-height:1.1;color:var(--ink);margin-top:10px;}
+.chd-d-sub{font-size:12px;color:var(--ink-muted);margin-top:4px;}
+.chd-d-owner{border:1px solid var(--hairline);padding:11px 13px;margin-top:14px;display:flex;align-items:center;gap:11px;}
+.chd-d-av{width:32px;height:32px;border-radius:9999px;background:var(--surface-muted);color:var(--ink);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex:none;}
+.chd-d-oname{display:block;font-size:13px;font-weight:700;color:var(--ink);}
+.chd-d-ophone{display:block;font-size:11.5px;color:var(--ink-muted);margin-top:1px;}
+.chd-d-cta{display:flex;gap:7px;margin-top:10px;}
+.chd-d-cta a{flex:1 1 0;text-align:center;padding:10px 0;font-size:12.5px;font-weight:700;cursor:pointer;font-family:var(--font-sans);text-decoration:none;}
+.chd-d-cta a.call{background:var(--savvi-brown);color:var(--on-brown);}
+.chd-d-cta a.text{background:var(--savvi-butter);color:var(--savvi-brown);border:1px solid var(--butter-line);}
+.chd-d-cta a.email{background:var(--surface);color:var(--ink);border:1px solid var(--hairline);font-weight:400;}
+.chd-d-cta a.off{opacity:.4;pointer-events:none;}
+.chd-fub{border:1px solid var(--hairline);border-left:3px solid var(--savvi-brown);padding:12px 13px;margin-top:14px;}
+.chd-fub .lab{font-size:9.5px;letter-spacing:1.4px;text-transform:uppercase;color:var(--ink-muted);}
+.chd-fub .date{font-size:13px;color:var(--ink);margin-top:6px;font-weight:700;}
+.chd-fub .note{font-size:12px;color:var(--ink-muted);margin-top:3px;line-height:1.4;}
+.chd-fub .none{font-size:12.5px;color:var(--ink-muted);margin-top:6px;}
+.chd-fub .acts{display:flex;gap:7px;margin-top:10px;}
+.chd-fub button{padding:6px 11px;font-size:11.5px;cursor:pointer;border:0;font-family:var(--font-sans);}
+.chd-fub .pri{background:var(--savvi-brown);color:var(--on-brown);font-weight:700;}
+.chd-fub .pri:disabled{opacity:.45;cursor:default;}
+.chd-fub .sec{background:var(--surface);border:1px solid var(--hairline);color:var(--ink);}
+.chd-fub input{display:block;width:100%;font-family:var(--font-sans);font-size:13px;padding:8px 10px;border:1px solid var(--hairline);background:var(--surface-page);color:var(--ink);margin-top:8px;}
+.chd-fub input:focus{outline:2px solid var(--savvi-sky);outline-offset:-1px;}
+.chd-log{display:flex;gap:7px;margin-top:14px;}
+.chd-log input{flex:1;min-width:0;border:1px solid var(--hairline);background:var(--surface-raised);padding:9px 11px;font-size:12.5px;color:var(--ink);font-family:var(--font-sans);}
+.chd-log input:focus{outline:2px solid var(--savvi-sky);outline-offset:-1px;}
+.chd-log button{flex:none;background:var(--savvi-brown);color:var(--on-brown);padding:9px 13px;font-size:12px;font-weight:700;border:0;cursor:pointer;font-family:var(--font-sans);}
+.chd-kinds{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px;}
+.chd-kinds button{padding:6px 10px;font-size:11.5px;border:1px solid var(--hairline);background:var(--surface);cursor:pointer;color:var(--ink);font-family:var(--font-sans);}
+.chd-kinds button:hover{background:var(--surface-muted);}
+.chd-hist-lab{font-size:9.5px;letter-spacing:1.4px;text-transform:uppercase;color:var(--ink-muted);margin-top:16px;}
+.chd-hist{margin-top:9px;}
+.chd-hist .e{padding:11px 0;border-bottom:1px solid var(--hairline-soft);}
+.chd-hist .e:first-child{padding-top:0;}
+.chd-hist .e:last-child{border-bottom:0;}
+.chd-hist .m{font-size:10.5px;letter-spacing:1.1px;text-transform:uppercase;color:var(--ink-muted);}
+.chd-hist .b{font-size:12px;color:var(--ink);margin-top:4px;line-height:1.45;}
+.chd-hist .empty{font-size:12px;color:var(--ink-muted);padding:4px 0;}
+.chd-d-archive{display:block;margin-top:18px;background:none;border:0;color:var(--ink-muted);font-size:11.5px;cursor:pointer;font-family:var(--font-sans);text-decoration:underline;padding:4px 0;}
+.chd-d-archive:hover{color:var(--ink);}
 `;
 function ChaseDesktop(){
   const [items,setItems]=useState(null);
@@ -6713,6 +6770,7 @@ function ChaseDesktop(){
   const [showAdd,setShowAdd]=useState(false);
   const [af,setAf]=useState({address:"",owner:"",mobile:"",email:""});
   const [saving,setSaving]=useState(false);
+  const [selId,setSelId]=useState(null);
   const load=()=>{ call("getAppraisals").then(r=>{ setItems(r&&r.ok&&Array.isArray(r.data)?r.data:[]); }).catch(()=>setItems([])); };
   useEffect(()=>{ load(); },[]);
   useEffect(()=>{ if(!menuId) return; const close=()=>setMenuId(null); window.addEventListener("click",close); return ()=>window.removeEventListener("click",close); },[menuId]);
@@ -6732,6 +6790,10 @@ function ChaseDesktop(){
     });
   },[rows,filter,sort]);
   const setHeat=(a,k)=>{ setMenuId(null); if(k===(a.heat||"unsorted")) return; setItems(xs=>(xs||[]).map(z=>z.id===a.id?{...z,heat:k,heatAt:Date.now()}:z)); call("setAppraisalHeat",{id:a.id,heat:k}).catch(()=>{}); };
+  const sel=(items||[]).find(a=>a.id===selId)||null;
+  const patchFollowup=async(id,ms,note)=>{ setItems(xs=>(xs||[]).map(z=>z.id===id?{...z,nextFollowupAt:ms,nextFollowupNote:(note||null)}:z)); await call("setAppraisalFollowup",{id,nextFollowupAt:ms,nextFollowupNote:(note||"")}).catch(()=>{}); };
+  const patchContact=(id,ts)=>{ setItems(xs=>(xs||[]).map(z=>z.id===id?{...z,lastContactAt:Math.max(z.lastContactAt||0,ts||Date.now())}:z)); };
+  const doArchive=async(id)=>{ setSelId(s=>s===id?null:s); setItems(xs=>(xs||[]).filter(z=>z.id!==id)); await call("archiveAppraisal",{id}).catch(()=>{}); };
   const addOne=async()=>{ if(!af.address.trim()&&!af.owner.trim()) return; setSaving(true);
     const owners=af.owner.trim()?af.owner.split(/,|&|\band\b/i).map(s=>s.trim()).filter(Boolean):[];
     const contacts=(af.mobile.trim()||af.email.trim())?[{name:owners[0]||"",mobile:af.mobile.trim(),email:af.email.trim()}]:[];
@@ -6739,8 +6801,9 @@ function ChaseDesktop(){
     finally{ setSaving(false); }
   };
   const FILTERS=[{k:"all",l:"All"},{k:"under_30",l:"Under 30"},{k:"30_to_60",l:"30 to 60"},{k:"60_plus",l:"60 plus"},{k:"off_market",l:"Off market"}];
-  return <div className="chd">
+  return <div className="chd-split">
     <style>{CHASE_CSS}</style>
+    <div className="chd">
     <div className="chd-head">
       <div className="chd-htext">
         <div className="chd-title">Chase</div>
@@ -6771,7 +6834,7 @@ function ChaseDesktop(){
         const heat=a.heat||"unsorted"; const own=(a.owners||[]).filter(Boolean).join(" & ");
         const sub=[a.suburb,CHS_SRC[a.source]||null,own||"no owner recorded"].filter(Boolean).join(" · ");
         const ls=chdLastSpoke(a.lastContactAt); const fu=chdFollowup(a.nextFollowupAt);
-        return <div className="chd-row" key={a.id}>
+        return <div className={"chd-row"+(selId===a.id?" sel":"")} key={a.id} onClick={()=>setSelId(a.id)}>
           <span className="chd-c-prop"><span className="chd-addr">{streetLine(a.address,a.suburb)||a.address||"(address to confirm)"}</span><span className="chd-own">{sub}</span></span>
           <span className="chd-c-exp">{chdExpect(a.expectationLow,a.expectationHigh)}</span>
           <span className={"chd-c-last"+(ls.old?" old":"")}>{ls.t}</span>
@@ -6787,7 +6850,80 @@ function ChaseDesktop(){
         </div>;
       })}
     </div>
+    </div>
+    {sel&&<ChaseDetail a={sel} onClose={()=>setSelId(null)} onFollowup={patchFollowup} onArchive={doArchive} onContactLogged={patchContact}/>}
   </div>;
+}
+
+function ChaseDetail({a,onClose,onFollowup,onArchive,onContactLogged}){
+  const [notes,setNotes]=useState(null);
+  const [fuEdit,setFuEdit]=useState(false);
+  const [fuDate,setFuDate]=useState("");
+  const [fuNote,setFuNote]=useState("");
+  const [noteText,setNoteText]=useState("");
+  const [kindPick,setKindPick]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const c0=(a.contacts||[])[0]||{};
+  const firstOwner=((a.owners||[]).filter(Boolean)[0])||(c0.name?String(c0.name).trim().split(/\s+/)[0]:"")||"";
+  const hasOwner=!!firstOwner;
+  const heat=a.heat||"unsorted"; const mob=c0.mobile||""; const em=c0.email||"";
+  useEffect(()=>{ setNotes(null); setFuEdit(false); setFuDate(""); setFuNote(""); setNoteText(""); setKindPick(false);
+    call("getChaseNotes",{id:a.id}).then(r=>setNotes(r&&r.ok&&Array.isArray(r.data)?r.data:[])).catch(()=>setNotes([]));
+  },[a.id]);
+  const startReschedule=()=>{ setFuDate(a.nextFollowupAt?chdInputDate(a.nextFollowupAt):""); setFuNote(a.nextFollowupNote||""); setFuEdit(true); };
+  const saveFollowup=async()=>{ if(!fuDate) return; setBusy(true); try{ await onFollowup(a.id,new Date(fuDate+"T09:00:00").getTime(),fuNote.trim()); setFuEdit(false); } finally{ setBusy(false); } };
+  const markDone=async()=>{ setBusy(true); try{ await onFollowup(a.id,null,""); } finally{ setBusy(false); } startReschedule(); };
+  const saveNote=async(kind)=>{ const body=noteText.trim(); setKindPick(false); if(!body) return; setBusy(true);
+    try{ const r=await call("addChaseNote",{id:a.id,kind,body}); if(r&&r.ok&&r.note){ setNotes(ns=>[r.note,...(ns||[])]); setNoteText(""); if(kind==="call"||kind==="text"||kind==="email"||kind==="meeting") onContactLogged(a.id,r.note.createdAt); } }
+    finally{ setBusy(false); }
+  };
+  const tagCls=heat==="off_market"?"off":heat==="unsorted"?"unsorted":"plain";
+  const tagLabel=heat==="off_market"?"Strictly off market":heat==="unsorted"?"Set heat":CHD_HEAT_LABEL[heat];
+  const subParts=[a.suburb,a.apptAt?("appraised "+chdShortDate(a.apptAt)):null].filter(Boolean);
+  return <aside className="chd-detail">
+    <button className="chd-d-close" onClick={onClose} aria-label="Close">×</button>
+    <span className={"chd-d-tag "+tagCls}>{heat!=="off_market"&&heat!=="unsorted"&&<span className={"chd-mk "+chdMk(heat)}/>}{tagLabel}</span>
+    <div className="chd-d-addr">{streetLine(a.address,a.suburb)||a.address||"(address to confirm)"}</div>
+    {subParts.length>0&&<div className="chd-d-sub">{subParts.join(" · ")}</div>}
+    <div className="chd-d-owner">
+      <span className="chd-d-av">{hasOwner?firstOwner[0].toUpperCase():"?"}</span>
+      <span style={{minWidth:0,flex:1}}>
+        <span className="chd-d-oname">{hasOwner?firstOwner:"no owner recorded"}</span>
+        <span className="chd-d-ophone">{mob||em||(hasOwner?"no contact on file":"")}</span>
+      </span>
+    </div>
+    <div className="chd-d-cta">
+      <a className={"call"+(mob?"":" off")} href={mob?("tel:"+(toE164AU(mob)||mob)):undefined}>Call</a>
+      <a className={"text"+(mob?"":" off")} href={mob?("sms:"+(toE164AU(mob)||mob)):undefined}>Text</a>
+      <a className={"email"+(em?"":" off")} href={em?outlookHref(em):undefined} onClick={em?(e=>openEmail(e,em)):undefined}>Email</a>
+    </div>
+    <div className="chd-fub">
+      <div className="lab">Next follow-up</div>
+      {fuEdit?<>
+        <input type="date" value={fuDate} onChange={e=>setFuDate(e.target.value)}/>
+        <input type="text" value={fuNote} onChange={e=>setFuNote(e.target.value)} placeholder="What's the next step?"/>
+        <div className="acts"><button className="pri" disabled={busy||!fuDate} onClick={saveFollowup}>Save follow-up</button>{a.nextFollowupAt&&<button className="sec" onClick={()=>setFuEdit(false)}>Cancel</button>}</div>
+      </>:a.nextFollowupAt?<>
+        <div className="date">{chdFullDate(a.nextFollowupAt)}</div>
+        {a.nextFollowupNote&&<div className="note">{a.nextFollowupNote}</div>}
+        <div className="acts"><button className="pri" disabled={busy} onClick={markDone}>Mark done</button><button className="sec" onClick={startReschedule}>Reschedule</button></div>
+      </>:<>
+        <div className="none">No follow-up set.</div>
+        <div className="acts"><button className="pri" onClick={startReschedule}>Set a follow-up</button></div>
+      </>}
+    </div>
+    <div className="chd-log">
+      <input type="text" value={noteText} onChange={e=>setNoteText(e.target.value)} placeholder="Log a note or a call…" onKeyDown={e=>{ if(e.key==="Enter"&&noteText.trim()) setKindPick(true); }}/>
+      <button onClick={()=>{ if(noteText.trim()) setKindPick(true); }}>Save</button>
+    </div>
+    {kindPick&&<div className="chd-kinds">{CHD_KINDS.map(k=><button key={k.k} onClick={()=>saveNote(k.k)}>{k.l}</button>)}</div>}
+    <div className="chd-hist-lab">History</div>
+    <div className="chd-hist">
+      {notes==null?<div className="empty">Loading…</div>:notes.length===0?<div className="empty">Nothing logged yet.</div>:notes.map(n=>
+        <div className="e" key={n.id}><div className="m">{chdShortDate(n.createdAt)} · {chdCap(n.author)} · {n.kind}</div><div className="b">{n.body}</div></div>)}
+    </div>
+    <button className="chd-d-archive" onClick={()=>{ if(window.confirm("Archive this appraisal? It drops off the board but isn't deleted.")) onArchive(a.id); }}>Archive this appraisal</button>
+  </aside>;
 }
 
 // DEV-ONLY visual-preview bypass (?demo=mob). Stripped from production by import.meta.env.DEV.
