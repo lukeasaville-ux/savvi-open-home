@@ -1185,6 +1185,12 @@ function followupReply(b){
   if(/maybe|keep.*updat|still|interest|decid|think|consider|unsure|weigh/.test(t)) return "has since replied to say they might still be interested but are weighing it up";
   return "has since got back in touch with us";
 }
+// When that reply came in ("" if unknown), so the campaign summary can place it in order.
+function followupReplyAt(b){
+  const fu=(b?.notes||[]).filter(n=>/^\s*\[Follow-?up\]/i.test(String((n&&n.text)||"")));
+  const ts=fu.length?String(fu[fu.length-1].ts||""):"";
+  return /^\d{4}-/.test(ts)?ts:"";
+}
 // Contract-open timeline, phrased with recency ("opened it once on Saturday, with none since").
 // Drives the Lulu-style line Luke wants. "" when no contract is out.
 const _vrDOW=d=>{try{return new Date(d).toLocaleDateString("en-AU",{weekday:"long"});}catch(e){return "";}};
@@ -2965,6 +2971,15 @@ function SummarySheet({open,onClose,openHome,buyers,allBuyers,precomputed,agentN
   const[pick,setPick]=useState(false);   // the buyer chooser panel is open (mobile fallback only)
   const[stats,setStats]=useState(true);  // include internet stats (REA + Domain) block
   const genSeq=useRef(0); // ignore a slower in-flight generation once you've switched mode
+  // Campaign report: each buyer's line is written from that buyer's own notes (Luke, 15 Dec 2026:
+  // "a good detailed summary based on the notes that we have provided", nothing added, nothing
+  // said twice). Kept per buyer by a signature of their notes, so ticking buyers in and out or a
+  // background refresh never rewrites a summary whose notes have not changed.
+  const aiLines=useRef({});          // signature → summary
+  const aiBusy=useRef(new Set());    // signatures being written right now
+  const aiFailed=useRef({});         // signature → failed attempts (stop asking after two)
+  const[aiTick,setAiTick]=useState(0);
+  const campArgs=useRef(null);       // the last {inc, st} the campaign report was built with
   const drag=useSheetDrag(onClose);
   const agentFirst=String(agentName||"Luke").trim().split(/\s+/)[0]||"Luke";
   // Greet every vendor by first name (from the hourly Box+Dice sweep); fall back to the
@@ -3005,9 +3020,14 @@ function SummarySheet({open,onClose,openHome,buyers,allBuyers,precomputed,agentN
   // Per-buyer detail line: their real notes (last few), then the contract status if sent.
   const cap=s=>s?s.charAt(0).toUpperCase()+s.slice(1):s;
   const endDot=s=>{ s=String(s||"").trim(); return s&&!/[.!?]$/.test(s)?s+".":s; };
+  // Instant line (shown until the written summary arrives, and kept if it cannot be written):
+  // the last few notes, each ended properly, with any sentence that repeats word for word dropped.
+  const joinNotes=arr=>{ const seen=new Set(), out=[];
+    arr.forEach(n=>(String(n||"").match(/[^.!?]+[.!?]*/g)||[]).forEach(sn=>{ const t=sn.trim(); if(!t) return; const k=t.toLowerCase().replace(/[^a-z0-9]+/g," ").trim(); if(!k||seen.has(k)) return; seen.add(k); out.push(/[.!?]$/.test(t)?t:t+"."); }));
+    return out.join(" "); };
   const buyerDetail=b=>{
     const parts=[];
-    const notes=realNotesOf(b).slice(-3).join(" ").replace(/\s+/g," ").trim();
+    const notes=joinNotes(realNotesOf(b).slice(-3)).replace(/\s+/g," ").trim();
     if(notes) parts.push(notes.replace(/[.\s]+$/,""));
     // Offer in play → that's the headline, and the terms are NEVER disclosed to the vendor.
     if(buyerHasOffer(b)){ parts.push("we're working through an offer with them currently"); return endDot(parts.map(cap).join(". ")); }
@@ -3016,6 +3036,29 @@ function SummarySheet({open,onClose,openHome,buyers,allBuyers,precomputed,agentN
     const cl=contractTimelineText(b); if(cl) parts.push(cl);
     return endDot(parts.length?parts.map(cap).join(". "):cap(b.interest==="cool"?OUT_NO_NOTE:VENDOR_NO_NOTE));
   };
+
+  // What the summary writer is given for one buyer: their own cleaned notes for this property,
+  // oldest first with the day each was written, plus the recorded facts (follow-up reply,
+  // contract opens) so they are woven in once and in order rather than tacked on the end.
+  const _vrDay=d=>{try{return new Date(d).toLocaleDateString("en-AU",{weekday:"short",day:"numeric",month:"short",timeZone:"Australia/Melbourne"});}catch(e){return "";}};
+  const campAiPayload=b=>{
+    const tm=ts=>{ const v=/^\d{4}-/.test(String(ts||""))?new Date(ts).getTime():NaN; return isNaN(v)?null:v; };
+    const items=campNoteItems(b).map((x,i)=>({t:stripNotePII(x.t),ts:x.ts,i})).filter(x=>x.t&&x.t.trim());
+    const sorted=items.length&&items.every(x=>tm(x.ts)!=null)?[...items].sort((a,c)=>tm(a.ts)-tm(c.ts)||a.i-c.i):items;
+    const notes=sorted.slice(-16).map(x=>({d:tm(x.ts)!=null?_vrDay(x.ts):"",t:x.t.slice(0,1200)}));
+    const facts=[];
+    if(!buyerHasOffer(b)){
+      const fr=followupReply(b);
+      if(fr){ const at=followupReplyAt(b); facts.push((at?`[${_vrDay(at)}] `:"")+fr.replace(/^has since /,"")+" (after our follow-up message)"); }
+      const cl=contractTimelineText(b);
+      if(cl){ const cs=contractClicks(b.contractOpens,b.resendId); facts.push((cs.length?`[${_vrDay(cs[cs.length-1])}] `:"")+cl); }
+    }
+    return {id:b.id,name:firstName(b.name),visits:b.visits||1,hasOffer:buyerHasOffer(b),notes,facts};
+  };
+  const campSig=p=>{ const str=JSON.stringify([p.name,p.visits,p.hasOffer,p.notes,p.facts]); let h=5381; for(let i=0;i<str.length;i++) h=((h<<5)+h+str.charCodeAt(i))|0; return String(openHome?.propertyId||"")+":"+p.id+":"+str.length+":"+h; };
+  // Only buyers with real notes get a written summary; a buyer with nothing noted keeps the plain line.
+  const campWants=b=>realNotesOf(b).length>0;
+  const campDetail=b=>{ if(campWants(b)){ const t=aiLines.current[campSig(campAiPayload(b))]; if(t) return endDot(t); } return buyerDetail(b); };
 
   // Seed the chooser: honour a desktop table selection if one was passed, else everyone.
   const initIncl=useCallback(()=>{
@@ -3046,8 +3089,10 @@ function SummarySheet({open,onClose,openHome,buyers,allBuyers,precomputed,agentN
   // FULL CAMPAIGN report, plain text (pastes cleanly into email + WhatsApp, no asterisks),
   // chosen buyers grouped by interest with a blank line between each for readability,
   // low-value buyers folded into one summary line, the online-enquiry count, a blank Next
-  // Steps for the agent, and (optionally) the week's marketing report links. No AI: instant.
+  // Steps for the agent, and (optionally) the week's marketing report links. The layout is
+  // instant; each buyer's own line is then written from their notes (polishCampaign below).
   const buildCampaign=useCallback((inc, st)=>{
+    campArgs.current={inc,st};
     const chosen=campNamed.filter(b=>inc[b.id]);
     const named=chosen.filter(b=>!isLowValue(b));
     const low=chosen.filter(b=>isLowValue(b));
@@ -3074,7 +3119,7 @@ function SummarySheet({open,onClose,openHome,buyers,allBuyers,precomputed,agentN
     // heat score used across the app (repeat visits, contract + opens, buying signals, interest),
     // so a genuinely engaged buyer leads regardless of which week they first came through.
     const ranked=[...named].sort((a,b)=>buyerHeat(b).score-buyerHeat(a).score);
-    ranked.forEach(b=>blocks.push(`${firstName(b.name)}: ${buyerDetail(b)}`));
+    ranked.forEach(b=>blocks.push(`${firstName(b.name)}: ${campDetail(b)}`));
     // Low-value buyers (only a logged call/text, nothing noted) → one honest line, never named.
     if(low.length){
       blocks.push(`We've also called ${nw(low.length)} other ${low.length===1?"buyer":"buyers"} and left ${low.length===1?"a message":"messages"} but haven't heard back as yet.`);
@@ -3101,6 +3146,37 @@ function SummarySheet({open,onClose,openHome,buyers,allBuyers,precomputed,agentN
     setSumText(blocks.join("\n\n"));
   /* eslint-disable-next-line react-hooks/exhaustive-deps */ },[campNamed,enquiryCount,openHome,agentFirst,mktStats,greet]);
 
+  // Campaign: ask for a written summary for every named buyer that does not have one yet, a few
+  // buyers per request and two requests at a time, dropping each batch into the report as it
+  // lands. A failed batch simply leaves those buyers on their instant line.
+  const polishCampaign=useCallback(async(inc)=>{
+    if(!openHome) return;
+    const want=campNamed.filter(b=>inc[b.id]&&!isLowValue(b)&&campWants(b)).map(b=>{ const p=campAiPayload(b); return {p,sig:campSig(p)}; })
+      .filter(x=>!aiLines.current[x.sig]&&!aiBusy.current.has(x.sig)&&(aiFailed.current[x.sig]||0)<2);
+    if(!want.length) return;
+    want.forEach(x=>aiBusy.current.add(x.sig)); setPolishing(true);
+    const batches=[]; for(let i=0;i<want.length;i+=6) batches.push(want.slice(i,i+6));
+    let next=0;
+    const worker=async()=>{ while(next<batches.length){ const batch=batches[next++];
+      try{
+        const j=await call("aiVendorSummary",{mode:"buyerLines",propertyId:openHome.propertyId,address:openHome.address,suburb:openHome.suburb,buyers:batch.map(x=>x.p)});
+        const lines=j&&j.ok&&j.data&&j.data.lines;
+        let got=0;
+        if(lines&&typeof lines==="object") batch.forEach(x=>{ const t=String(lines[x.p.id]||"").trim(); if(t){ aiLines.current[x.sig]=t; got++; } });
+        batch.forEach(x=>{ if(!aiLines.current[x.sig]) aiFailed.current[x.sig]=(aiFailed.current[x.sig]||0)+1; });
+        if(got) setAiTick(t=>t+1);
+      }catch(e){ batch.forEach(x=>{ aiFailed.current[x.sig]=(aiFailed.current[x.sig]||0)+1; }); /* those buyers keep their instant line */ }
+      batch.forEach(x=>aiBusy.current.delete(x.sig));
+    } };
+    await Promise.all([worker(),worker()]);
+    if(!aiBusy.current.size) setPolishing(false);
+  /* eslint-disable-next-line react-hooks/exhaustive-deps */ },[campNamed,openHome]);
+  // Build the campaign report now and fill in the written summaries as they arrive.
+  const goCampaign=useCallback((inc,st)=>{ buildCampaign(inc,st); polishCampaign(inc); },[buildCampaign,polishCampaign]);
+  // A batch of summaries landed: rebuild with them, unless the agent has started editing.
+  useEffect(()=>{ if(!aiTick||!open||mode!=="campaign"||editedRef.current||!campArgs.current) return; buildCampaign(campArgs.current.inc,campArgs.current.st);
+    /* eslint-disable-next-line react-hooks/exhaustive-deps */ },[aiTick]);
+
   // Post-open: instant client draft, then quietly upgrade to the AI-polished version.
   const genOpen=useCallback(async()=>{
     if(!openHome)return;
@@ -3114,26 +3190,26 @@ function SummarySheet({open,onClose,openHome,buyers,allBuyers,precomputed,agentN
   const lastSig=useRef("");
   // On open: campaign straight away if asked (desktop "Generate report"), else post-open wrap.
   useEffect(()=>{ if(open){ setEdited(false); editedRef.current=false; setPick(false);
-      if(startMode==="campaign"){ const st=initStats!==false; setStats(st); setMode("campaign"); const m0=initIncl(); setIncl(m0); setLoading(false); setPolishing(false); buildCampaign(m0,st); }
+      if(startMode==="campaign"){ const st=initStats!==false; setStats(st); setMode("campaign"); const m0=initIncl(); setIncl(m0); setLoading(false); setPolishing(false); goCampaign(m0,st); }
       else { setMode("open"); const sig=vendorSig("open",buyers); lastSig.current=sig;
         if(precomputed&&precomputed.sig===sig&&precomputed.text){ setLoading(false); setPolishing(false); setSumText(precomputed.text); } else genOpen(); }
     } /* eslint-disable-next-line react-hooks/exhaustive-deps */ },[open]);
   // A background buyer-data refresh (e.g. Sam's latest note) keeps the active view current —
   // never while you're mid-edit.
   useEffect(()=>{ if(!open||edited) return;
-    if(mode==="campaign"){ const m0=initIncl(); setIncl(m0); buildCampaign(m0,stats); }
+    if(mode==="campaign"){ const m0=initIncl(); setIncl(m0); goCampaign(m0,stats); }
     else { const s=vendorSig("open",buyers); if(s===lastSig.current) return; lastSig.current=s; genOpen(); }
     /* eslint-disable-next-line react-hooks/exhaustive-deps */ },[buyers,allBuyers]);
 
   const switchMode=useCallback((m)=>{
     setEdited(false); editedRef.current=false; setMode(m);
-    if(m==="campaign"){ const st=initStats!==false; setStats(st); const m0=initIncl(); setIncl(m0); genSeq.current++; setLoading(false); setPolishing(false); buildCampaign(m0,st); setPick(true); }
+    if(m==="campaign"){ const st=initStats!==false; setStats(st); const m0=initIncl(); setIncl(m0); genSeq.current++; setLoading(false); setPolishing(false); goCampaign(m0,st); setPick(true); }
     else { setPick(false); const sig=vendorSig("open",buyers); lastSig.current=sig; genOpen(); }
   },[initIncl,buildCampaign,genOpen,buyers,initStats]);
 
   // Tick a buyer in/out → rebuild immediately (explicit intent, overrides any hand-edit).
-  const toggle=useCallback(id=>{ setIncl(prev=>{ const n={...prev,[id]:!prev[id]}; setEdited(false); editedRef.current=false; buildCampaign(n,stats); return n; }); },[buildCampaign,stats]);
-  const setAll=useCallback(v=>{ const n={}; campNamed.forEach(b=>n[b.id]=v); setIncl(n); setEdited(false); editedRef.current=false; buildCampaign(n,stats); },[campNamed,buildCampaign,stats]);
+  const toggle=useCallback(id=>{ const n={...incl,[id]:!incl[id]}; setIncl(n); setEdited(false); editedRef.current=false; goCampaign(n,stats); },[incl,goCampaign,stats]);
+  const setAll=useCallback(v=>{ const n={}; campNamed.forEach(b=>n[b.id]=v); setIncl(n); setEdited(false); editedRef.current=false; goCampaign(n,stats); },[campNamed,goCampaign,stats]);
 
   // Send the (edited) update via WhatsApp, text pre-filled, so you pick the group and send.
   const waSend=useCallback(()=>{
@@ -3183,7 +3259,7 @@ function SummarySheet({open,onClose,openHome,buyers,allBuyers,precomputed,agentN
           <div className="sum-lbl">{mode==="campaign"?"Weekly campaign report · edit before sending":"Update for today's open · edit before sending"}</div>
           {loading&&<div className="sum-loading"><div className="sp"/><div className="sp-txt">Writing the campaign report…</div></div>}
           {!loading&&<>
-            {polishing&&<div style={{display:"flex",alignItems:"center",gap:7,fontSize:12,color:BROWN_L,margin:"0 0 8px"}}><div className="sp" style={{width:13,height:13,borderWidth:2}}/>Tidying the wording, your draft below is ready to send now</div>}
+            {polishing&&<div style={{display:"flex",alignItems:"center",gap:7,fontSize:12,color:BROWN_L,margin:"0 0 8px"}}><div className="sp" style={{width:13,height:13,borderWidth:2}}/>{mode==="campaign"?"Writing each buyer's summary from your notes, a few seconds":"Tidying the wording, your draft below is ready to send now"}</div>}
             <textarea className="sum-edit" value={sumText} onChange={e=>{setSumText(e.target.value);setEdited(true);editedRef.current=true;}} onTouchStart={e=>e.stopPropagation()} onTouchMove={e=>e.stopPropagation()} spellCheck={true}/>
           </>}
         </div>
@@ -4161,7 +4237,7 @@ const campIsSysNote = t => CAMPAIGN_SYS_PATTERNS.some(re => re.test(t));
 // etc., is an app/workflow log (often the raw outbound marketing text) and the WHOLE
 // note is dropped, so nothing automated ever leaks into a vendor-facing report.
 const CAMP_KEEP_TAG = /^\s*\[(Offer|Bid registration)\]/i;
-function campCleanNotes(buyer) {
+function campNoteItems(buyer) {
   const out = [];
   (buyer?.notes || []).forEach(n => {
     let t = String(n.text || "").replace(/\s+/g, " ").trim();
@@ -4174,10 +4250,12 @@ function campCleanNotes(buyer) {
     // The buyer still shows up via the hasOffer flag; the terms are dropped here entirely.
     if (/^\s*\[(Offer|Bid registration)\]/i.test(t)) return;
     if (/^\s*\[[^\]]+\]/.test(t) && !CAMP_KEEP_TAG.test(t)) return; // non-allowlisted [tag] log → drop
-    if (t) out.push(t);
+    if (t) out.push({ t, ts: n.ts || "" });
   });
   return out;
 }
+// The same notes as plain text (what every existing caller uses).
+function campCleanNotes(buyer) { return campNoteItems(buyer).map(x => x.t); }
 // Strip any email address or phone number out of a note before it leaves the browser
 // for the vendor report prompt, genuine feedback stays, contact details never leak.
 const stripNotePII = t => String(t || "")
