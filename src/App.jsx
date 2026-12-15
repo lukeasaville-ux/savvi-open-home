@@ -3050,7 +3050,9 @@ function SummarySheet({open,onClose,openHome,buyers,allBuyers,precomputed,agentN
     if(!buyerHasOffer(b)){
       const fr=followupReply(b);
       if(fr){ const at=followupReplyAt(b); facts.push((at?`[${_vrDay(at)}] `:"")+fr.replace(/^has since /,"")+" (after our follow-up message)"); }
-      const cl=contractTimelineText(b);
+      // the recorded fact only: the app's own reading of it ("which suggests...") is left out,
+      // because the summary must not add anything beyond what was noted or recorded
+      const cl=contractTimelineText(b).replace(/, which suggests[^.]*$/,"");
       if(cl){ const cs=contractClicks(b.contractOpens,b.resendId); facts.push((cs.length?`[${_vrDay(cs[cs.length-1])}] `:"")+cl); }
     }
     return {id:b.id,name:firstName(b.name),visits:b.visits||1,hasOffer:buyerHasOffer(b),notes,facts};
