@@ -6664,6 +6664,16 @@ const chdCap=s=>s?String(s)[0].toUpperCase()+String(s).slice(1):s;
 const CHD_KINDS=[{k:"call",l:"Call"},{k:"text",l:"Text"},{k:"email",l:"Email"},{k:"meeting",l:"Meeting"},{k:"note",l:"Note"}];
 // First names only, everywhere an owner is shown (brief section 4 / check 8).
 const chdFirst=s=>String(s||"").trim().split(/\s+/)[0]||"";
+// Whose appraisal a record is (Luke, 15 Dec 2026: each person opens Chase on their own list).
+// The record's `agent` holds "Luke", "Sam", or "Luke, Sam" when both went. An appraisal nobody
+// is tagged on counts as everyone's, so a record can never be hidden from the whole team.
+const chdAgents=a=>String((a&&a.agent)||"").split(/,|&|\band\b/i).map(chdFirst).filter(Boolean);
+const chdMe=()=>{ try{ return chdFirst(_storeGet("savvi_who")||_whoFromTok(SESSION_TOKEN)||""); }catch(e){ return ""; } };
+const chdIsMine=(a,me)=>{ const ag=chdAgents(a); return !ag.length||ag.some(x=>x.toLowerCase()===String(me||"").toLowerCase()); };
+const chdWhose=a=>{ const ag=chdAgents(a); return ag.length?(ag.join(" and ")+"'s"):""; };
+// The label shown on a list row in the Everyone view: only where it tells you something, so your
+// own appraisals stay unlabelled and a colleague's (or a shared one) stands out.
+const chdWhoseOther=(a,me)=>{ const ag=chdAgents(a); return (!ag.length||(ag.length===1&&ag[0].toLowerCase()===String(me||"").toLowerCase()))?"":chdWhose(a); };
 const chdOwners=a=>{ const o=((a&&a.owners)||[]).map(chdFirst).filter(Boolean); if(o.length) return o; const c=(((a&&a.contacts)||[])[0]||{}).name; return c?[chdFirst(c)].filter(Boolean):[]; };
 const chdDay0=()=>{ const d=new Date(); d.setHours(0,0,0,0); return d.getTime(); };
 // "Going cold" (brief section 2, confirmed by Luke 15 Dec 2026): no follow-up set and no contact with
@@ -6681,16 +6691,16 @@ const chdCmpFollowup=(x,y)=>{ const fx=x.nextFollowupAt, fy=y.nextFollowupAt;
 // DEV-only (#mob preview): sample records so the phone Chase can be design-reviewed without a
 // login. import.meta.env.DEV is statically false in production, so this is stripped at build.
 const _CHASE_DEMO = import.meta.env.DEV && typeof window!=="undefined" && (window.location.hash||"").startsWith("#mob");
-const _chaseDemoItems=()=>{ const D=86400000, n=chdDay0()+9*3600000; const r=(id,address,suburb,owner,o)=>Object.assign({id,address,suburb,owners:owner?[owner]:[],contacts:owner?[{name:owner,mobile:"0400 000 00"+id.slice(-1),email:""}]:[],source:"calendar",heat:"unsorted",apptAt:n-40*D,addedAt:n-40*D,lastContactAt:null,nextFollowupAt:null,nextFollowupNote:null,expectationLow:null,expectationHigh:null},o||{});
+const _chaseDemoItems=()=>{ const D=86400000, n=chdDay0()+9*3600000; const r=(id,address,suburb,owner,o)=>Object.assign({id,address,suburb,owners:owner?[owner]:[],contacts:owner?[{name:owner,mobile:"0400 000 00"+id.slice(-1),email:""}]:[],source:"calendar",agent:"Luke",heat:"unsorted",apptAt:n-40*D,addedAt:n-40*D,lastContactAt:null,nextFollowupAt:null,nextFollowupNote:null,expectationLow:null,expectationHigh:null},o||{});
   return [
     r("d1","5/27 Oxley Road","Hawthorn","Priya",{heat:"under_30",expectationLow:54000000,expectationHigh:57000000,lastContactAt:n-9*D,nextFollowupAt:n-3*D,nextFollowupNote:"Call about the styling quote."}),
     r("d2","3/22 Manningtree Road","Hawthorn","Raf",{heat:"off_market",expectationLow:61000000,expectationHigh:61000000,lastContactAt:n-44*D,nextFollowupAt:n-9*D}),
     r("d3","8/112 Burwood Road","Hawthorn","Michael",{heat:"under_30",expectationLow:72000000,expectationHigh:76000000,lastContactAt:n-2*D,nextFollowupAt:n}),
     r("d4","14/7 Linda Crescent","Hawthorn","Helen",{heat:"off_market",expectationLow:88000000,expectationHigh:88000000,lastContactAt:n-30*D,nextFollowupAt:n+12*D,nextFollowupNote:"Call about the February launch."}),
-    r("d5","9/155 Mary Street","Hawthorn","Josephine",{heat:"30_to_60",expectationLow:69000000,expectationHigh:69000000,lastContactAt:n-12*D,nextFollowupAt:n+4*D}),
-    r("d6","2/19 Lennox Street","Hawthorn","Dan",{heat:"60_plus",expectationLow:47000000,expectationHigh:50000000,lastContactAt:n-21*D}),
-    r("d7","501/7 Montrose Street","Hawthorn East","Jess",{expectationLow:62500000,expectationHigh:62500000,lastContactAt:n-61*D}),
-    r("d8","13/19 Kireep Road","Balwyn","",{source:"scan",lastContactAt:n-400*D}),
+    r("d5","9/155 Mary Street","Hawthorn","Josephine",{agent:"Sam",heat:"30_to_60",expectationLow:69000000,expectationHigh:69000000,lastContactAt:n-12*D,nextFollowupAt:n+4*D}),
+    r("d6","2/19 Lennox Street","Hawthorn","Dan",{agent:"Sam",heat:"60_plus",expectationLow:47000000,expectationHigh:50000000,lastContactAt:n-21*D}),
+    r("d7","501/7 Montrose Street","Hawthorn East","Jess",{agent:"Luke, Sam",expectationLow:62500000,expectationHigh:62500000,lastContactAt:n-61*D}),
+    r("d8","13/19 Kireep Road","Balwyn","",{agent:"",source:"scan",lastContactAt:n-400*D}),
     r("d9","4/229 Cotham Road","Kew","Brent",{}),
   ]; };
 // Parse what an agent types for the owner's number: "880k", "$880,000", "540 to 570k", "1.2m".
@@ -6707,8 +6717,17 @@ const chdPlusDays=n=>{ const d=new Date(); d.setHours(12,0,0,0); d.setDate(d.get
 // backend does not confirm one, the list reloads from the server (so the screen never shows a
 // change that was not saved) and `err` raises a banner.
 function useChase(){
-  const [items,setItems]=useState(null);
+  const [all,setItems]=useState(null);          // every appraisal in play, the whole team's
   const [err,setErr]=useState("");
+  const me=_CHASE_DEMO?"Luke":chdMe();
+  const [scopePref,setScopePref]=useState(()=>{ try{ return localStorage.getItem("savvi_chase_scope")||""; }catch(e){ return ""; } });
+  const mineN=useMemo(()=>(all||[]).filter(a=>chdIsMine(a,me)).length,[all,me]);
+  const allN=(all||[]).length;
+  // Opens on your own appraisals. Someone with none of their own sees everyone's.
+  const scope=(!me||(all!=null&&mineN===0)||scopePref==="all")?"all":"mine";
+  const canScope=!!me&&mineN>0&&mineN<allN;      // the switch only shows when it would change something
+  const setScope=v=>{ setScopePref(v); try{ localStorage.setItem("savvi_chase_scope",v); }catch(e){} };
+  const items=useMemo(()=>all==null?null:(scope==="all"?all:all.filter(a=>chdIsMine(a,me))),[all,scope,me]);
   const load=()=>{ if(_CHASE_DEMO){ setItems(xs=>xs||_chaseDemoItems()); return; } call("getAppraisals").then(r=>{ setItems(r&&r.ok&&Array.isArray(r.data)?r.data:[]); }).catch(()=>setItems([])); };
   useEffect(()=>{ load(); },[]);
   const write=async(action,params)=>{ if(_CHASE_DEMO) return {ok:true};
@@ -6722,10 +6741,12 @@ function useChase(){
   const archive=async(id)=>{ setItems(xs=>(xs||[]).filter(z=>z.id!==id)); await write("archiveAppraisal",{id}); };
   const add=async(af)=>{ const owners=af.owner.trim()?af.owner.split(/,|&|\band\b/i).map(chdFirst).filter(Boolean):[];
     const contacts=(af.mobile.trim()||af.email.trim())?[{name:owners[0]||"",mobile:af.mobile.trim(),email:af.email.trim()}]:[];
-    const r=await write("upsertAppraisal",{address:af.address.trim(),owners,contacts,source:"manual",bucket:"new",apptAt:Date.now()});
+    const r=await write("upsertAppraisal",{address:af.address.trim(),owners,contacts,source:"manual",bucket:"new",apptAt:Date.now(),...(me?{agent:me}:{})});
     if(r&&r.ok){ load(); return true; } return false; };
   const edit=async(id,f)=>{ patch(id,f); await write("updateAppraisal",{id,...f}); };
-  return {items,err,clearErr:()=>setErr(""),load,setHeat,setFollowup,contactLogged,archive,add,edit};
+  // Names offered when reassigning a record: everyone already on an appraisal, plus you.
+  const team=useMemo(()=>{ const t=[]; const put=n=>{ if(n&&!t.some(x=>x.toLowerCase()===n.toLowerCase())) t.push(n); }; put(me); (all||[]).forEach(a=>chdAgents(a).forEach(put)); return t.sort(); },[all,me]);
+  return {items,all,me,scope,setScope,canScope,mineN,allN,team,err,clearErr:()=>setErr(""),load,setHeat,setFollowup,contactLogged,archive,add,edit};
 }
 const CHASE_CSS = `
 .chd-split,.chp{--surface-page:#F7F6F4;--surface-raised:#FAF9F7;--surface-muted:#F2F0EE;--hairline-soft:#EDEBE9;--butter-line:#E0D4B4;--on-brown-muted:#B7A990;
@@ -6750,6 +6771,24 @@ const CHASE_CSS = `
 .chd-btn:hover{background:var(--surface-muted);}
 .chd-btn.pri{background:var(--savvi-brown);color:var(--on-brown);border-color:var(--savvi-brown);font-weight:700;padding:9px 14px;}
 .chd-btn.pri:hover{opacity:.9;}
+.chd-scope{display:flex;flex:none;}
+.chd-scope button{background:var(--surface);border:1px solid var(--hairline);color:var(--ink);padding:9px 12px;font-size:12px;cursor:pointer;font-family:var(--font-sans);}
+.chd-scope button+button{border-left:0;}
+.chd-scope button:hover{background:var(--surface-muted);}
+.chd-scope button.on{background:var(--savvi-brown);color:var(--on-brown);border-color:var(--savvi-brown);font-weight:700;}
+.chd-scope .ct{color:var(--ink-muted);margin-left:3px;font-weight:400;}
+.chd-scope button.on .ct{color:var(--on-brown-muted);}
+.chd-who{display:flex;gap:6px;flex-wrap:wrap;align-items:center;}
+.chd-who .lab{font-size:11.5px;color:var(--ink-muted);margin-right:2px;}
+.chd-who button{background:var(--surface);border:1px solid var(--hairline);color:var(--ink);padding:7px 11px;font-size:12px;cursor:pointer;font-family:var(--font-sans);border-radius:0;}
+.chd-who button.on{background:var(--savvi-brown);color:var(--on-brown);border-color:var(--savvi-brown);font-weight:700;}
+.chp .chd-who button{min-height:40px;padding:9px 15px;font-size:13px;}
+.chp-scope{display:flex;padding:13px 16px 0;}
+.chp-scope button{flex:1;min-height:40px;background:var(--surface);border:1px solid var(--hairline);color:var(--ink);padding:9px 10px;font-size:12.5px;cursor:pointer;font-family:var(--font-sans);border-radius:0;}
+.chp-scope button+button{border-left:0;}
+.chp-scope button.on{background:var(--savvi-brown);color:var(--on-brown);border-color:var(--savvi-brown);font-weight:700;}
+.chp-scope .ct{color:var(--ink-muted);margin-left:4px;font-weight:400;}
+.chp-scope button.on .ct{color:var(--on-brown-muted);}
 .chd-filters{display:flex;gap:7px;margin-top:15px;flex-wrap:wrap;align-items:center;}
 .chd-chip{background:var(--surface);border:1px solid var(--hairline);padding:8px 12px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;color:var(--ink);font-family:var(--font-sans);}
 .chd-chip:hover{background:var(--surface-muted);}
@@ -6998,6 +7037,10 @@ function ChaseDesktop(){
         <div className="chd-title">Chase</div>
         <div className="chd-sub">{items==null?"Loading…":<>{rows.length} in play{dueThisWeek>0&&<> · <b>{dueThisWeek} due this week</b></>}{overdue>0&&<> · <span className="od">{overdue} overdue</span></>}{cold>0&&<> · <button className={"cold"+(filter==="cold"?" on":"")} title={"No follow-up set and no contact for "+CHD_COLD_DAYS+" days"} onClick={()=>setFilter(f=>f==="cold"?"all":"cold")}>{cold} going cold</button></>}</>}</div>
       </div>
+      {ch.canScope&&<div className="chd-scope" role="group" aria-label="Whose appraisals">
+        <button className={ch.scope==="mine"?"on":""} aria-pressed={ch.scope==="mine"} onClick={()=>ch.setScope("mine")}>Mine <span className="ct">{ch.mineN}</span></button>
+        <button className={ch.scope==="all"?"on":""} aria-pressed={ch.scope==="all"} onClick={()=>ch.setScope("all")}>Everyone <span className="ct">{ch.allN}</span></button>
+      </div>}
       <button className="chd-btn" onClick={()=>setSort(s=>s==="followup"?"lastspoke":"followup")}>Sort by: {sort==="followup"?"Follow-up":"Last spoke"} ▾</button>
       <button className="chd-btn pri" onClick={()=>setShowAdd(s=>!s)}>{showAdd?"Close":"+ Appraisal"}</button>
     </div>
@@ -7021,7 +7064,7 @@ function ChaseDesktop(){
       </div>
       {items==null?null:shown.length===0?<div className="chd-empty">{filter==="all"?"No appraisals in play yet. They flow in from your calendar and email, or add one with “+ Appraisal”.":filter==="cold"?"Nothing going cold. Every appraisal has a follow-up set or was contacted in the last "+CHD_COLD_DAYS+" days.":"Nothing in this view."}</div>:shown.map(a=>{
         const heat=a.heat||"unsorted"; const own=chdOwners(a).join(" & ");
-        const sub=[a.suburb,CHS_SRC[a.source]||null,own||"no owner recorded"].filter(Boolean).join(" · ");
+        const sub=[a.suburb,CHS_SRC[a.source]||null,own||"no owner recorded",ch.scope==="all"&&chdWhoseOther(a,ch.me)?(chdWhoseOther(a,ch.me)+" appraisal"):null].filter(Boolean).join(" · ");
         const ls=chdLastSpoke(a.lastContactAt); const fu=chdFollowup(a.nextFollowupAt);
         return <div className={"chd-row"+(selId===a.id?" sel":"")} key={a.id} onClick={()=>setSelId(a.id)}>
           <span className="chd-c-prop"><span className="chd-addr">{streetLine(a.address,a.suburb)||a.address||"(address to confirm)"}</span><span className="chd-own">{sub}</span></span>
@@ -7040,11 +7083,11 @@ function ChaseDesktop(){
       })}
     </div>
     </div>
-    {sel&&<ChaseDetail a={sel} onClose={()=>setSelId(null)} onHeat={ch.setHeat} onFollowup={ch.setFollowup} onArchive={doArchive} onContactLogged={ch.contactLogged} onEdit={ch.edit}/>}
+    {sel&&<ChaseDetail a={sel} team={ch.team} onClose={()=>setSelId(null)} onHeat={ch.setHeat} onFollowup={ch.setFollowup} onArchive={doArchive} onContactLogged={ch.contactLogged} onEdit={ch.edit}/>}
   </div>;
 }
 
-function ChaseDetail({a,onClose,onHeat,onFollowup,onArchive,onContactLogged,onEdit}){
+function ChaseDetail({a,team,onClose,onHeat,onFollowup,onArchive,onContactLogged,onEdit}){
   const [notes,setNotes]=useState(null);
   const [fuEdit,setFuEdit]=useState(false);
   const [fuDate,setFuDate]=useState("");
@@ -7082,13 +7125,16 @@ function ChaseDetail({a,onClose,onHeat,onFollowup,onArchive,onContactLogged,onEd
   const tagCls=heat==="off_market"?"off":heat==="unsorted"?"unsorted":"plain";
   const tagLabel=heat==="off_market"?"Strictly off market":heat==="unsorted"?"Set heat":CHD_HEAT_LABEL[heat];
   const exp=chdExpect(a.expectationLow,a.expectationHigh);
-  const subParts=[a.suburb,a.apptAt?chdAppt(a.apptAt):null,exp!=="—"?("expecting "+exp):null].filter(Boolean);
-  const openEdit=()=>setEdit({address:a.address||"",suburb:a.suburb||"",owner:chdOwners(a).join(" & "),mobile:c0.mobile||"",email:c0.email||"",expect:exp!=="—"?exp:"",bad:false});
+  const subParts=[a.suburb,a.apptAt?chdAppt(a.apptAt):null,exp!=="—"?("expecting "+exp):null,chdWhose(a)?(chdWhose(a)+" appraisal"):null].filter(Boolean);
+  const openEdit=()=>setEdit({address:a.address||"",suburb:a.suburb||"",owner:chdOwners(a).join(" & "),mobile:c0.mobile||"",email:c0.email||"",expect:exp!=="—"?exp:"",bad:false,agents:chdAgents(a)});
+  // People offered under "Whose appraisal": the team, plus anyone already on this record.
+  const whoOpts=(()=>{ const t=(team||[]).slice(); chdAgents(a).forEach(n=>{ if(!t.some(x=>x.toLowerCase()===n.toLowerCase())) t.push(n); }); return t; })();
   const saveEdit=async()=>{ const ex=chdParseExpect(edit.expect); if(ex===false){ setEdit({...edit,bad:true}); return; }
     const owners=edit.owner.trim()?edit.owner.split(/,|&|\band\b/i).map(chdFirst).filter(Boolean):[];
     const first={name:owners[0]||"",mobile:edit.mobile.trim(),email:edit.email.trim()};
     const contacts=((first.mobile||first.email)?[first]:[]).concat((a.contacts||[]).slice(1));
-    setBusy(true); try{ await onEdit(a.id,{address:edit.address.trim(),suburb:edit.suburb.trim(),owners,contacts,expectationLow:ex?ex[0]:null,expectationHigh:ex?ex[1]:null}); setEdit(null); } finally{ setBusy(false); } };
+    const agent=whoOpts.filter(n=>(edit.agents||[]).some(x=>x.toLowerCase()===n.toLowerCase())).join(", ");
+    setBusy(true); try{ await onEdit(a.id,{address:edit.address.trim(),suburb:edit.suburb.trim(),owners,contacts,expectationLow:ex?ex[0]:null,expectationHigh:ex?ex[1]:null,...(agent!==(a.agent||"")?{agent}:{})}); setEdit(null); } finally{ setBusy(false); } };
   return <aside className="chd-detail">
     <button className="chd-d-close" onClick={onClose} aria-label="Close">×</button>
     {onHeat?<button type="button" className={"chd-d-tag "+tagCls} onClick={()=>setHeatPick(v=>!v)} aria-label="Change heat">{heat!=="off_market"&&heat!=="unsorted"&&<span className={"chd-mk "+chdMk(heat)}/>}{tagLabel} ▾</button>
@@ -7102,6 +7148,8 @@ function ChaseDetail({a,onClose,onHeat,onFollowup,onArchive,onContactLogged,onEd
       <input value={edit.expect} onChange={e=>setEdit({...edit,expect:e.target.value,bad:false})} placeholder="Owner's number, e.g. 880k or 540k to 570k"/>
       <div className="hint">The owner's number, not the appraisal. Leave blank if they have not said.</div>
       {edit.bad&&<div className="bad">Could not read that number. Try 880k, or 540k to 570k.</div>}
+      {whoOpts.length>0&&<div className="chd-who"><span className="lab">Whose appraisal</span>{whoOpts.map(n=>{ const on=(edit.agents||[]).some(x=>x.toLowerCase()===n.toLowerCase());
+        return <button type="button" key={n} className={on?"on":""} aria-pressed={on} onClick={()=>setEdit({...edit,agents:on?(edit.agents||[]).filter(x=>x.toLowerCase()!==n.toLowerCase()):(edit.agents||[]).concat(n)})}>{n}</button>; })}</div>}
       <div className="act"><button className="pri" disabled={busy} onClick={saveEdit}>{busy?"Saving…":"Save details"}</button><button className="sec" onClick={()=>setEdit(null)}>Cancel</button></div>
     </div>:<>
     <div className="chd-d-addr">{streetLine(a.address,a.suburb)||a.address||"(address to confirm)"}</div>
@@ -7234,7 +7282,7 @@ function ChasePhone(){
     const ex=chdExpect(a.expectationLow,a.expectationHigh);
     return <div className="chp-row" key={a.id} role="button" tabIndex={0} onClick={()=>setSelId(a.id)}>
       <div className="chp-r1"><span className="a">{streetLine(a.address,a.suburb)||a.address||"(address to confirm)"}</span>{ex!=="—"&&<span className="x">{heat==="off_market"&&!ex.includes("–")?"Takes ":""}{ex}</span>}</div>
-      <div className="chp-r2">{[a.suburb,own||"no owner recorded"].filter(Boolean).join(" · ")} · <span className={ls.old?"old":""}>{ls.t}</span></div>
+      <div className="chp-r2">{[a.suburb,own||"no owner recorded",ch.scope==="all"&&chdWhoseOther(a,ch.me)?chdWhoseOther(a,ch.me):null].filter(Boolean).join(" · ")} · <span className={ls.old?"old":""}>{ls.t}</span></div>
       <div className="chp-r3">
         <span className={"chp-fu "+fu.kind}>{fu.t}</span>
         <span className={"chp-heat"+(heat==="unsorted"?" unsorted":"")}>{heat!=="unsorted"&&<span className={"chd-mk "+chdMk(heat)}/>}{CHP_HEAT[heat]||"Set heat"}</span>
@@ -7267,6 +7315,10 @@ function ChasePhone(){
       <div className="row"><input value={af.mobile} onChange={e=>setAf({...af,mobile:e.target.value})} placeholder="Mobile" inputMode="tel"/><input value={af.email} onChange={e=>setAf({...af,email:e.target.value})} placeholder="Email" inputMode="email"/></div>
       <div className="act"><button className="pri" disabled={saving||(!af.address.trim()&&!af.owner.trim())} onClick={addOne}>{saving?"Adding…":"Add to Chase"}</button><button className="sec" onClick={()=>setShowAdd(false)}>Cancel</button></div>
     </div></div>}
+    {ch.canScope&&<div className="chp-scope" role="group" aria-label="Whose appraisals">
+      <button className={ch.scope==="mine"?"on":""} aria-pressed={ch.scope==="mine"} onClick={()=>{ ch.setScope("mine"); toTop(); }}>Mine <span className="ct">{ch.mineN}</span></button>
+      <button className={ch.scope==="all"?"on":""} aria-pressed={ch.scope==="all"} onClick={()=>{ ch.setScope("all"); toTop(); }}>Everyone <span className="ct">{ch.allN}</span></button>
+    </div>}
     <div className="chp-filters">
       {CHP_FILTERS.map(f=><button key={f.k} className={"chp-chip"+(!qq&&filter===f.k?" on":"")} onClick={()=>{ setFilter(f.k); setQ(""); setSearchOn(false); }}>{f.l}</button>)}
     </div>
@@ -7285,7 +7337,7 @@ function ChasePhone(){
     {sorting&&<ChaseSorter items={rows} onHeat={ch.setHeat} onArchive={ch.archive} onClose={()=>setSorting(false)}/>}
     {sel&&<div className="chp-sheet">
       <div className="chp-sheet-top"><button className="chp-back" onClick={()=>setSelId(null)}>‹ Chase</button></div>
-      <div className="chp-sheet-body"><ChaseDetail a={sel} onClose={()=>setSelId(null)} onHeat={ch.setHeat} onFollowup={ch.setFollowup} onArchive={id=>{ setSelId(null); return ch.archive(id); }} onContactLogged={ch.contactLogged} onEdit={ch.edit}/></div>
+      <div className="chp-sheet-body"><ChaseDetail a={sel} team={ch.team} onClose={()=>setSelId(null)} onHeat={ch.setHeat} onFollowup={ch.setFollowup} onArchive={id=>{ setSelId(null); return ch.archive(id); }} onContactLogged={ch.contactLogged} onEdit={ch.edit}/></div>
     </div>}
   </div>;
 }
