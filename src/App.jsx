@@ -1150,6 +1150,67 @@ const norm=s=>s.replace(/\s+/g,"");
 // Canonical mobile key for search: digits only, with the +61 / leading 0 stripped, so
 // "0404 433 897", "+61404433897" and "404433897" all match the same buyer.
 const phoneKey=s=>{ let d=String(s||"").replace(/\D/g,""); if(d.indexOf("61")===0) d=d.slice(2); if(d[0]==="0") d=d.slice(1); return d; };
+// ---- Text-message transcripts (Bella, the SMS concierge) ----
+// Bella logs every text of a conversation as its own inspection note: "🤖 Bella: ..." is what
+// she sent, "📩 Buyer: ..." is the buyer's reply ("📩 Reply from buyer: ..." from the plain
+// inbound logger) and "[escalated] ..." is her hand-over to the team. These are raw messages,
+// not agent notes, so anything vendor-facing treats them on their own terms:
+//   1. a transcript line is never pasted into a report (campNoteItems leaves them out);
+//   2. the summary writer still reads the conversation, folded into "Text messages" notes, so a
+//      reply is summarised in our words rather than quoted (campWriterItems);
+//   3. an offer made by text is an offer in play (buyerHasOffer), and the conversation is
+//      withheld from that message on, so the terms never leave the browser.
+const SMS_OUT_RE=/^\s*🤖\s*(?:Bella\s*:)?\s*/i;                      // what we (Bella) sent
+const SMS_IN_RE=/^\s*📩\s*(?:(?:Reply from buyer|Buyer)\s*:)?\s*/i;   // what the buyer sent back
+const SMS_ESC_RE=/^\s*\[escalated\]\s*/i;                             // Bella's hand-over note
+// A price-sized figure in a text: $850,000 / 850,000 / $850000 / 850k / $1.25m / 1.2 million.
+// Nothing under $100,000 counts, so fees, rents and deposit amounts are never read as a price.
+const _SMS_AMT="(?:\\$\\s?\\d{1,2},\\d{3},\\d{3}\\b|\\$\\s?\\d{3},\\d{3}\\b|\\$\\s?\\d{6,7}\\b|\\b\\d{1,2},\\d{3},\\d{3}\\b|\\b\\d{3},\\d{3}\\b|\\b\\d{6,7}\\b|\\$?\\b\\d{3}\\s?(?:k|thousand|grand)\\b|\\$\\s?\\d(?:\\.\\d{1,3})?\\s?(?:m|mil|mill|million)\\b|\\b\\d\\.\\d{1,3}\\s?(?:m|mil|mill|million)\\b|\\b\\d\\s?(?:mil|mill|million)\\b)";
+const _SMS_SOFT="(?:(?:about|around|approx|approximately|roughly|say|maybe|up\\s+to|just|only|of|at|is|was|would\\s+be|will\\s+be)[\\s,:]+){0,3}";
+// Offer wording with the figure as its object: "offer of $850k", "let's go with $850,000",
+// "we'd pay 860k", "our best is $870,000". ("offers over $800k" is a price guide, not an offer.)
+const _SMS_OFFER_RE=new RegExp(
+  "\\boffer(?:ing|ed)?\\b(?!\\s+(?:over|above|from)\\b)(?:[\\s,:\\-]+[a-z']{1,12}){0,3}[\\s,:\\-]*"+_SMS_AMT+
+  "|\\b(?:go|going|went|stretch|stretching|come|coming)\\s+(?:up\\s+)?(?:with|to|as\\s+high\\s+as|at)\\s+"+_SMS_SOFT+_SMS_AMT+
+  "|\\b(?:pay|paying|bid|bidding|do|doing)\\s+"+_SMS_SOFT+_SMS_AMT+
+  "|\\b(?:best|final|highest)\\s+(?:and\\s+final\\s+)?(?:(?:offer|price|bid|figure)\\s+)?"+_SMS_SOFT+_SMS_AMT,"i");
+// The same said in shorthand, thousands dropped: "we'd go to 850", "offer 845". Not a street
+// number, a time, a rent or a percentage.
+const _SMS_SHORT_RE=new RegExp(
+  "\\b(?:offer(?:ing|ed)?|go(?:ing)?\\s+(?:up\\s+)?(?:to|with)|stretch\\s+to|pay(?:ing)?|bid(?:ding)?)\\s+(?:(?:of|at|you|them|about|around|say|maybe)\\s+){0,2}\\$?[3-9]\\d{2}\\b"+
+  "(?!\\s*(?:[%/:,.]?\\d|%|am\\b|pm\\b|days?\\b|weeks?\\b|months?\\b|years?\\b|sqm\\b|m2\\b|per\\b|pw\\b|pa\\b|dollars?\\b|bucks\\b|a\\s+(?:week|month|year|quarter|fortnight)\\b|deposit\\b|(?:[a-z]+\\s+)?(?:road|rd|street|st|avenue|ave|grove|parade|pde|court|ct|place|pl|drive|dr|lane|way|crescent|cres|highway|hwy|terrace|tce|boulevard|blvd)\\b))","i");
+// A bare list of terms: a figure followed by a settlement period or a condition
+// ("850k, 60 days, subject to finance"). Not when it is a question about the advertised terms.
+const _SMS_TERMS_RE=new RegExp(_SMS_AMT+"[^?\\n]{0,40}?(?:\\b\\d{2,3}\\s*-?\\s*days?\\b|\\bsubject\\s+to\\b|\\bunconditional\\b)","i");
+function smsOfferText(t){
+  const s=String(t||""); if(!/\d/.test(s)) return false;
+  if(_SMS_OFFER_RE.test(s)||_SMS_SHORT_RE.test(s)) return true;
+  const m=_SMS_TERMS_RE.exec(s); if(!m) return false;
+  const rest=s.slice(m.index+m[0].length), q=rest.search(/[?!\n]|\.(?!\d)/);
+  return q<0||rest[q]!=="?";
+}
+// One buyer's text conversation, oldest first. `safe` is the part a vendor report may draw on:
+// everything before the buyer's offer message (all of it when no offer was made by text).
+const _SMS_NONE={lines:[],safe:[],offer:false,replied:false};
+function smsThread(buyer){
+  const tm=ts=>{ const v=/^\d{4}-/.test(String(ts||""))?new Date(ts).getTime():NaN; return isNaN(v)?null:v; };
+  const all=[];
+  (Array.isArray(buyer?.notes)?buyer.notes:[]).forEach((n,i)=>{
+    const raw=String((n&&n.text)||"");
+    const who=SMS_IN_RE.test(raw)?"buyer":SMS_OUT_RE.test(raw)?"us":SMS_ESC_RE.test(raw)?"esc":"";
+    if(!who) return;
+    all.push({who,t:raw.replace(who==="buyer"?SMS_IN_RE:who==="us"?SMS_OUT_RE:SMS_ESC_RE,"").replace(/\s+/g," ").trim(),ts:(n&&n.ts)||"",i});
+  });
+  if(!all.some(x=>x.who!=="esc")) return _SMS_NONE;
+  if(all.every(x=>tm(x.ts)!=null)) all.sort((a,c)=>tm(a.ts)-tm(c.ts)||a.i-c.i);
+  // First sign of an offer: the buyer's own words, Bella acknowledging "your offer of ...", or
+  // her hand-over note. The cut falls on the buyer message that made it.
+  const ev=all.findIndex(x=>x.who==="us"?(/\byour\s+(?:offer|bid)\b/i.test(x.t)&&/\d{3}/.test(x.t)):smsOfferText(x.t));
+  let cut=ev;
+  if(ev>=0) for(let k=ev;k>=0;k--){ if(all[k].who==="buyer"){ cut=k; break; } }
+  const lines=all.filter(x=>x.who!=="esc");
+  return { lines, safe:(cut<0?all:all.slice(0,cut)).filter(x=>x.who!=="esc"), offer:ev>=0, replied:lines.some(x=>x.who==="buyer") };
+}
 // Buyer "heat", a 0-100 strength score, weighted (per Luke) most heavily on repeat
 // inspections, contract requests/sends, how many times the contract's been opened, and
 // notes showing real buying signals (bidding / offer / settlement terms). Returns {score, why}.
@@ -1158,7 +1219,8 @@ function buyerHeat(b){
   let s=0; const why=[];
   const visits=b.visits||1;
   if(visits>1){ s+=Math.min((visits-1)*15,30); why.push(visits+"× inspected"); }
-  const notesTxt=(Array.isArray(b.notes)?b.notes.map(n=>n&&n.text||"").join(" "):String(b.notes||"")).toLowerCase();
+  // Bella's own outbound texts are left out: her wording ("settlement", "deposit") is not the buyer's signal.
+  const notesTxt=(Array.isArray(b.notes)?b.notes.map(n=>n&&n.text||"").filter(t=>!SMS_OUT_RE.test(t)).join(" "):String(b.notes||"")).toLowerCase();
   if(b.contractSent){ s+=25; why.push("contract sent"); }
   else if(/contract requested/.test(notesTxt)){ s+=18; why.push("requested contract"); }
   const opens=contractClicks(b.contractOpens,b.resendId).length;
@@ -1169,10 +1231,11 @@ function buyerHeat(b){
   return { score, score10: Math.max(0,Math.min(10,Math.round(score/10))), why };
 }
 // ---- Vendor-report buyer intel (shared by the campaign report + the AI payload) ----
-// A buyer has an offer in play if the offer flag is set OR they have a submitted offer/bid
-// note. The report NEVER states the amount or terms, just that we're working through one.
+// A buyer has an offer in play if the offer flag is set, OR they have a submitted offer/bid
+// note, OR they made the offer by text to Bella (smsThread). The report NEVER states the
+// amount or terms, just that we're working through one.
 const OFFER_TAG_RE=/^\s*\[(Offer|Bid registration)\]/i;
-const buyerHasOffer=b=>!!(b&&(b.offered||(b.notes||[]).some(n=>OFFER_TAG_RE.test(String((n&&n.text)||"")))));
+const buyerHasOffer=b=>!!(b&&(b.offered||(b.notes||[]).some(n=>OFFER_TAG_RE.test(String((n&&n.text)||"")))||smsThread(b).offer));
 // A buyer's OWN reply to our day-after follow-up text, softened for the vendor. We never expose
 // the mechanism (Luke: not "responded to the link" / "chose X"), just that they got back to us
 // and roughly where they landed. "" when they haven't replied to a follow-up.
@@ -3015,13 +3078,17 @@ function SummarySheet({open,onClose,openHome,buyers,allBuyers,precomputed,agentN
   // Low-value = nothing worth naming to a vendor: not hot, no real feedback, no contract out,
   // no contract opens, no follow-up reply, no offer. A buyer with ANY of those is named in full
   // (Luke: carry anyone keen, with a contract, who's opened it, or who's replied, only the
-  // "called, left a message, no answer" buyers fold into one line).
-  const isLowValue=b=>b.interest!=="hot" && realNotesOf(b).length===0 && !contractOpened(b) && !b.contractSent && !followupReply(b) && !buyerHasOffer(b);
+  // "called, left a message, no answer" buyers fold into one line). A reply by text to Bella
+  // counts as a reply; her own unanswered texts do not.
+  const textReplied=b=>smsThread(b).replied;
+  const isLowValue=b=>b.interest!=="hot" && realNotesOf(b).length===0 && !contractOpened(b) && !b.contractSent && !followupReply(b) && !textReplied(b) && !buyerHasOffer(b);
   // Per-buyer detail line: their real notes (last few), then the contract status if sent.
   const cap=s=>s?s.charAt(0).toUpperCase()+s.slice(1):s;
   const endDot=s=>{ s=String(s||"").trim(); return s&&!/[.!?]$/.test(s)?s+".":s; };
   // Instant line (shown until the written summary arrives, and kept if it cannot be written):
   // the last few notes, each ended properly, with any sentence that repeats word for word dropped.
+  // Agent notes only: a text message (Bella's or the buyer's) is never pasted here, a reply by
+  // text shows only as "has since got back in touch with us".
   const joinNotes=arr=>{ const seen=new Set(), out=[];
     arr.forEach(n=>(String(n||"").match(/[^.!?]+[.!?]*/g)||[]).forEach(sn=>{ const t=sn.trim(); if(!t) return; const k=t.toLowerCase().replace(/[^a-z0-9]+/g," ").trim(); if(!k||seen.has(k)) return; seen.add(k); out.push(/[.!?]$/.test(t)?t:t+"."); }));
     return out.join(" "); };
@@ -3032,7 +3099,7 @@ function SummarySheet({open,onClose,openHome,buyers,allBuyers,precomputed,agentN
     // Offer in play → that's the headline, and the terms are NEVER disclosed to the vendor.
     if(buyerHasOffer(b)){ parts.push("we're working through an offer with them currently"); return endDot(parts.map(cap).join(". ")); }
     // Follow-up reply (softened) then the contract-open timeline, the Lulu-style narrative.
-    const fr=followupReply(b); if(fr) parts.push(fr);
+    const fr=followupReply(b)||(textReplied(b)?"has since got back in touch with us":""); if(fr) parts.push(fr);
     const cl=contractTimelineText(b); if(cl) parts.push(cl);
     return endDot(parts.length?parts.map(cap).join(". "):cap(b.interest==="cool"?OUT_NO_NOTE:VENDOR_NO_NOTE));
   };
@@ -3040,10 +3107,12 @@ function SummarySheet({open,onClose,openHome,buyers,allBuyers,precomputed,agentN
   // What the summary writer is given for one buyer: their own cleaned notes for this property,
   // oldest first with the day each was written, plus the recorded facts (follow-up reply,
   // contract opens) so they are woven in once and in order rather than tacked on the end.
+  // A text conversation with Bella rides along as "Text messages" notes (campWriterItems),
+  // cut off before any offer the buyer made by text.
   const _vrDay=d=>{try{return new Date(d).toLocaleDateString("en-AU",{weekday:"short",day:"numeric",month:"short",timeZone:"Australia/Melbourne"});}catch(e){return "";}};
   const campAiPayload=b=>{
     const tm=ts=>{ const v=/^\d{4}-/.test(String(ts||""))?new Date(ts).getTime():NaN; return isNaN(v)?null:v; };
-    const items=campNoteItems(b).map((x,i)=>({t:stripNotePII(x.t),ts:x.ts,i})).filter(x=>x.t&&x.t.trim());
+    const items=campWriterItems(b).map((x,i)=>({t:stripNotePII(x.t),ts:x.ts,i})).filter(x=>x.t&&x.t.trim());
     const sorted=items.length&&items.every(x=>tm(x.ts)!=null)?[...items].sort((a,c)=>tm(a.ts)-tm(c.ts)||a.i-c.i):items;
     const notes=sorted.slice(-16).map(x=>({d:tm(x.ts)!=null?_vrDay(x.ts):"",t:x.t.slice(0,1200)}));
     const facts=[];
@@ -3058,8 +3127,9 @@ function SummarySheet({open,onClose,openHome,buyers,allBuyers,precomputed,agentN
     return {id:b.id,name:firstName(b.name),visits:b.visits||1,hasOffer:buyerHasOffer(b),notes,facts};
   };
   const campSig=p=>{ const str=JSON.stringify([p.name,p.visits,p.hasOffer,p.notes,p.facts]); let h=5381; for(let i=0;i<str.length;i++) h=((h<<5)+h+str.charCodeAt(i))|0; return String(openHome?.propertyId||"")+":"+p.id+":"+str.length+":"+h; };
-  // Only buyers with real notes get a written summary; a buyer with nothing noted keeps the plain line.
-  const campWants=b=>realNotesOf(b).length>0;
+  // Only buyers with real notes, or a reply by text the writer may read, get a written summary;
+  // a buyer with nothing noted keeps the plain line.
+  const campWants=b=>realNotesOf(b).length>0||smsThread(b).safe.some(x=>x.who==="buyer");
   const campDetail=b=>{ if(campWants(b)){ const t=aiLines.current[campSig(campAiPayload(b))]; if(t) return endDot(t); } return buyerDetail(b); };
 
   // Seed the chooser: honour a desktop table selection if one was passed, else everyone.
@@ -4241,8 +4311,12 @@ const campIsSysNote = t => CAMPAIGN_SYS_PATTERNS.some(re => re.test(t));
 const CAMP_KEEP_TAG = /^\s*\[(Offer|Bid registration)\]/i;
 function campNoteItems(buyer) {
   const out = [];
-  (buyer?.notes || []).forEach(n => {
+  (buyer?.notes || []).forEach((n, i) => {
     let t = String(n.text || "").replace(/\s+/g, " ").trim();
+    // A text-message transcript line (Bella's text or the buyer's reply) is a raw message, not
+    // an agent note: it never counts as one and is never pasted into a report. The summary
+    // writer reads the conversation through campWriterItems instead.
+    if (SMS_IN_RE.test(t) || SMS_OUT_RE.test(t)) return;
     // Strip a leading form-link-sent log prefix (e.g. "📝 Offer link sent …") but keep any
     // real note merged after it; a note that's ONLY that log then falls away below.
     t = t.replace(/^📝\s*/, "").replace(/^(offer|bid|contract|form)\s*link sent\b[.:,]?\s*/i, "").trim();
@@ -4252,12 +4326,42 @@ function campNoteItems(buyer) {
     // The buyer still shows up via the hasOffer flag; the terms are dropped here entirely.
     if (/^\s*\[(Offer|Bid registration)\]/i.test(t)) return;
     if (/^\s*\[[^\]]+\]/.test(t) && !CAMP_KEEP_TAG.test(t)) return; // non-allowlisted [tag] log → drop
-    if (t) out.push({ t, ts: n.ts || "" });
+    if (t) out.push({ t, ts: n.ts || "", i });
   });
   return out;
 }
 // The same notes as plain text (what every existing caller uses).
 function campCleanNotes(buyer) { return campNoteItems(buyer).map(x => x.t); }
+// What the summary writer reads for one buyer, oldest first: the agent's own notes as they are,
+// with the text conversation folded in where it happened as "Text messages" notes. Only the
+// part of the conversation before any offer (smsThread.safe), and only when the buyer actually
+// replied: our own unanswered texts are just a contact log.
+const _smsDay = ts => { try { return /^\d{4}-/.test(String(ts || "")) ? new Date(ts).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short", timeZone: "Australia/Melbourne" }) : ""; } catch (e) { return ""; } };
+function smsSegment(run) {
+  const clip = (s, n) => s.length > n ? s.slice(0, n).replace(/\s+\S*$/, "") + "..." : s;
+  const endDay = _smsDay(run[run.length - 1].ts);
+  let parts = run.map(x => ({ day: _smsDay(x.ts), s: (x.sms === "buyer" ? "Buyer replied: " : "We texted: ") + '"' + clip(x.t.replace(/"/g, "'"), x.sms === "buyer" ? 600 : 200) + '"' }));
+  // Day markers only where the day changes, so a conversation over a few days stays in order.
+  const join = ps => { let prev = endDay; return ps.map((p, k) => { const mark = p.day && p.day !== prev && (k > 0 || p.day !== endDay) ? "(" + p.day + ") " : ""; if (p.day) prev = p.day; return mark + p.s; }).join(" "); };
+  // The writer reads at most 1,200 characters of a note, so a long conversation keeps its latest part.
+  let dropped = false;
+  while (parts.length > 2 && join(parts).length > 1050) { parts = parts.slice(1); dropped = true; }
+  return { t: "Text messages with the buyer (our messages are context only). " + (dropped ? "Earlier messages left out. " : "") + join(parts), ts: run[run.length - 1].ts };
+}
+function campWriterItems(buyer) {
+  const tm = ts => { const v = /^\d{4}-/.test(String(ts || "")) ? new Date(ts).getTime() : NaN; return isNaN(v) ? null : v; };
+  const notes = campNoteItems(buyer);
+  const safe = smsThread(buyer).safe;
+  if (!safe.some(x => x.who === "buyer")) return notes.map(x => ({ t: x.t, ts: x.ts }));
+  const mixed = [...notes.map(x => ({ t: x.t, ts: x.ts, i: x.i })), ...safe.map(x => ({ sms: x.who, t: x.t, ts: x.ts, i: x.i }))];
+  const timed = mixed.every(x => tm(x.ts) != null);
+  mixed.sort((a, c) => (timed ? tm(a.ts) - tm(c.ts) : 0) || a.i - c.i);
+  const out = []; let run = [];
+  const flush = () => { if (run.length) { out.push(smsSegment(run)); run = []; } };
+  mixed.forEach(x => { if (x.sms) run.push(x); else { flush(); out.push({ t: x.t, ts: x.ts }); } });
+  flush();
+  return out;
+}
 // Strip any email address or phone number out of a note before it leaves the browser
 // for the vendor report prompt, genuine feedback stays, contact details never leak.
 const stripNotePII = t => String(t || "")
