@@ -10,7 +10,7 @@ import wordmark from "./assets/savvi-wordmark.png";
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v208-view-flag";
+const BUILD = "v209-assistant";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -6614,7 +6614,7 @@ const SV_MOBILE_CSS = `
 /* Bottom tab bar, a solid bar pinned flush to the bottom edge of the phone frame
    (#root is the positioned ancestor), spanning full width and filling the home-indicator
    safe area so it reads as part of the bottom of the screen, not floating above it. */
-.svm-tabbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));width:calc(100% - 32px);max-width:424px;z-index:60;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;padding:9px 6px;background:color-mix(in srgb, ${ESPRESSO} 90%, transparent);-webkit-backdrop-filter:blur(20px) saturate(1.3);backdrop-filter:blur(20px) saturate(1.3);border-radius:28px;box-shadow:0 10px 30px rgba(0,0,0,.3), inset 0 0 0 1px color-mix(in srgb, ${CREAM} 13%, transparent);}
+.svm-tabbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));width:calc(100% - 32px);max-width:424px;z-index:60;display:grid;grid-template-columns:repeat(6,1fr);align-items:center;padding:9px 6px;background:color-mix(in srgb, ${ESPRESSO} 90%, transparent);-webkit-backdrop-filter:blur(20px) saturate(1.3);backdrop-filter:blur(20px) saturate(1.3);border-radius:28px;box-shadow:0 10px 30px rgba(0,0,0,.3), inset 0 0 0 1px color-mix(in srgb, ${CREAM} 13%, transparent);}
 @media(min-width:760px){.svm-tabbar{max-width:560px;}}
 .svm-tabbar button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:5px 0 4px;background:none;border:none;color:${CREAM};opacity:.55;cursor:pointer;font-family:'Neue Haas Unica Pro',sans-serif;}
 .svm-tabbar button .ic{font-size:19px;line-height:1;}
@@ -7425,6 +7425,465 @@ function ChasePhone(){
 }
 
 // DEV-ONLY visual-preview bypass (?demo=mob). Stripped from production by import.meta.env.DEV.
+/* ══════════════════════════════════════════════════════════════
+   SAVVI ASSISTANT: the in-app chat (phone tab + desktop CRM tab).
+   One continuous conversation per person, kept on the server so it follows you between
+   phone and desktop. The assistant only READS the business, through your own sign-in.
+   When it does something, the app runs it right here through the same calls the buttons
+   use: notes, to-dos and follow-ups save straight away; a text or an email is a draft card
+   that goes only when you tap Send.
+   Look: matched to Luke's reference screenshot (17 Dec 2026), so it sits deliberately outside
+   the square-corner brand rules. Every colour is a --sva-* variable on .sva, so a Savvi-colour
+   version is a small change. The character is our own: a little apartment with window eyes.
+   ══════════════════════════════════════════════════════════════ */
+const ASST_BASE = API_BASE.replace(/\/webhook\/savvi-app$/,"/assistant");
+const ASST_NAME = "Savvi";
+// Dev harness (#mob) shows a canned conversation. "#mob-live" keeps the harness but talks to the real service.
+const _ASST_DEMO = import.meta.env.DEV && typeof window!=="undefined" && (window.location.hash||"").startsWith("#mob") && (window.location.hash||"").indexOf("live")<0;
+const ASST_TRY = ["What's on this week?","Who are my hottest buyers right now?","Who should I chase today?","What's on my to-do list?","How are we tracking against target?"];
+const ASST_BODY = "M32 5c2.1 0 4.2.7 5.9 2.1l16.6 13.3A12 12 0 0 1 59 29.8V47c0 6.6-5.4 12-12 12H17C10.4 59 5 53.6 5 47V29.8c0-3.7 1.7-7.1 4.5-9.4L26.1 7.1A9.4 9.4 0 0 1 32 5z";
+
+// The character. Flat layered shapes only (no gradient ids), so several can be on screen at once.
+function AsstFace({ size=64, mood="idle" }){
+  return <span className={"sva-face "+mood} style={{width:size,height:size}} aria-hidden="true">
+    <svg viewBox="0 0 64 64" width={size} height={size}>
+      <rect x="42.5" y="8.5" width="8" height="15" rx="3" fill="#EBD493"/>
+      <path d={ASST_BODY} fill="#F3DFA8"/>
+      <path d={ASST_BODY} fill="#FFF4D5" transform="translate(32 30) scale(.93) translate(-32 -32)"/>
+      <ellipse cx="23" cy="20" rx="9" ry="5.5" fill="#FFFFFF" opacity=".6" transform="rotate(-38 23 20)"/>
+      <g className="eyes"><rect x="21.6" y="30.5" width="6.4" height="11.5" rx="3.2" fill="#311E10"/><rect x="36" y="30.5" width="6.4" height="11.5" rx="3.2" fill="#311E10"/></g>
+    </svg>
+  </span>;
+}
+// One-colour version for tab bars and nav (eyes are cut out of the shape).
+function AsstGlyph({ size=19 }){
+  return <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" style={{display:"block"}}>
+    <path fill="currentColor" fillRule="evenodd" d={ASST_BODY+" M21.6 33.7a3.2 3.2 0 0 1 6.4 0v5.1a3.2 3.2 0 0 1-6.4 0z M36 33.7a3.2 3.2 0 0 1 6.4 0v5.1a3.2 3.2 0 0 1-6.4 0z"}/>
+  </svg>;
+}
+
+// Replies use a small, safe subset of formatting: bold, bullets, links, tappable mobiles.
+function asstInline(str,kp){
+  const out=[]; const re=/\*\*([^*\n]+)\*\*|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>"')\]]+)|`([^`\n]+)`|((?:\+61 ?4|\b04)\d{2} ?\d{3} ?\d{3})\b/g;
+  let m,last=0,i=0;
+  while((m=re.exec(str))){
+    if(m.index>last) out.push(str.slice(last,m.index));
+    const k=kp+"-"+(i++);
+    if(m[1]!=null) out.push(<b key={k}>{m[1]}</b>);
+    else if(m[2]!=null) out.push(<a key={k} href={m[3]} target="_blank" rel="noopener noreferrer">{m[2]}</a>);
+    else if(m[4]!=null){ let u=m[4], tail=""; const t=/[.,;:!?]+$/.exec(u); if(t){ tail=t[0]; u=u.slice(0,u.length-tail.length); }
+      let lab=u.replace(/^https?:\/\/(www\.)?/,""); if(lab.length>34) lab=lab.slice(0,32)+"…";
+      out.push(<a key={k} href={u} target="_blank" rel="noopener noreferrer">{lab}</a>); if(tail) out.push(tail); }
+    else if(m[5]!=null) out.push(<code key={k}>{m[5]}</code>);
+    else if(m[6]!=null) out.push(<a key={k} href={"tel:"+m[6].replace(/\s/g,"")}>{m[6]}</a>);
+    last=m.index+m[0].length;
+  }
+  if(last<str.length) out.push(str.slice(last));
+  return out;
+}
+function AsstText({ text }){
+  const blocks=[]; let para=[], list=null;
+  const flushP=()=>{ if(para.length){ blocks.push({t:"p",lines:para}); para=[]; } };
+  const flushL=()=>{ if(list){ blocks.push(list); list=null; } };
+  String(text||"").split("\n").forEach(raw=>{
+    const line=raw.replace(/\s+$/,"");
+    if(!line.trim()){ flushP(); flushL(); return; }
+    const b=/^\s*[-•*]\s+(.*)$/.exec(line), n=/^\s*\d+[.)]\s+(.*)$/.exec(line), h=/^\s*#{1,4}\s+(.*)$/.exec(line);
+    if(b||n){ flushP(); const kind=b?"ul":"ol"; if(!list||list.t!==kind){ flushL(); list={t:kind,items:[]}; } list.items.push(b?b[1]:n[1]); return; }
+    flushL();
+    if(h){ flushP(); blocks.push({t:"h",lines:[h[1].replace(/\*\*/g,"")]}); return; }
+    para.push(line);
+  });
+  flushP(); flushL();
+  return <>{blocks.map((bl,i)=> bl.t==="p" ? <p key={i}>{bl.lines.map((l,j)=><Fragment key={j}>{j>0&&<br/>}{asstInline(l,i+"-"+j)}</Fragment>)}</p>
+    : bl.t==="h" ? <p key={i}><b>{bl.lines[0]}</b></p>
+    : bl.t==="ul" ? <ul key={i}>{bl.items.map((x,j)=><li key={j}>{asstInline(x,i+"-"+j)}</li>)}</ul>
+    : <ol key={i}>{bl.items.map((x,j)=><li key={j}>{asstInline(x,i+"-"+j)}</li>)}</ol>)}</>;
+}
+
+async function asstPost(path, body){
+  const r=await fetch(ASST_BASE+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:SESSION_TOKEN,...(body||{})})});
+  let j=null; try{ j=await r.json(); }catch(e){}
+  return j||{ok:false,error:"http_"+r.status};
+}
+// The reply arrives as a stream of small events (words, a status line, action cards, then "done").
+async function asstStream(body,onEvent){
+  const res=await fetch(ASST_BASE+"/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:SESSION_TOKEN,...body})});
+  if(!res.ok){ let code="http_"+res.status; try{ const j=await res.json(); if(j&&j.error) code=j.error; }catch(e){} const err=new Error(code); err.code=code; throw err; }
+  const feed=(block)=>{ block.split("\n").forEach(line=>{ if(line.indexOf("data: ")===0){ try{ onEvent(JSON.parse(line.slice(6))); }catch(e){} } }); };
+  if(!res.body||!res.body.getReader){ (await res.text()).split("\n\n").forEach(feed); return; }
+  const reader=res.body.getReader(); const dec=new TextDecoder(); let buf="";
+  for(;;){
+    const {done,value}=await reader.read(); if(done) break;
+    buf+=dec.decode(value,{stream:true});
+    let i; while((i=buf.indexOf("\n\n"))>=0){ feed(buf.slice(0,i)); buf=buf.slice(i+2); }
+  }
+  if(buf.trim()) feed(buf);
+}
+// A photo is shrunk on the phone before it is sent (max 1568px, JPEG).
+async function asstShrink(file){
+  const url=URL.createObjectURL(file);
+  try{
+    const img=await new Promise((res,rej)=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=rej; im.src=url; });
+    const sc=Math.min(1,1568/Math.max(img.naturalWidth,img.naturalHeight));
+    const c=document.createElement("canvas"); c.width=Math.max(1,Math.round(img.naturalWidth*sc)); c.height=Math.max(1,Math.round(img.naturalHeight*sc));
+    c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+    const d=c.toDataURL("image/jpeg",0.85);
+    return { data:d.split(",")[1], mediaType:"image/jpeg", preview:d };
+  } finally{ URL.revokeObjectURL(url); }
+}
+// Runs one action through the app's own, existing calls (so every rule the buttons obey applies).
+async function asstDo(a,p,agentName){
+  if(_ASST_DEMO){ await new Promise(r=>setTimeout(r,600)); return true; }
+  const stamp=(t)=>new Date().toISOString()+"\t"+(AGENT_FULL[agentName]||agentName||"")+"\t"+t;
+  const ok=(r)=>!!(r&&r.ok);
+  switch(a.type){
+    case "add_todo": return ok(await call("addTodo",{ text:p.text, kind:"manual", ...(p.date?{forDate:p.date}:{}) }));
+    case "add_followup": return ok(await call("addTodo",{ kind:"followup", name:p.name, mobile:p.mobile, sub:p.sub, contactId:p.contactId, forDate:p.date }));
+    case "add_buyer_note": return p.inspectionId ? !!(await Attio.updateInspection(p.inspectionId,{notes:stamp(p.text)})) : ok(await call("addPersonNote",{ contactId:p.contactId, text:p.text, title:"Note" }));
+    case "chase_note": return ok(await call("addChaseNote",{ id:p.id, kind:p.kind||"note", body:p.body }));
+    case "chase_followup": return ok(await call("setAppraisalFollowup",{ id:p.id, nextFollowupAt:new Date(p.date+"T09:00:00").getTime(), nextFollowupNote:p.note||"" }));
+    case "send_sms": { const r=await MM.sendMessage({ toPhone:p.toPhone, message:p.message, agent:agentName }); if(ok(r)&&p.inspectionId) Attio.updateInspection(p.inspectionId,{notes:stamp(`Text sent: "${p.message}"`)}).catch(()=>{}); return ok(r); }
+    case "send_email": { const r=await call("sendEmail",{ toEmail:p.toEmail, subject:p.subject, body:p.body }); if(ok(r)&&p.inspectionId) Attio.updateInspection(p.inspectionId,{notes:stamp(`Emailed "${p.subject}": ${p.body}`)}).catch(()=>{}); return ok(r); }
+    default: return false;
+  }
+}
+const _asstWait=(ms)=>new Promise(r=>setTimeout(r,ms));
+const _asstDemoTurns=()=>[
+  { id:"dm1", ts:Date.now()-3600000, user:"Remind me to call Priya on Friday about the styling quote", assistant:"Done. There's a follow-up with **Priya** on your list for **Fri 18 Dec**.",
+    actions:[{id:"dma1",type:"add_followup",mode:"auto",status:"done",title:"Follow-up with Priya",lines:["Call about the styling quote","Due Fri 18 Dec"],params:{}}] },
+  { id:"dm2", ts:Date.now()-1800000, user:"How does a cooling off period work in Victoria?", assistant:"A buyer who signs a private sale contract usually gets **3 clear business days** to change their mind. If they pull out, the vendor keeps **$100 or 0.2% of the price**, whichever is more.\n\nIt doesn't apply at auction, or within 3 business days either side of one.", actions:[] },
+];
+async function asstDemoStream(q,onEv){
+  const id="dm"+Date.now(); onEv({type:"start",turnId:id}); await _asstWait(500);
+  onEv({type:"status",text:"Looking in the CRM"}); await _asstWait(1100);
+  const sms=/text|sms/i.test(q), todo=/remind|to-?do/i.test(q);
+  const ans= sms ? "Here's a draft for **Priya**. Have a look and send it when you're happy."
+    : todo ? "Done. That's on your list for **Fri 18 Dec**."
+    : "**5/27 Oxley Road** has 3 hot buyers:\n\n- **Priya Nair**: second inspection booked, asked for the contract\n- **Michael**: finance approved to $760k\n- **Raf**: waiting on a strata report\n\nPriya is the closest to an offer. Her mobile is 0400 000 001.";
+  const acts= sms ? [{id:"da"+id,type:"send_sms",mode:"confirm",status:"pending",title:"Text Priya",lines:[],params:{toPhone:"0400 000 001",name:"Priya Nair",message:"Hi Priya, the contract for 5/27 Oxley Road is ready. I'll send it through this afternoon. Any questions, just call.\n\nLuke"}}]
+    : todo ? [{id:"da"+id,type:"add_todo",mode:"auto",status:"pending",title:"Add to your to-do list",lines:["Call the plumber about the Oxley Road tap","Due Fri 18 Dec"],params:{text:"Call the plumber about the Oxley Road tap",date:"2026-12-18"}}] : [];
+  for(const a of acts){ onEv({type:"action",action:a}); await _asstWait(250); }
+  for(const w of ans.split(/(\s+)/)){ onEv({type:"delta",text:w}); await _asstWait(24); }
+  onEv({type:"done",turn:{id,ts:Date.now(),user:q,assistant:ans,actions:acts}});
+}
+
+const _ASST_ICON={
+  check:<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4.5 12.5l5 5 10-11"/></svg>,
+  sms:<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3.5c-5 0-9 3.5-9 7.9 0 2.3 1.1 4.3 2.9 5.8-.2 1.2-.8 2.4-1.8 3.3 1.9-.1 3.6-.8 4.9-1.8.9.3 1.9.4 3 .4 5 0 9-3.5 9-7.7S17 3.5 12 3.5z"/></svg>,
+  mail:<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7.5l8 6 8-6"/></svg>,
+};
+function AsstCard({ a, st, fromHistory, onRun, onCancel, onOpen }){
+  const status=(st&&st.status)||a.status||"pending";
+  const p=(st&&st.params)||a.params||{};
+  const sms=a.type==="send_sms";
+  const [msg,setMsg]=useState(sms?(p.message||""):(p.body||"")); const [subj,setSubj]=useState(p.subject||"");
+  if(a.mode==="link") return <button className="sva-linkbtn" onClick={()=>onOpen(p.contactId)}>{a.title} ›</button>;
+  if(a.mode==="confirm"){
+    const open=status==="pending"||status==="failed";
+    const label={pending:"Draft",running:"Sending…",sent:"Sent",failed:"Not sent",dismissed:"Cancelled"}[status]||"Draft";
+    const nm=String(p.name||"").split(" ")[0]; const to=sms?p.toPhone:p.toEmail;
+    return <div className={"sva-card"+(status==="dismissed"?" off":"")}>
+      <div className="sva-card-h">{sms?_ASST_ICON.sms:_ASST_ICON.mail}<span className="sva-tt">{a.title}</span><span className="sva-st">· {label}</span></div>
+      <div className="sva-card-to">{nm&&nm!==to?nm+" · ":""}{to}</div>
+      {open ? <>
+        {!sms&&<input className="sva-card-in" value={subj} onChange={e=>setSubj(e.target.value)} aria-label="Subject" placeholder="Subject"/>}
+        <textarea className="sva-card-ta" value={msg} onChange={e=>setMsg(e.target.value)} rows={Math.min(10,Math.max(3,Math.ceil(msg.length/34)+(msg.match(/\n/g)||[]).length))} aria-label={sms?"Message":"Email"}/>
+        {status==="failed"&&<div className="sva-card-err">That didn't go. Check the details and try again.</div>}
+        <div className="sva-card-btns">
+          <button className="sva-btn go" disabled={!msg.trim()||(!sms&&!subj.trim())} onClick={()=>onRun(sms?{...p,message:msg.trim()}:{...p,subject:subj.trim(),body:msg.trim()})}>{status==="failed"?"Try again":"Send"}</button>
+          <button className="sva-btn no" onClick={onCancel}>Cancel</button>
+        </div>
+      </> : status==="dismissed" ? null : <div className="sva-card-b">{!sms&&subj?<b>{subj}{"\n"}</b>:null}{msg}</div>}
+    </div>;
+  }
+  const notRun=status==="pending"&&fromHistory;
+  const label= status==="done"?"Saved" : status==="failed"?"Didn't save" : notRun?"Not saved" : "Saving…";
+  return <div className="sva-card">
+    <div className="sva-card-h">{_ASST_ICON.check}<span className="sva-tt">{a.title}</span><span className="sva-st">· {label}</span></div>
+    {(a.lines||[]).length>0&&<div className="sva-card-b">{a.lines.join("\n")}</div>}
+    {(status==="failed"||notRun)&&<div className="sva-card-btns"><button className="sva-btn go" onClick={()=>onRun(p)}>{notRun?"Save now":"Try again"}</button></div>}
+  </div>;
+}
+
+function SavviAssistant({ variant, agentName, active, onOpenContact }){
+  const desk=variant==="desk";
+  const first=(agentName||"").split(" ")[0]||"";
+  const [turns,setTurns]=useState(null);          // null while the conversation loads
+  const [live,setLive]=useState(null);            // the message being answered right now
+  const [text,setText]=useState(""); const [img,setImg]=useState(null);
+  const [note,setNote]=useState("");              // a one-line problem shown above the input
+  const [menu,setMenu]=useState(false); const [askClear,setAskClear]=useState(false);
+  const [acts,setActs]=useState({});              // action id -> what happened to it on this device
+  const [listening,setListening]=useState(false); const [micOff,setMicOff]=useState(false);
+  const root=useRef(null), sc=useRef(null), ta=useRef(null), fileIn=useRef(null), rec=useRef(null);
+  const busy=useRef(false), near=useRef(true), saved=useRef(new Set()), queue=useRef([]), inflight=useRef(new Set());
+  const SR=typeof window!=="undefined" ? (window.SpeechRecognition||window.webkitSpeechRecognition) : null;
+  const micOk=!!SR && !micOff && !(typeof navigator!=="undefined" && navigator.standalone===true);
+
+  const load=useCallback(async()=>{
+    if(_ASST_DEMO){ setTurns(t=>t||_asstDemoTurns()); return; }
+    try{ const j=await asstPost("/history",{});
+      if(j&&j.ok){ (j.turns||[]).forEach(t=>saved.current.add(t.id)); setTurns(j.turns||[]); setNote(n=>n==="load"||n==="auth"?"":n); }
+      else { setTurns(t=>t||[]); setNote(j&&j.error==="unauthorized"?"auth":"load"); }
+    }catch(e){ setTurns(t=>t||[]); setNote("load"); }
+  },[]);
+  useEffect(()=>{ load(); },[load]);
+  // Coming back to the tab picks up anything said on the other device.
+  const wasActive=useRef(active);
+  useEffect(()=>{ if(active&&!wasActive.current&&!busy.current) load(); wasActive.current=active; },[active,load]);
+
+  const toEnd=()=>{ const el=sc.current; if(el) el.scrollTop=el.scrollHeight; };
+  useEffect(()=>{ if(near.current) toEnd(); },[turns,live,acts]);
+  useEffect(()=>{ if(active){ near.current=true; toEnd(); if(desk&&ta.current) ta.current.focus(); } },[active,desk]);
+  useEffect(()=>{ const el=ta.current; if(!el) return; el.style.height="auto"; el.style.height=Math.min(132,el.scrollHeight)+"px"; },[text,active]);
+  // Phone keyboard: keep the input sitting on top of it, and tuck the tab bar away while typing.
+  useEffect(()=>{
+    if(desk||!active) return; const vv=window.visualViewport; if(!vv) return;
+    const fit=()=>{ const el=root.current; if(!el) return; const kb=(window.innerHeight-vv.height)>140;
+      el.classList.toggle("kb",kb); document.body.classList.toggle("sva-kb",kb);
+      if(kb){ el.style.height=vv.height+"px"; el.style.bottom="auto"; el.style.transform="translateY("+vv.offsetTop+"px)"; if(near.current) toEnd(); }
+      else { el.style.height=""; el.style.bottom=""; el.style.transform=""; } };
+    fit(); vv.addEventListener("resize",fit); vv.addEventListener("scroll",fit);
+    return ()=>{ vv.removeEventListener("resize",fit); vv.removeEventListener("scroll",fit); document.body.classList.remove("sva-kb"); const el=root.current; if(el){ el.classList.remove("kb"); el.style.height=""; el.style.bottom=""; el.style.transform=""; } };
+  },[desk,active]);
+
+  const report=(turnId,actionId,status,params)=>{
+    if(_ASST_DEMO||!turnId) return;
+    const item={turnId,actionId,status,...(params?{params}:{})};
+    if(saved.current.has(turnId)) asstPost("/action",item).catch(()=>{}); else queue.current.push(item);
+  };
+  const runAction=async(a,turnId,params)=>{
+    if(inflight.current.has(a.id)) return; inflight.current.add(a.id);
+    const p=params||a.params||{};
+    setActs(m=>({...m,[a.id]:{status:"running",params:p}}));
+    let ok=false; try{ ok=await asstDo(a,p,agentName); }catch(e){ ok=false; }
+    inflight.current.delete(a.id);
+    const st=ok?(a.mode==="confirm"?"sent":"done"):"failed";
+    setActs(m=>({...m,[a.id]:{status:st,params:p}}));
+    report(turnId,a.id,st,a.mode==="confirm"?p:undefined);
+  };
+  const cancelAction=(a,turnId)=>{ setActs(m=>({...m,[a.id]:{status:"dismissed",params:a.params}})); report(turnId,a.id,"dismissed"); };
+
+  const send=async(preset)=>{
+    const q=String(preset!=null?preset:text).trim();
+    if((!q&&!img)||busy.current) return;
+    busy.current=true; setNote(""); setMenu(false);
+    const image=img; if(preset==null) setText(""); setImg(null);
+    near.current=true; let tid=null;
+    setLive({ user:q||"What is in this photo?", preview:image?image.preview:null, text:"", status:"", actions:[], seen:false });
+    let fin=null;
+    const onEv=(ev)=>{
+      if(ev.type==="start"){ tid=ev.turnId; setLive(l=>l&&{...l,id:ev.turnId,seen:true}); }
+      else if(ev.type==="status") setLive(l=>l&&{...l,status:ev.text});
+      else if(ev.type==="delta") setLive(l=>l&&{...l,text:l.text+ev.text,status:""});
+      else if(ev.type==="retext") setLive(l=>l&&{...l,text:ev.text});
+      else if(ev.type==="action"){ setLive(l=>l&&{...l,actions:[...l.actions,ev.action]}); if(ev.action.mode==="auto") runAction(ev.action,tid); }
+      else if(ev.type==="done") fin=ev.turn;
+    };
+    try{
+      if(_ASST_DEMO) await asstDemoStream(q,onEv);
+      else await asstStream({ message:q, device:desk?"desk":"phone", ...(image?{image:{data:image.data,mediaType:image.mediaType}}:{}) },onEv);
+      if(fin){
+        saved.current.add(fin.id);
+        setTurns(t=>[...(t||[]),{...fin,preview:image?image.preview:null}]); setLive(null);
+        const q2=queue.current; queue.current=[]; q2.forEach(it=>{ if(it.turnId===fin.id) asstPost("/action",it).catch(()=>{}); else queue.current.push(it); });
+      } else { setLive(null); setNote("cut"); setTimeout(load,4000); setTimeout(load,25000); }
+    }catch(e){
+      const code=(e&&e.code)||"";
+      setLive(null); if(preset==null) setText(q); if(image) setImg(image);
+      setNote(code==="unauthorized"?"auth":code==="busy"?"busy":code==="slow_down"?"slow":code==="too_large"?"big":"net");
+    } finally{ busy.current=false; }
+  };
+  const clearChat=async()=>{
+    setMenu(false); setAskClear(false);
+    if(!_ASST_DEMO){ const j=await asstPost("/clear",{}).catch(()=>null); if(!j||!j.ok){ setNote("net"); return; } }
+    setTurns([]); setActs({}); setNote("");
+  };
+  const pickPhoto=async(e)=>{ const f=e.target.files&&e.target.files[0]; e.target.value=""; if(!f) return; try{ setImg(await asstShrink(f)); }catch(err){ setNote("photo"); } };
+  const toggleMic=()=>{
+    if(listening){ try{ rec.current&&rec.current.stop(); }catch(e){} return; }
+    try{
+      const r=new SR(); rec.current=r; const base=text?text.replace(/\s*$/," "):"";
+      r.lang="en-AU"; r.interimResults=true; r.continuous=false;
+      r.onresult=(e)=>{ let s=""; for(let i=0;i<e.results.length;i++) s+=e.results[i][0].transcript; setText(base+s); };
+      r.onend=()=>setListening(false);
+      r.onerror=(e)=>{ setListening(false); if(e&&(e.error==="not-allowed"||e.error==="service-not-allowed")){ setMicOff(true); setNote("mic"); } };
+      r.start(); setListening(true);
+    }catch(e){ setListening(false); setMicOff(true); }
+  };
+
+  const NOTES={ load:"Couldn't load the conversation. Check your connection.", net:"That didn't send. Check your connection and try again.", cut:"Lost the connection part way. The reply will show here shortly.",
+    auth:"Your sign-in has expired. Sign in again, then come back here.", busy:"Still working on your last message.", slow:"That's a lot of messages in an hour. Give it a few minutes.",
+    big:"That photo is too large to send.", photo:"Couldn't read that photo.", mic:"The microphone is blocked here. Use the one on your keyboard." };
+  const mood=live?(live.text?"talk":"think"):"idle";
+  const list=turns||[];
+  const all=live?[...list,{...live,id:live.id||"live",_live:true}]:list;
+  const lastId=all.length?all[all.length-1].id:null;
+  const canSend=(!!text.trim()||!!img)&&!live;
+
+  return <div className={"sva "+(desk?"desk":"phone")} ref={root}>
+    <style>{ASST_CSS}</style>
+    <div className="sva-col">
+      <div className="sva-head">
+        <button className="sva-hbtn l" aria-label="Menu" onClick={()=>{ setAskClear(false); setMenu(m=>!m); }}>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 9h8M4 15.5h7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"/><circle cx="17.2" cy="8.6" r="3.1" fill="var(--sva-blue)"/></svg>
+        </button>
+        <div className="sva-id"><AsstFace size={desk?60:66} mood={mood}/><div className="sva-name">{ASST_NAME}</div></div>
+        <button className="sva-hbtn r" aria-label="New chat" onClick={()=>{ setMenu(true); setAskClear(true); }}>
+          <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 4.5H7.5a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h9a3 3 0 0 0 3-3V13"/><path d="M17.4 3.6a1.9 1.9 0 0 1 2.7 2.7L12.6 13.8l-3.1.7.7-3.1z"/></svg>
+        </button>
+      </div>
+      {menu&&<><div className="sva-menu-bg" onClick={()=>{ setMenu(false); setAskClear(false); }}/>
+        <div className={"sva-menu"+(askClear?" r":"")}>
+          {askClear ? <>
+            <div className="sva-q">Start a new chat? {ASST_NAME} will forget this conversation.</div>
+            <div className="sva-card-btns"><button className="sva-btn go" onClick={clearChat}>Start new</button><button className="sva-btn no" onClick={()=>{ setMenu(false); setAskClear(false); }}>Keep it</button></div>
+          </> : <>
+            <h4>Things to try</h4>
+            {ASST_TRY.map(s=><button key={s} onClick={()=>send(s)}>{s}</button>)}
+            <hr/>
+            <button className="warn" onClick={()=>setAskClear(true)}>Start a new chat</button>
+          </>}
+        </div></>}
+      <div className="sva-scroll" ref={sc} onScroll={()=>{ const el=sc.current; if(el) near.current=(el.scrollHeight-el.scrollTop-el.clientHeight)<140; }}>
+        <div className="sva-sp"/>
+        {turns===null&&<div className="sva-wait"><span className="sva-dots"><i/><i/><i/></span></div>}
+        {turns!==null&&list.length===0&&!live&&<>
+          <div className="sva-a"><p>Hi{first?" "+first:""}. Ask me anything, or tell me what you need done.</p><p>I can look up buyers, listings, opens, contracts, your chase list and targets, add notes, to-dos and follow-ups, and draft texts and emails for you to send.</p></div>
+          <div className="sva-chips">{ASST_TRY.slice(0,4).map(s=><button key={s} className="sva-chip" onClick={()=>send(s)}>{s}</button>)}</div>
+        </>}
+        {all.map(t=><Fragment key={t.id}>
+          <div className="sva-u">{t.preview?<img src={t.preview} alt=""/>:t.hadImage?<span className="sva-ph">Photo</span>:null}{t.user}</div>
+          {t.id===lastId&&(!t._live||t.seen)&&<div className="sva-seen">Seen</div>}
+          {(t.actions||[]).map(a=><AsstCard key={a.id} a={a} st={acts[a.id]} fromHistory={!t._live} onRun={(p)=>runAction(a,t._live?live.id:t.id,p)} onCancel={()=>cancelAction(a,t._live?live.id:t.id)} onOpen={(cid)=>{ if(cid&&onOpenContact) onOpenContact(cid); }}/>)}
+          {t._live ? <>
+            {t.text&&<div className="sva-a"><AsstText text={t.text}/></div>}
+            {(!t.text||t.status)&&<div className="sva-wait"><span className="sva-dots"><i/><i/><i/></span>{t.status&&<span>{t.status}</span>}</div>}
+          </> : <div className={"sva-a"+(t.error?" err":"")}><AsstText text={t.assistant}/></div>}
+        </Fragment>)}
+      </div>
+      <div className="sva-inbar">
+        {note&&<div className="sva-note">{NOTES[note]||NOTES.net}{note==="load"&&<button onClick={load}>Retry</button>}</div>}
+        {img&&<div className="sva-thumb"><img src={img.preview} alt=""/><button aria-label="Remove photo" onClick={()=>setImg(null)}>×</button></div>}
+        <div className="sva-in">
+          <button className="sva-ibtn" aria-label="Add a photo" onClick={()=>fileIn.current&&fileIn.current.click()}>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <input ref={fileIn} type="file" accept="image/*" style={{display:"none"}} onChange={pickPhoto}/>
+          <textarea ref={ta} className="sva-ta" rows={1} value={text} placeholder={"Message "+ASST_NAME} aria-label={"Message "+ASST_NAME}
+            onChange={e=>setText(e.target.value)}
+            onKeyDown={e=>{ if(e.key==="Enter"&&!e.shiftKey&&desk&&!(e.nativeEvent&&e.nativeEvent.isComposing)){ e.preventDefault(); send(); } }}/>
+          {(text.trim()||img||!micOk) ? <button className="sva-ibtn sva-go" aria-label="Send" disabled={!canSend} onClick={()=>send()}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg>
+            </button>
+          : <button className={"sva-ibtn"+(listening?" rec":"")} aria-label={listening?"Stop listening":"Dictate"} onClick={toggleMic}>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
+            </button>}
+        </div>
+      </div>
+    </div>
+  </div>;
+}
+
+const ASST_CSS = `
+.sva{--sva-bg:#FBFBFC;--sva-tint:#E6F1FE;--sva-blue:#4AA3F7;--sva-blue-d:#2284E8;--sva-ink:#111317;--sva-mute:#8E9199;--sva-bubble:#F2F2F3;--sva-card:#E7F3FD;--sva-card-ink:#3B6F99;--sva-card-h:#2E6893;--sva-line:#E4E5E9;
+  font-family:var(--font-sans,'Neue Haas Unica Pro',-apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif);color:var(--sva-ink);letter-spacing:0;
+  background:radial-gradient(130% 55% at 62% -6%, var(--sva-tint) 0%, rgba(230,241,254,0) 62%), var(--sva-bg);
+  display:flex;flex-direction:column;overflow:hidden;-webkit-font-smoothing:antialiased;text-align:left;}
+.sva *{box-sizing:border-box;}
+.sva.phone{position:absolute;left:0;right:0;top:0;bottom:0;z-index:2;}
+.sva.desk{flex:1;min-width:0;min-height:0;position:relative;}
+.sva-col{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;position:relative;}
+.sva.desk .sva-col{max-width:820px;margin:0 auto;}
+.sva.desk .sva-head::before{background:none;}
+
+.sva-head{position:absolute;top:0;left:0;right:0;z-index:4;height:calc(env(safe-area-inset-top,0px) + 112px);pointer-events:none;}
+.sva-head::before{content:"";position:absolute;inset:0;background:linear-gradient(to bottom, rgba(244,248,254,.94) 0%, rgba(247,249,253,.8) 58%, rgba(251,251,252,0) 100%);-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);-webkit-mask-image:linear-gradient(to bottom,#000 62%,transparent);mask-image:linear-gradient(to bottom,#000 62%,transparent);}
+.sva-hbtn{position:absolute;top:calc(env(safe-area-inset-top,0px) + 14px);width:46px;height:46px;border-radius:50%;background:#fff;border:1px solid var(--sva-line);box-shadow:0 3px 12px rgba(28,45,80,.08);display:flex;align-items:center;justify-content:center;color:var(--sva-ink);cursor:pointer;pointer-events:auto;padding:0;-webkit-tap-highlight-color:transparent;}
+.sva-hbtn.l{left:16px;} .sva-hbtn.r{right:16px;}
+.sva-hbtn:active{transform:scale(.96);}
+.sva-id{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 6px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;}
+.sva-name{position:relative;z-index:1;margin-top:-10px;padding:8px 19px;border-radius:999px;background:#fff;border:1px solid var(--sva-line);box-shadow:0 3px 12px rgba(28,45,80,.08);font-size:16px;font-weight:700;line-height:1.15;color:var(--sva-ink);}
+.sva-face{display:block;position:relative;z-index:2;filter:drop-shadow(0 5px 8px rgba(122,96,36,.22));animation:svaFloat 4.6s ease-in-out infinite;}
+.sva-face svg{display:block;}
+.sva-face .eyes{transform-box:fill-box;transform-origin:center;animation:svaBlink 5.2s infinite;}
+.sva-face.think .eyes{animation:svaLook 1.5s ease-in-out infinite;}
+.sva-face.talk{animation:svaBob .95s ease-in-out infinite;}
+@keyframes svaFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+@keyframes svaBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2.5px)}}
+@keyframes svaBlink{0%,92%,100%{transform:scaleY(1)}95.5%{transform:scaleY(.1)}}
+@keyframes svaLook{0%,100%{transform:translateX(-2.6px)}50%{transform:translateX(2.6px)}}
+
+.sva-scroll{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:calc(env(safe-area-inset-top,0px) + 118px) 14px 10px;display:flex;flex-direction:column;gap:8px;}
+.sva.desk .sva-scroll{padding:124px 20px 12px;}
+.sva-scroll>*{flex-shrink:0;}
+.sva-sp{flex:1 0 0;min-height:0;}
+.sva-u{align-self:flex-end;max-width:82%;background:var(--sva-blue);color:#fff;border-radius:26px;padding:12px 18px;font-size:17px;line-height:1.36;white-space:pre-wrap;overflow-wrap:anywhere;}
+.sva-u img{display:block;max-width:100%;max-height:220px;border-radius:14px;margin:2px 0 8px;}
+.sva-u .sva-ph{display:block;font-size:13px;opacity:.8;margin-bottom:2px;}
+.sva-seen{align-self:flex-end;margin:-3px 16px 2px 0;font-size:12.5px;color:var(--sva-mute);}
+.sva-a{align-self:flex-start;max-width:88%;background:var(--sva-bubble);color:var(--sva-ink);border-radius:26px;padding:13px 18px;font-size:17px;line-height:1.38;overflow-wrap:anywhere;}
+.sva-a p{margin:0 0 .8em;} .sva-a ul,.sva-a ol{margin:0 0 .8em;padding-left:1.2em;} .sva-a li{margin:.2em 0;}
+.sva-a>:last-child{margin-bottom:0;}
+.sva-a b{font-weight:700;} .sva-a a{color:var(--sva-blue-d);text-decoration:none;font-weight:500;}
+.sva-a code{font-family:ui-monospace,Menlo,monospace;font-size:.9em;background:rgba(0,0,0,.06);padding:1px 5px;border-radius:6px;}
+.sva-a.err{background:#FDECEA;color:#8A2A22;}
+.sva.desk .sva-u,.sva.desk .sva-a{font-size:15.5px;} .sva.desk .sva-a{max-width:78%;} .sva.desk .sva-u{max-width:70%;}
+.sva-wait{align-self:flex-start;display:flex;align-items:center;gap:10px;min-height:46px;background:var(--sva-bubble);border-radius:26px;padding:12px 18px;font-size:15px;color:var(--sva-mute);}
+.sva-dots{display:inline-flex;gap:4px;} .sva-dots i{display:block;width:7px;height:7px;border-radius:50%;background:#A9ACB4;animation:svaDot 1.2s infinite ease-in-out;}
+.sva-dots i:nth-child(2){animation-delay:.15s;} .sva-dots i:nth-child(3){animation-delay:.3s;}
+@keyframes svaDot{0%,60%,100%{transform:translateY(0);opacity:.45}30%{transform:translateY(-4px);opacity:1}}
+
+.sva-card{align-self:flex-end;width:88%;max-width:500px;background:var(--sva-card);color:var(--sva-card-ink);border-radius:26px;padding:14px 18px;font-size:16px;line-height:1.38;}
+.sva-card.off{opacity:.6;}
+.sva-card-h{display:flex;align-items:center;gap:8px;font-weight:700;color:var(--sva-card-h);} .sva-card-h svg{flex-shrink:0;}
+.sva-card-h .sva-tt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} .sva-card-h .sva-st{font-weight:400;color:#7BA8CA;white-space:nowrap;}
+.sva-card-b{margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere;}
+.sva-card-to{margin-top:3px;font-size:14px;color:#6A99BD;}
+.sva-card-in,.sva-card-ta{display:block;width:100%;margin-top:8px;border:1px solid #CBE0F3;background:#fff;border-radius:14px;padding:10px 12px;font:inherit;font-size:16px;line-height:1.36;color:var(--sva-ink);outline:none;resize:none;}
+.sva-card-in:focus,.sva-card-ta:focus{border-color:var(--sva-blue);}
+.sva-card-btns{display:flex;gap:8px;margin-top:10px;}
+.sva-card-err{margin-top:8px;font-size:14px;color:#A2352B;}
+.sva-btn{border:none;border-radius:999px;padding:10px 20px;font:inherit;font-size:15px;font-weight:700;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.sva-btn.go{background:var(--sva-blue);color:#fff;} .sva-btn.go:disabled{opacity:.45;cursor:default;} .sva-btn.no{background:rgba(255,255,255,.8);color:var(--sva-card-h);}
+.sva-linkbtn{align-self:flex-start;border:1px solid var(--sva-line);background:#fff;border-radius:999px;padding:10px 16px;font:inherit;font-size:15px;font-weight:600;color:var(--sva-blue-d);cursor:pointer;box-shadow:0 2px 8px rgba(28,45,80,.05);}
+.sva-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px;}
+.sva-chip{border:none;background:var(--sva-card);color:var(--sva-card-h);border-radius:999px;padding:10px 15px;font:inherit;font-size:15px;font-weight:600;cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent;}
+
+.sva-inbar{flex-shrink:0;padding:6px 14px calc(env(safe-area-inset-bottom,0px) + 82px);}
+.sva.desk .sva-inbar{padding:8px 20px 22px;}
+.sva.kb .sva-inbar{padding-bottom:8px;}
+.sva-in{display:flex;align-items:flex-end;gap:2px;min-height:54px;background:#fff;border:1px solid var(--sva-line);border-radius:28px;box-shadow:0 5px 20px rgba(28,45,80,.07);padding:6px 7px;}
+.sva-ibtn{width:40px;height:40px;flex-shrink:0;border:none;background:none;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--sva-ink);cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent;}
+.sva-ibtn.sva-go{background:var(--sva-blue);color:#fff;} .sva-ibtn.sva-go:disabled{background:#D3D6DC;cursor:default;}
+.sva-ibtn.rec{color:#fff;background:#E5484D;animation:svaRec 1.2s ease-in-out infinite;}
+@keyframes svaRec{0%,100%{box-shadow:0 0 0 0 rgba(229,72,77,.35)}50%{box-shadow:0 0 0 8px rgba(229,72,77,0)}}
+.sva-ta{flex:1;min-width:0;display:block;border:none;outline:none;background:none;resize:none;font:inherit;font-size:17px;line-height:1.3;color:var(--sva-ink);padding:9px 4px;max-height:132px;margin:0;}
+.sva-ta::placeholder{color:#8E9199;opacity:1;} .sva-ta:placeholder-shown{text-align:center;}
+.sva-thumb{position:relative;display:inline-block;margin:0 0 8px 6px;} .sva-thumb img{display:block;height:64px;border-radius:12px;}
+.sva-thumb button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:none;background:#111317;color:#fff;font-size:14px;line-height:1;cursor:pointer;padding:0;}
+.sva-note{margin:0 8px 8px;font-size:13.5px;color:#8A2A22;text-align:center;} .sva-note button{margin-left:8px;border:none;background:none;font:inherit;font-weight:700;color:var(--sva-blue-d);cursor:pointer;padding:0;}
+
+.sva-menu-bg{position:absolute;inset:0;z-index:8;background:rgba(17,19,23,.1);}
+.sva-menu{position:absolute;z-index:9;left:14px;top:calc(env(safe-area-inset-top,0px) + 68px);width:min(330px,calc(100% - 28px));background:#fff;border:1px solid var(--sva-line);border-radius:22px;box-shadow:0 18px 50px rgba(28,45,80,.18);padding:8px;}
+.sva-menu.r{left:auto;right:14px;padding:16px;}
+.sva-menu h4{margin:8px 12px 4px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--sva-mute);}
+.sva-menu>button{display:block;width:100%;text-align:left;border:none;background:none;border-radius:14px;padding:11px 12px;font:inherit;font-size:16px;color:var(--sva-ink);cursor:pointer;}
+.sva-menu>button:hover{background:#F4F5F7;} .sva-menu>button.warn{color:#B3372C;}
+.sva-menu hr{border:none;border-top:1px solid var(--sva-line);margin:6px 8px;}
+.sva-menu .sva-q{font-size:16px;line-height:1.36;color:var(--sva-ink);}
+.sva-menu .sva-btn.no{background:#F1F2F4;color:var(--sva-ink);}
+
+/* The phone tab bar goes light while the chat is open, so the screen reads as one piece. */
+.svm-tabbar.lt{background:rgba(255,255,255,.9);box-shadow:0 8px 28px rgba(28,45,80,.13), inset 0 0 0 1px rgba(17,19,23,.06);}
+.svm-tabbar.lt button{color:#111317;opacity:.5;}
+.svm-tabbar.lt button.on{opacity:1;color:#111317;background:#ECEDEF;border-radius:20px;}
+.svm-tabbar.lt button.on .ic{color:#111317;}
+body.sva-kb .svm-tabbar{display:none;}
+@media (prefers-reduced-motion:reduce){.sva-face,.sva-face .eyes,.sva-dots i,.sva-ibtn.rec{animation:none!important;}}
+`;
+
 // MobileShell accepts an optional `demoData` ({tdata, index}) so the phone CRM
 // can be previewed without a live backend/login during local dev. It is never
 // passed in the shipped app (every call site below omits it), so the shell
@@ -7438,6 +7897,8 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
   const [cq,setCq]=useState(""); const [cf,setCf]=useState("all");
   const [lq,setLq]=useState("");                                           // Listings tab search
   const [gq,setGq]=useState(""); const [gqOpen,setGqOpen]=useState(false);  // universal search overlay
+  const [asstSeen,setAsstSeen]=useState(mtab==="assistant");               // the chat mounts on first visit, then stays (a reply can finish in the background)
+  useEffect(()=>{ if(mtab==="assistant") setAsstSeen(true); },[mtab]);
 
   useEffect(()=>{ if(demoData) return; if(import.meta.env.DEV && (window.location.hash||"").startsWith("#mob")){ setTdata(DEMO_TARGETS); return; } let on=true; (async()=>{ try{ const j=await call("getTargets"); if(on) setTdata(j&&j.ok?(j.data||null):null); }catch(e){ if(on) setTdata(null); } })(); return ()=>{on=false;}; },[]);
   useEffect(()=>{ if(demoData) return; let on=true; (async()=>{ try{ const j=await call("getExchangedContracts"); if(on&&j&&j.ok&&Array.isArray(j.data)) setExch(j.data); }catch(e){} })(); return ()=>{on=false;}; },[]);
@@ -7554,14 +8015,15 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
         </button>; })}
       </div>
     </div>}
-    {mtab!=="chasing"&&<div className="svm-top">
+    {mtab!=="chasing"&&mtab!=="assistant"&&<div className="svm-top">
       <img src={wordmark} alt="Savvi"/>
       <div className="svm-ttl"><div className="h">{titles[mtab]||"Savvi"}</div><div className="s">{subt[mtab]||""}</div></div>
       <button className="svm-gs-btn" onClick={()=>setGqOpen(true)} aria-label="Search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg></button>
       <button className="svm-sync" onClick={()=>loadIndex(true)} aria-label="Sync now">↻</button>
     </div>}
     {mtab==="chasing"&&<ChasePhone/>}
-    <div className="svm-screen" style={mtab==="chasing"?{display:"none"}:undefined}>
+    {asstSeen&&<div style={{display:mtab==="assistant"?"block":"none"}}><SavviAssistant variant="phone" agentName={agentName} active={mtab==="assistant"} onOpenContact={onOpenContact}/></div>}
+    <div className="svm-screen" style={(mtab==="chasing"||mtab==="assistant")?{display:"none"}:undefined}>
 
       {mtab==="today"&&<>
         <div className="svm-scopebar">
@@ -7644,9 +8106,9 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
 
 function MobileTabBar({ mtab, setMtab }){
   // ︎ forces text (monochrome) presentation so no glyph renders as a colour emoji.
-  const tabs=[{k:"today",l:"Today",ic:"☀︎"},{k:"opens",l:"Opens",ic:"⌂︎"},{k:"chasing",l:"Chase",ic:<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{display:"block"}}><path d="M3 6h13"/><path d="M3 12h9"/><path d="M3 18h13"/><path d="M17 9l4 3-4 3"/></svg>},{k:"targets",l:"Targets",ic:"◎︎"},{k:"more",l:"More",ic:"⋯︎"}];
+  const tabs=[{k:"today",l:"Today",ic:"☀︎"},{k:"opens",l:"Opens",ic:"⌂︎"},{k:"assistant",l:"Ask",ic:<AsstGlyph size={19}/>},{k:"chasing",l:"Chase",ic:<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{display:"block"}}><path d="M3 6h13"/><path d="M3 12h9"/><path d="M3 18h13"/><path d="M17 9l4 3-4 3"/></svg>},{k:"targets",l:"Targets",ic:"◎︎"},{k:"more",l:"More",ic:"⋯︎"}];
   const on=(k)=> k==="more" ? (mtab==="more"||mtab==="contacts"||mtab==="listings") : mtab===k;
-  return <nav className="svm-tabbar">{tabs.map(t=><button key={t.k} className={on(t.k)?"on":""} onClick={()=>setMtab(t.k)}>
+  return <nav className={"svm-tabbar"+(mtab==="assistant"?" lt":"")}>{tabs.map(t=><button key={t.k} className={on(t.k)?"on":""} onClick={()=>setMtab(t.k)}>
     <span className="ic">{t.ic}</span><span className="lb">{t.l}</span>
   </button>)}</nav>;
 }
@@ -7655,6 +8117,8 @@ function MobileTabBar({ mtab, setMtab }){
 function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allListings, listingsOnly, propIndex, onOpenContact, onLogout, searchLoadingId, crm }){
   const [tab,setTabRaw]=useState(()=>{ try{ const t=localStorage.getItem("savvi_crm_tab")||"today"; return (t==="owners"||t==="pipeline")?"today":t; }catch(e){ return "today"; } });
   const setTab=(t)=>{ setTabRaw(t); try{ localStorage.setItem("savvi_crm_tab",t); }catch(e){} };
+  const [asstSeen,setAsstSeen]=useState(tab==="assistant");   // the chat mounts on first visit, then stays
+  useEffect(()=>{ if(tab==="assistant") setAsstSeen(true); },[tab]);
   const [sel,setSel]=useState(null);              // selected open/listing (synthetic oh)
   const [index,setIndex]=useState(null);          // whole-CRM index (contacts + inspections)
   const [indexAt,setIndexAt]=useState(0); const [indexing,setIndexing]=useState(false);
@@ -8000,9 +8464,9 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
   const _paceToDate = _tgtTeam.netGci * _per.elapsedPct/100;
   const _paceDollar = (svModel?svModel.team.netGci:0) - _paceToDate;
 
-  const TABS=[{k:"today",l:"Today",ic:"☀︎",ct:feed.length||null},{k:"opens",l:"Opens",ic:"⌂",ct:opens.length},{k:"listings",l:"Listings",ic:"▤",ct:activeCount},{k:"contacts",l:"Contacts",ic:"◉",ct:contacts?contacts.length:null},{k:"chasing",l:"Chase",ic:"◱"},{k:"targets",l:"Targets",ic:"◪",ct:teamPct!=null?Math.round(teamPct)+"%":null},{k:"match",l:"Buyer match",ic:"◎"}];
-  const title={today:"Today",targets:"Targets",opens:"Open homes",listings:"Listings",contacts:"Contacts",owners:"Owners",match:"Buyer match"}[tab];
-  const subtitle={today:new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"}),targets:"Pace against the 2026 plan",opens:`${opens.length} this week`,listings:`${activeCount} active`,contacts:contacts?`${contacts.length} people · ${hotCount} hot`:"loading…",owners:index?`${index.owners.length} people who own property with Savvi`:"loading…",match:"Describe a property, find the buyers"}[tab];
+  const TABS=[{k:"today",l:"Today",ic:"☀︎",ct:feed.length||null},{k:"assistant",l:"Ask Savvi",ic:<AsstGlyph size={16}/>},{k:"opens",l:"Opens",ic:"⌂",ct:opens.length},{k:"listings",l:"Listings",ic:"▤",ct:activeCount},{k:"contacts",l:"Contacts",ic:"◉",ct:contacts?contacts.length:null},{k:"chasing",l:"Chase",ic:"◱"},{k:"targets",l:"Targets",ic:"◪",ct:teamPct!=null?Math.round(teamPct)+"%":null},{k:"match",l:"Buyer match",ic:"◎"}];
+  const title={today:"Today",assistant:"Ask Savvi",targets:"Targets",opens:"Open homes",listings:"Listings",contacts:"Contacts",owners:"Owners",match:"Buyer match"}[tab];
+  const subtitle={today:new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"}),assistant:"Ask anything, or tell it what you need done",targets:"Pace against the 2026 plan",opens:`${opens.length} this week`,listings:`${activeCount} active`,contacts:contacts?`${contacts.length} people · ${hotCount} hot`:"loading…",owners:index?`${index.owners.length} people who own property with Savvi`:"loading…",match:"Describe a property, find the buyers"}[tab];
   const _q=dq.trim().toLowerCase(); const _m=o=>!_q||((o.address||"")+" "+(o.suburb||"")).toLowerCase().includes(_q);
 
   return <div className="crm">
@@ -8034,7 +8498,8 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
         <button className="crm-btn d" onClick={()=>crm.setShowAddListing(true)}>+ Add listing</button>
       </header>
       <div className="crm-body">
-        <div className="crm-scroll">
+        {asstSeen&&<div style={{display:tab==="assistant"?"flex":"none",flex:1,minWidth:0}}><SavviAssistant variant="desk" agentName={agentName} active={tab==="assistant"} onOpenContact={onOpenContact}/></div>}
+        <div className="crm-scroll" style={tab==="assistant"?{display:"none"}:undefined}>
           {tab==="today"&&<div className="sv-today">
             <div className="sv-scopebar">
               <span className="t-label">{_tIsTeam?"Whole team":_tScopeLabel} · {_per.year} CY</span>
@@ -10883,7 +11348,7 @@ export default function App(){
   },[isDesktop,agentName]);
   // Mobile CRM shell: a bottom tab bar brings the branded Today/To-do/Contacts/More screens to
   // phone width. "Opens" stays the fast field flow (the phone app) below. Remembered per device.
-  const[mtab,setMtabRaw]=useState(()=>{ try{ const s=localStorage.getItem("savvi_mtab"); return ["today","opens","targets","listings","more","contacts","chasing"].includes(s)?s:"today"; }catch(e){ return "today"; } });
+  const[mtab,setMtabRaw]=useState(()=>{ try{ const s=localStorage.getItem("savvi_mtab"); return ["today","opens","targets","listings","more","contacts","chasing","assistant"].includes(s)?s:"today"; }catch(e){ return "today"; } });
   const setMtab=useCallback((t)=>{ setMtabRaw(t); try{ localStorage.setItem("savvi_mtab",t); }catch(e){} },[]);
   // Mount the mobile CRM shell lazily (its first getCrmIndex is heavy), only once the agent opens
   // a CRM tab; keep it mounted thereafter (hidden on Opens) so switching back is instant.
