@@ -11,7 +11,7 @@ import "@fontsource-variable/inter";   // the chat's typeface, served from the a
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v213-derek-mic-check";
+const BUILD = "v214-derek-live-voice";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -7534,6 +7534,90 @@ async function asstShrink(file){
   } finally{ URL.revokeObjectURL(url); }
 }
 // A PDF goes up as it is (the server reads it); 25 MB is the most it will take.
+// ── Derek's voice call ──
+// A speech service hears the person and speaks the reply. Every word of the reply still comes from Derek's own server, which
+// also hands the app what it needs to open the call (/assistant/voice/start): the app never holds a key for the speech service.
+const asstVoiceTest=()=>{ try{ return localStorage.getItem("sva_voice_test")==="1"||/voicetest/.test(window.location.hash+window.location.search); }catch(e){ return false; } };
+// Runs on the audio thread: brings the microphone down to 16 kHz, 16-bit, in 40 ms pieces.
+const ASST_WORKLET=`class SvaCapture extends AudioWorkletProcessor{
+  constructor(){ super(); this.on=true; this.step=sampleRate/16000; this.acc=0; this.sum=0; this.cnt=0; this.out=new Int16Array(640); this.n=0; this.port.onmessage=(e)=>{ if(e.data==="stop") this.on=false; }; }
+  process(inputs){
+    if(!this.on) return false;
+    const ch=inputs[0]&&inputs[0][0]; if(!ch) return true;
+    for(let i=0;i<ch.length;i++){
+      this.sum+=ch[i]; this.cnt++; this.acc++;
+      if(this.acc>=this.step){ this.acc-=this.step; const v=Math.max(-1,Math.min(1,this.sum/this.cnt)); this.sum=0; this.cnt=0;
+        this.out[this.n++]=v<0?v*32768:v*32767;
+        if(this.n===640){ const b=this.out.buffer; this.port.postMessage(b,[b]); this.out=new Int16Array(640); this.n=0; } }
+    }
+    return true;
+  }
+}
+registerProcessor("sva-capture",SvaCapture);`;
+function asstVoiceCall(h){
+  const AC=window.AudioContext||window.webkitAudioContext;
+  const c={ctx:null,out:null,stream:null,node:null,ws:null,url:null,ready:false,muted:false,ended:false,next:0,srcs:new Set(),talking:false,adone:true,carry:null,lastUser:"",opener:"",openT:null,rate:24000};
+  const phase=(p)=>{ if(!c.ended) h.onPhase(p); };
+  // Called inside the tap that starts the call: a phone only lets sound begin from a tap.
+  c.prime=()=>{ c.ctx=new AC(); c.out=c.ctx.createGain(); c.out.connect(c.ctx.destination); try{ const p=c.ctx.resume(); if(p&&p.catch) p.catch(()=>{}); }catch(e){} };
+  c.mic=async()=>{
+    c.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    if(c.ended){ c.stream.getTracks().forEach(t=>t.stop()); return; }
+    if(c.ctx.state==="suspended"){ try{ await c.ctx.resume(); }catch(e){} }
+    c.url=URL.createObjectURL(new Blob([ASST_WORKLET],{type:"application/javascript"}));
+    await c.ctx.audioWorklet.addModule(c.url);
+    const src=c.ctx.createMediaStreamSource(c.stream); c.node=new AudioWorkletNode(c.ctx,"sva-capture");
+    // While muted the line stays open on silence, so the call does not time out.
+    c.node.port.onmessage=(e)=>{ const ws=c.ws; if(!c.ready||c.ended||!ws||ws.readyState!==1) return; try{ ws.send(c.muted?new ArrayBuffer(e.data.byteLength):e.data); }catch(x){} };
+    const z=c.ctx.createGain(); z.gain.value=0; src.connect(c.node); c.node.connect(z); z.connect(c.ctx.destination);
+  };
+  c.hush=()=>{ c.srcs.forEach(s=>{ try{ s.onended=null; s.stop(); }catch(e){} }); c.srcs.clear(); c.next=0; c.talking=false; c.carry=null; };
+  const play=(buf)=>{
+    if(c.ended||!c.ctx) return;
+    let u8=new Uint8Array(buf);
+    if(c.carry){ const j=new Uint8Array(c.carry.length+u8.length); j.set(c.carry); j.set(u8,c.carry.length); u8=j; c.carry=null; }
+    if(u8.length%2){ c.carry=u8.slice(u8.length-1); u8=u8.subarray(0,u8.length-1); }
+    const n=u8.length/2; if(!n) return;
+    const dv=new DataView(u8.buffer,u8.byteOffset,u8.length), ab=c.ctx.createBuffer(1,n,c.rate), f=ab.getChannelData(0);
+    for(let i=0;i<n;i++) f[i]=dv.getInt16(i*2,true)/32768;
+    const s=c.ctx.createBufferSource(); s.buffer=ab; s.connect(c.out);
+    const t=Math.max(c.ctx.currentTime+0.03,c.next); s.start(t); c.next=t+ab.duration; c.srcs.add(s); c.adone=false;
+    s.onended=()=>{ c.srcs.delete(s); if(!c.srcs.size&&c.adone){ c.talking=false; phase("listening"); } };
+    if(!c.talking){ c.talking=true; phase("speaking"); }
+  };
+  const sendOpener=()=>{ if(!c.opener||c.ended) return; const o=c.opener; c.opener=""; clearTimeout(c.openT); c.lastUser=o;
+    try{ c.ws.send(JSON.stringify({type:"InjectUserMessage",content:o})); phase("thinking"); }catch(e){} };
+  c.connect=(setup)=>new Promise((res,rej)=>{
+    c.rate=(setup.settings&&setup.settings.audio&&setup.settings.audio.output&&setup.settings.audio.output.sample_rate)||24000;
+    const ws=new WebSocket(setup.ws,["bearer",setup.dgToken]); ws.binaryType="arraybuffer"; c.ws=ws;
+    const to=setTimeout(()=>{ if(!c.ready){ rej(new Error("timeout")); try{ ws.close(); }catch(e){} } },12000);
+    ws.onmessage=(e)=>{
+      if(typeof e.data!=="string"){ play(e.data); return; }
+      let m; try{ m=JSON.parse(e.data); }catch(x){ return; }
+      if(m.type==="Welcome") ws.send(JSON.stringify(setup.settings));
+      else if(m.type==="SettingsApplied"){ c.ready=true; clearTimeout(to); phase("listening"); if(setup.opener){ c.opener=setup.opener; c.openT=setTimeout(sendOpener,7000); } res(); }
+      else if(m.type==="UserStartedSpeaking"){ c.hush(); phase("listening"); }
+      else if(m.type==="AgentThinking") phase("thinking");
+      else if(m.type==="ConversationText"){
+        if(m.role==="user"){ c.opener=""; clearTimeout(c.openT); c.lastUser=m.content||""; h.onText("user",c.lastUser); phase("thinking"); }
+        else if(m.role==="assistant"){ h.onText("assistant",m.content||""); if(!c.opener) h.onSaid(c.lastUser); }
+      }
+      else if(m.type==="AgentAudioDone"){ c.adone=true; if(!c.srcs.size){ c.talking=false; phase("listening"); } if(c.opener) sendOpener(); else h.onSaid(c.lastUser); }
+      else if(m.type==="Error"){ if(c.ready) h.onEnd("error",m.code||""); else { clearTimeout(to); rej(new Error(m.code||"error")); } }
+      else if(m.type==="Warning"){ try{ console.warn("call warning",m.code||""); }catch(x){} }
+    };
+    ws.onerror=()=>{ if(!c.ready){ clearTimeout(to); rej(new Error("socket")); } };
+    ws.onclose=(e)=>{ clearTimeout(to); if(!c.ready) rej(new Error("closed "+e.code)); else if(!c.ended) h.onEnd("dropped",String(e.code)); };
+  });
+  c.setMuted=(m)=>{ c.muted=!!m; };
+  c.end=()=>{ if(c.ended) return; c.ended=true; clearTimeout(c.openT); c.hush();
+    try{ if(c.node){ c.node.port.postMessage("stop"); c.node.port.onmessage=null; c.node.disconnect(); } }catch(e){}
+    try{ c.stream&&c.stream.getTracks().forEach(t=>t.stop()); }catch(e){}
+    try{ if(c.ws){ c.ws.onmessage=null; c.ws.onclose=null; c.ws.onerror=null; c.ws.close(1000); } }catch(e){}
+    try{ const p=c.ctx&&c.ctx.close(); if(p&&p.catch) p.catch(()=>{}); }catch(e){}
+    if(c.url){ try{ URL.revokeObjectURL(c.url); }catch(e){} } };
+  return c;
+}
 const ASST_MAX_PDF=25*1024*1024;
 const asstIsPdf=(f)=>!!f&&(f.type==="application/pdf"||/\.pdf$/i.test(f.name||""));
 function asstReadPdf(file){
@@ -7646,6 +7730,7 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
   const [mt,setMt]=useState(null);                // microphone check: {st:"ask"|"live"|"ok"|"quiet"|"fail", lvl, msg}
   const [call,setCall]=useState(null);            // a voice call in progress: {phase:"listening"|"thinking"|"speaking"|"paused", heard, said, status}
   const [secs,setSecs]=useState(0);
+  const [srvVoice,setSrvVoice]=useState(false);   // the server says the proper voice call is switched on
   const [acts,setActs]=useState({});              // action id -> what happened to it on this device
   const [listening,setListening]=useState(false); const [micOff,setMicOff]=useState(false);
   const root=useRef(null), sc=useRef(null), ta=useRef(null), fileIn=useRef(null), rec=useRef(null);
@@ -7658,11 +7743,13 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
   const [voiceBad,setVoiceBad]=useState(()=>{ try{ const t=+localStorage.getItem("sva_voice_bad")||0; return t>0&&Date.now()-t<7*864e5; }catch(e){ return false; } });
   // Not in the iPhone home-screen app: speech looks available there but never starts and never says why (Luke's phone, 18 Dec 2026: stuck on "Listening").
   const voiceOk=!!SR && !!TTS && typeof window.SpeechSynthesisUtterance!=="undefined" && !voiceBad && !homeApp;
+  // The proper call needs only a microphone and sound, so it also runs in the iPhone home-screen app.
+  const liveOk=srvVoice && typeof navigator!=="undefined" && !!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia) && !!(window.AudioContext||window.webkitAudioContext) && typeof window.AudioWorkletNode!=="undefined" && typeof window.WebSocket!=="undefined";
 
   const load=useCallback(async()=>{
-    if(_ASST_DEMO){ setTurns(t=>t||_asstDemoTurns()); return; }
+    if(_ASST_DEMO){ setTurns(t=>t||_asstDemoTurns()); setSrvVoice(asstVoiceTest()); return; }
     try{ const j=await asstPost("/history",{});
-      if(j&&j.ok){ (j.turns||[]).forEach(t=>saved.current.add(t.id)); setTurns(j.turns||[]); setNote(n=>n==="load"||n==="auth"?"":n); }
+      if(j&&j.ok){ (j.turns||[]).forEach(t=>saved.current.add(t.id)); setTurns(j.turns||[]); setSrvVoice(!!j.voice||(!!j.voiceTest&&asstVoiceTest())); setNote(n=>n==="load"||n==="auth"?"":n); }
       else { setTurns(t=>t||[]); setNote(j&&j.error==="unauthorized"?"auth":"load"); }
     }catch(e){ setTurns(t=>t||[]); setNote("load"); }
   },[]);
@@ -7738,10 +7825,28 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
   };
 
   // ── Voice call: talk, hear the answer, hands free. Each thing said is a normal message in the same conversation. ──
+  // What was said on a call lands in the chat once the server confirms it was really spoken. Anything Derek saved for the
+  // person (a note, a to-do) is carried out here, the same way as in a typed chat; texts and emails wait as cards for a tap.
+  const mergeVoice=(list)=>{
+    const fresh=(list||[]).filter(t=>t&&t.id&&!saved.current.has(t.id)); if(!fresh.length) return;
+    fresh.forEach(t=>saved.current.add(t.id));
+    setTurns(t=>[...(t||[]),...fresh]);
+    fresh.forEach(t=>(t.actions||[]).forEach(a=>{ if(a.mode==="auto"&&a.status==="pending") runAction(a,t.id); }));
+  };
   const endCall=(why)=>{
     const c=cref.current; if(!c) return; c.on=false; cref.current=null;
     document.body.classList.remove("sva-incall"); setCall(null);        // the screen closes first, whatever the speech engine does next
     if(why) setNote(why);
+    if(c.live){
+      const secsOn=Math.max(1,Math.round((Date.now()-c.t0)/1000));
+      try{ c.eng&&c.eng.end(); }catch(e){}
+      try{ c.lock&&c.lock.release().catch(()=>{}); }catch(e){}
+      if(c.ticket&&!false) (async()=>{
+        try{ const j=await asstPost("/voice/sync",{ticket:c.ticket,heard:(c.eng&&c.eng.lastUser)||""}); if(j&&j.ok) mergeVoice(j.turns); }catch(e){}
+        try{ const j=await asstPost("/callend",{seconds:secsOn,count:c.turns,ticket:c.ticket}); if(j&&j.ok&&j.turn) setTurns(t=>[...(t||[]),j.turn]); }catch(e){}
+      })();
+      return;
+    }
     const r=c.rec; c.rec=null; clearTimeout(c.startT);
     setTimeout(()=>{
       try{ if(r){ r.onresult=null; r.onend=null; r.onerror=null; r.onstart=null; if(c.started) r.abort(); } }catch(e){}
@@ -7824,6 +7929,47 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
     try{ TTS.cancel(); const u=new window.SpeechSynthesisUtterance(" "); u.volume=0; TTS.speak(u); }catch(e){}   // done inside the tap so the phone will speak later without another one
     callListen();
   };
+  // ── The proper call: open microphone, natural voice, talk over him to interrupt. ──
+  const startLive=async()=>{
+    if(cref.current||busy.current) return;
+    setMenu(false); setAskClear(false); setNote("");
+    if(listening){ try{ rec.current&&rec.current.stop(); }catch(e){} }
+    const c={on:true,live:true,t0:Date.now(),turns:0,ticket:null,eng:null,lock:null,syncing:false,again:null};
+    cref.current=c; setSecs(0); setCall({live:true,phase:"connecting",heard:"",said:"",muted:false,min:false}); document.body.classList.add("sva-incall");
+    const alive=()=>cref.current===c&&c.on;
+    const sync=async(heard)=>{
+      if(!c.ticket) return; if(c.syncing){ c.again=heard||""; return; } c.syncing=true;
+      try{ const j=await asstPost("/voice/sync",{ticket:c.ticket,heard:heard||""}); if(j&&j.ok) mergeVoice(j.turns); }catch(e){}
+      finally{ c.syncing=false; if(c.again!=null){ const h2=c.again; c.again=null; if(alive()) sync(h2); } }
+    };
+    const eng=asstVoiceCall({
+      onPhase:(p)=>{ if(alive()) setCall(s=>s&&{...s,phase:p}); },
+      onText:(role,t)=>{ if(!alive()) return;
+        if(role==="user"){ c.turns++; const show=(c.opener&&t===c.opener)?"":t; setCall(s=>s&&{...s,heard:show,said:""}); }   // the day's opening request is the app's own, so it is not shown as something the person said
+        else setCall(s=>s&&{...s,said:t,heard:""}); },
+      onSaid:(heard)=>{ if(alive()) sync(heard); },
+      onEnd:(why)=>{ if(alive()) endCall(why==="error"?"voicedown":"voicedrop"); },
+    });
+    c.eng=eng;
+    try{
+      eng.prime();
+      await eng.mic();
+      if(!alive()){ eng.end(); return; }
+      c.micOk=true; if(document.hidden){ endCall("voicebg"); return; }
+      const st=await asstPost("/voice/start",{device:desk?"desk":"phone"});
+      if(!alive()){ eng.end(); return; }
+      if(!st||!st.ok||!st.ticket){ endCall(st&&st.error==="unauthorized"?"auth":st&&st.error==="slow_down"?"slow":"voicedown"); return; }
+      c.ticket=st.ticket; c.opener=st.opener||""; c.t0=Date.now(); setSecs(0);
+      try{ if(navigator.wakeLock) c.lock=await navigator.wakeLock.request("screen"); }catch(e){}     // a locked phone would cut the call
+      if(!alive()){ try{ c.lock&&c.lock.release().catch(()=>{}); }catch(e){} return; }
+      await eng.connect(st);
+    }catch(e){
+      if(!alive()){ try{ eng.end(); }catch(x){} return; }
+      const n=(e&&e.name)||""; endCall(n==="NotAllowedError"||n==="SecurityError"?"voiceblocked":n==="NotFoundError"||n==="NotReadableError"?"voicefail":"voicedown");
+    }
+  };
+  const liveMute=()=>{ const c=cref.current; if(!c||!c.eng) return; const m=!c.eng.muted; c.eng.setMuted(m); setCall(s=>s&&{...s,muted:m}); };
+  const liveMin=(v)=>setCall(s=>s&&{...s,min:v});
   const callTap=()=>{
     const c=cref.current; if(!c||!call) return;
     if(call.phase==="speaking"){ c.skip=true; c.buf=""; const list=c.utts.slice(); try{ TTS.cancel(); }catch(e){} list.forEach(x=>x.done()); if(c.streamDone&&c.pending<=0&&!list.length) afterSpeech(); }
@@ -7834,7 +7980,7 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
   useEffect(()=>{ if(!inCall) return; const t=setInterval(()=>{ const c=cref.current; if(c) setSecs(Math.floor((Date.now()-c.t0)/1000)); },1000); return ()=>clearInterval(t); },[inCall]);
   useEffect(()=>{ if(!active&&cref.current) endCall(); },[active]);
   // A call never keeps listening in the background: leaving the app, or the screen locking, ends it.
-  useEffect(()=>{ const h=()=>{ if(document.hidden&&cref.current) endCall(); }; document.addEventListener("visibilitychange",h); return ()=>{ document.removeEventListener("visibilitychange",h); if(cref.current) endCall(); }; },[]);
+  useEffect(()=>{ const h=()=>{ const c=cref.current; if(!document.hidden||!c) return; if(c.live&&!c.micOk) return; /* the phone's own "allow microphone" prompt must not end a call that is still starting */ endCall(c.live?"voicebg":undefined); }; document.addEventListener("visibilitychange",h); return ()=>{ document.removeEventListener("visibilitychange",h); if(cref.current) endCall(); }; },[]);
   const clearChat=async()=>{
     setMenu(false); setAskClear(false);
     if(!_ASST_DEMO){ const j=await asstPost("/clear",{}).catch(()=>null); if(!j||!j.ok){ setNote("net"); return; } }
@@ -7879,6 +8025,8 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
     big:"That file is too large to send.", photo:"Couldn't read that photo.", bigpdf:"That PDF is over 25 MB, which is too large to read.", file:"Couldn't read that file. PDFs and photos are the two kinds that work.", mic:"The microphone is blocked here. Use the one on your keyboard.",
     voiceblocked:"The microphone is blocked for this app. Allow it in your phone's settings, then try the call again.", voicefail:"Voice isn't working on this device right now. You can still type, or dictate from your keyboard.",
     voicestall:"The call couldn't start listening on this device. Try once more, or type instead.",
+    voicedown:"The call couldn't connect. Give it a minute and try again, or type instead.", voicedrop:"The call dropped. Tap the phone to call again.",
+    voicebg:"The call ended because the app went to the background. Keep Savvi open during a call.",
     voicehome:"Your phone won't let the home screen app listen. For a call, open opens.getsavvi.com.au in Safari. Here you can type, or dictate from your keyboard." };
   const mood=live?(live.text?"talk":"think"):"idle";
   const list=turns||[];
@@ -7895,7 +8043,7 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
           <svg width="23" height="23" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 9h8M4 15.5h7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"/><circle cx="17.2" cy="8.6" r="3.1" fill="var(--sva-blue)"/></svg>
         </button>
         <div className="sva-id"><AsstFace size={58} mood={mood}/><div className="sva-name">{ASST_NAME}</div></div>
-        {voiceOk ? <button className="sva-hbtn r" aria-label={"Call "+ASST_NAME} onClick={startCall}><AsstPhone size={21}/></button>
+        {(liveOk||voiceOk) ? <button className="sva-hbtn r" aria-label={"Call "+ASST_NAME} onClick={liveOk?startLive:startCall}><AsstPhone size={21}/></button>
         : <button className="sva-hbtn r" aria-label="New chat" onClick={()=>{ setMenu(true); setAskClear("btn"); }}>
           <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 4.5H7.5a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h9a3 3 0 0 0 3-3V13"/><path d="M17.4 3.6a1.9 1.9 0 0 1 2.7 2.7L12.6 13.8l-3.1.7.7-3.1z"/></svg>
         </button>}
@@ -7963,7 +8111,7 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
         </div>
       </div>
     </div>
-    {call&&<div className="sva-call" role="dialog" aria-label={"Call with "+ASST_NAME}>
+    {call&&!call.live&&<div className="sva-call" role="dialog" aria-label={"Call with "+ASST_NAME}>
       <div className="sva-call-nm">{ASST_NAME}</div>
       <div className="sva-call-tm">{_asstClock(secs)}</div>
       <button className={"sva-call-face "+call.phase} onClick={callTap} aria-label={call.phase==="speaking"?"Interrupt":call.phase==="paused"?"Talk":"Done talking"}>
@@ -7974,6 +8122,26 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
       <div className="sva-call-hint">{call.phase==="speaking"?("Tap "+ASST_NAME+" to interrupt"):(call.phase==="listening"&&call.heard)?("Tap "+ASST_NAME+" when you're done"):""}</div>
       <button className="sva-call-end" aria-label="End call" onClick={()=>endCall()}><AsstPhone size={28} down/></button>
     </div>}
+    {call&&call.live&&!call.min&&<div className={"sva-live"+(desk?" desk":"")} role="dialog" aria-label={"Call with "+ASST_NAME}>
+      <button className="sva-live-min" aria-label="Back to the chat" onClick={()=>liveMin(true)}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 4l-6 6M14 5.5V10h4.5M4 20l6-6M10 18.5V14H5.5"/></svg>
+      </button>
+      <AsstFace size={56} mood={call.phase==="thinking"?"think":call.phase==="speaking"?"talk":"idle"}/>
+      <div className="sva-live-nm">{ASST_NAME}</div>
+      <div className="sva-live-tm">{_asstClock(secs)}</div>
+      <div className="sva-live-st" role="status">{call.phase==="connecting"?"Connecting":call.muted?"Muted":call.phase==="thinking"?"Thinking":call.phase==="speaking"?"Speaking":"Listening"}</div>
+      <div className="sva-live-tx">{call.phase==="speaking"?sayTail(call.said):call.heard}</div>
+      <div className="sva-live-btns">
+        <div><button className="sva-live-b chat" aria-label="Back to the chat" onClick={()=>liveMin(true)}>
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3.5c-5 0-9 3.4-9 7.7 0 2.4 1.300 4.600 3.300 6l-.7 3.300 3.800-1.900c.8.2 1.700.3 2.600.3 5 0 9-3.400 9-7.700s-4-7.700-9-7.700z"/></svg>
+        </button><span>Chat</span></div>
+        <div><button className="sva-live-b end" aria-label="End call" onClick={()=>endCall()}><AsstPhone size={32} down/></button><span>End</span></div>
+        <div><button className={"sva-live-b mute"+(call.muted?" on":"")} aria-pressed={call.muted} aria-label={call.muted?"Unmute":"Mute"} onClick={liveMute}>
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5.2A3 3 0 0 1 15 6v4.500M15 13.200A3 3 0 0 1 9 12V9.200" fill="none"/><path d="M5.500 11.500a6.500 6.500 0 0 0 10.800 4.900M18.500 11.500c0 .7-.1 1.400-.3 2M12 18v3M4 3.500l16 17"/></svg>
+        </button><span>{call.muted?"Unmute":"Mute"}</span></div>
+      </div>
+    </div>}
+    {call&&call.live&&call.min&&<button className="sva-live-bar" onClick={()=>liveMin(false)}><i/>On a call with {ASST_NAME} · {_asstClock(secs)} · Tap to return</button>}
   </div>;
 }
 
@@ -8096,6 +8264,26 @@ const ASST_CSS = `
 .sva-call-hint{margin-top:10px;min-height:18px;font-size:12.5px;color:var(--sva-mute);}
 .sva-call-end{margin-top:auto;flex-shrink:0;width:70px;height:70px;border-radius:50%;border:none;background:#E5484D;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 8px 22px rgba(229,72,77,.3);-webkit-tap-highlight-color:transparent;}
 body.sva-incall .svm-tabbar{display:none;}
+.sva-live{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;align-items:center;text-align:center;color:#fff;
+  padding:calc(env(safe-area-inset-top,0px) + 14px) 20px calc(env(safe-area-inset-bottom,0px) + 30px);
+  background:radial-gradient(70% 36% at 0% 4%,rgba(150,186,204,.9),rgba(150,186,204,0) 72%),radial-gradient(64% 42% at 100% 12%,rgba(132,172,196,.85),rgba(132,172,196,0) 72%),radial-gradient(95% 55% at 100% 84%,rgba(17,40,106,.92),rgba(17,40,106,0) 72%),linear-gradient(180deg,#2E6EA8 0%,#21529F 30%,#22539F 64%,#265AA3 100%);}
+.sva-live.desk{position:absolute;z-index:12;border-radius:inherit;}
+.sva-live-min{position:absolute;left:16px;top:calc(env(safe-area-inset-top,0px) + 14px);width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.5);background:rgba(255,255,255,.26);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.sva-live-nm{margin-top:7px;font-size:15.5px;font-weight:700;}
+.sva-live-tm{margin-top:36px;font-size:23px;line-height:1;color:#74C8FF;font-variant-numeric:tabular-nums;}
+.sva-live-st{margin-top:12px;font-size:13.5px;color:rgba(255,255,255,.8);}
+.sva-live-tx{margin-top:20px;max-width:310px;max-height:5.6em;overflow:hidden;font-size:15px;line-height:1.4;color:rgba(255,255,255,.62);overflow-wrap:anywhere;}
+.sva-live-btns{margin-top:auto;width:100%;max-width:322px;display:flex;justify-content:space-between;}
+.sva-live-btns>div{display:flex;flex-direction:column;align-items:center;width:80px;}
+.sva-live-btns span{margin-top:9px;font-size:13px;color:#fff;}
+.sva-live-b{width:80px;height:80px;border-radius:50%;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.sva-live-b.chat{background:#EAFBFD;color:#111;}
+.sva-live-b.end{background:#EC322E;color:#fff;}
+.sva-live-b.mute{background:rgba(48,108,188,.6);border:1px solid rgba(124,196,255,.65);color:#fff;}
+.sva-live-b.mute.on{background:#EAFBFD;border-color:#EAFBFD;color:#111;}
+.sva-live-b:focus-visible,.sva-live-min:focus-visible,.sva-live-bar:focus-visible{outline:2px solid #fff;outline-offset:3px;}
+.sva-live-bar{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 6px);z-index:11;display:flex;align-items:center;gap:8px;white-space:nowrap;border:none;border-radius:999px;padding:9px 15px;background:#21529F;color:#fff;font:inherit;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;cursor:pointer;box-shadow:0 6px 18px rgba(20,48,110,.3);-webkit-tap-highlight-color:transparent;}
+.sva-live-bar i{width:8px;height:8px;border-radius:50%;background:#7DFFB0;}
 
 /* The phone tab bar goes light while the chat is open, so the screen reads as one piece. */
 .svm-tabbar.lt{background:rgba(255,255,255,.9);box-shadow:0 8px 28px rgba(30,40,70,.13), inset 0 0 0 1px rgba(17,17,17,.06);}
