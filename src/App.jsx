@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo, Fragment } from "react";
 import wordmark from "./assets/savvi-wordmark.png";
+import "@fontsource-variable/inter";   // the chat's typeface, served from the app itself (no outside font host)
 
 
 /* ════════════════════════════════════════════
@@ -10,7 +11,7 @@ import wordmark from "./assets/savvi-wordmark.png";
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v210-derek-voice";
+const BUILD = "v211-derek-reads";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -7532,6 +7533,15 @@ async function asstShrink(file){
     return { data:d.split(",")[1], mediaType:"image/jpeg", preview:d };
   } finally{ URL.revokeObjectURL(url); }
 }
+// A PDF goes up as it is (the server reads it); 25 MB is the most it will take.
+const ASST_MAX_PDF=25*1024*1024;
+const asstIsPdf=(f)=>!!f&&(f.type==="application/pdf"||/\.pdf$/i.test(f.name||""));
+function asstReadPdf(file){
+  return new Promise((res,rej)=>{ const fr=new FileReader();
+    fr.onload=()=>{ const d=String(fr.result||""); const i=d.indexOf(","); if(i<0) rej(new Error("read")); else res({ name:file.name||"Document.pdf", data:d.slice(i+1), size:file.size }); };
+    fr.onerror=()=>rej(new Error("read")); fr.readAsDataURL(file); });
+}
+const AsstDocIcon=({size=16})=><svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 3H7.5A2.5 2.5 0 0 0 5 5.5v13A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V8z"/><path d="M14 3v5h5M9 13h6M9 16.5h4"/></svg>;
 // Voice call helpers. Speech in and out uses the device's own voice features, so nothing extra is sent anywhere.
 function asstPickVoice(tts){
   try{ const vs=tts.getVoices()||[]; const f=(fn)=>vs.find(fn);
@@ -7602,7 +7612,7 @@ function AsstCard({ a, st, fromHistory, onRun, onCancel, onOpen }){
     const open=status==="pending"||status==="failed";
     const label={pending:"Draft",running:"Sending…",sent:"Sent",failed:"Not sent",dismissed:"Cancelled"}[status]||"Draft";
     const nm=String(p.name||"").split(" ")[0]; const to=sms?p.toPhone:p.toEmail;
-    return <div className={"sva-card"+(status==="dismissed"?" off":"")}>
+    return <div className={"sva-card"+(open?" edit":"")+(status==="dismissed"?" off":"")}>
       <div className="sva-card-h">{sms?_ASST_ICON.sms:_ASST_ICON.mail}<span className="sva-tt">{a.title}</span><span className="sva-st">· {label}</span></div>
       <div className="sva-card-to">{nm&&nm!==to?nm+" · ":""}{to}</div>
       {open ? <>
@@ -7630,7 +7640,7 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
   const first=(agentName||"").split(" ")[0]||"";
   const [turns,setTurns]=useState(null);          // null while the conversation loads
   const [live,setLive]=useState(null);            // the message being answered right now
-  const [text,setText]=useState(""); const [img,setImg]=useState(null);
+  const [text,setText]=useState(""); const [img,setImg]=useState(null); const [doc,setDoc]=useState(null);   // doc: a PDF waiting to be sent
   const [note,setNote]=useState("");              // a one-line problem shown above the input
   const [menu,setMenu]=useState(false); const [askClear,setAskClear]=useState(false);   // askClear: false | "menu" | "btn"
   const [call,setCall]=useState(null);            // a voice call in progress: {phase:"listening"|"thinking"|"speaking"|"paused", heard, said, status}
@@ -7694,11 +7704,11 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
   const send=async(preset,opts)=>{
     const vo=!!(opts&&opts.voice);
     const q=String(preset!=null?preset:text).trim();
-    if((!q&&(vo||!img))||busy.current) return false;
+    if((!q&&(vo||(!img&&!doc)))||busy.current) return false;
     busy.current=true; setNote(""); setMenu(false);
-    const image=vo?null:img; if(preset==null) setText(""); if(!vo) setImg(null);
+    const image=vo?null:img; const pdf=vo?null:doc; if(preset==null) setText(""); if(!vo){ setImg(null); setDoc(null); }
     near.current=true; let tid=null;
-    setLive({ user:q||"What is in this photo?", preview:image?image.preview:null, text:"", status:"", actions:[], seen:false });
+    setLive({ user:q||(pdf?"Read this and tell me the key points.":"What is in this photo?"), preview:image?image.preview:null, file:pdf?{name:pdf.name}:null, text:"", status:pdf?"Sending the document":"", actions:[], seen:false });
     let fin=null;
     const onEv=(ev)=>{
       if(ev.type==="start"){ tid=ev.turnId; setLive(l=>l&&{...l,id:ev.turnId,seen:true}); }
@@ -7710,7 +7720,7 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
     };
     try{
       if(_ASST_DEMO) await asstDemoStream(q,onEv);
-      else await asstStream({ message:q, device:desk?"desk":"phone", ...(vo?{voice:true}:{}), ...(image?{image:{data:image.data,mediaType:image.mediaType}}:{}) },onEv);
+      else await asstStream({ message:q, device:desk?"desk":"phone", ...(vo?{voice:true}:{}), ...(image?{image:{data:image.data,mediaType:image.mediaType}}:{}), ...(pdf?{file:{data:pdf.data,name:pdf.name}}:{}) },onEv);
       if(fin){
         saved.current.add(fin.id);
         setTurns(t=>[...(t||[]),{...fin,preview:image?image.preview:null}]); setLive(null);
@@ -7719,8 +7729,8 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
       } else { setLive(null); setNote("cut"); setTimeout(load,4000); setTimeout(load,25000); return false; }
     }catch(e){
       const code=(e&&e.code)||"";
-      setLive(null); if(preset==null) setText(q); if(image) setImg(image);
-      setNote(code==="unauthorized"?"auth":code==="busy"?"busy":code==="slow_down"?"slow":code==="too_large"?"big":"net");
+      setLive(null); if(preset==null) setText(q); if(image) setImg(image); if(pdf) setDoc(pdf);
+      setNote(code==="unauthorized"?"auth":code==="busy"?"busy":code==="slow_down"?"slow":code==="too_large"?"big":code==="bad_file"?"file":"net");
       return false;
     } finally{ busy.current=false; }
   };
@@ -7820,7 +7830,10 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
     if(!_ASST_DEMO){ const j=await asstPost("/clear",{}).catch(()=>null); if(!j||!j.ok){ setNote("net"); return; } }
     setTurns([]); setActs({}); setNote("");
   };
-  const pickPhoto=async(e)=>{ const f=e.target.files&&e.target.files[0]; e.target.value=""; if(!f) return; try{ setImg(await asstShrink(f)); }catch(err){ setNote("photo"); } };
+  const pickFile=async(e)=>{ const f=e.target.files&&e.target.files[0]; e.target.value=""; if(!f) return; setNote("");
+    if(asstIsPdf(f)){ if(f.size>ASST_MAX_PDF){ setNote("bigpdf"); return; } try{ setDoc(await asstReadPdf(f)); setImg(null); }catch(err){ setNote("file"); } return; }
+    if(!/^image\//.test(f.type||"")){ setNote("file"); return; }
+    try{ setImg(await asstShrink(f)); setDoc(null); }catch(err){ setNote("photo"); } };
   const toggleMic=()=>{
     if(listening){ try{ rec.current&&rec.current.stop(); }catch(e){} return; }
     try{
@@ -7835,7 +7848,7 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
 
   const NOTES={ load:"Couldn't load the conversation. Check your connection.", net:"That didn't send. Check your connection and try again.", cut:"Lost the connection part way. The reply will show here shortly.",
     auth:"Your sign-in has expired. Sign in again, then come back here.", busy:"Still working on your last message.", slow:"That's a lot of messages in an hour. Give it a few minutes.",
-    big:"That photo is too large to send.", photo:"Couldn't read that photo.", mic:"The microphone is blocked here. Use the one on your keyboard.",
+    big:"That file is too large to send.", photo:"Couldn't read that photo.", bigpdf:"That PDF is over 25 MB, which is too large to read.", file:"Couldn't read that file. PDFs and photos are the two kinds that work.", mic:"The microphone is blocked here. Use the one on your keyboard.",
     voiceblocked:"The microphone is blocked for this app. Allow it in your phone's settings, then try the call again.", voicefail:"Voice isn't working on this device right now. You can still type, or dictate from your keyboard.",
     voicehome:"Your phone won't let the home screen app listen. For a call, open opens.getsavvi.com.au in Safari. Here you can type, or dictate from your keyboard." };
   const mood=live?(live.text?"talk":"think"):"idle";
@@ -7843,17 +7856,17 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
   const all=live?[...list,{...live,id:live.id||"live",_live:true}]:list;
   const lastId=all.length&&all[all.length-1].kind!=="call"?all[all.length-1].id:null;
   const sayTail=(t)=>{ const x=String(t||""); return x.length>240?"…"+x.slice(x.length-240).replace(/^\S*\s/,""):x; };
-  const canSend=(!!text.trim()||!!img)&&!live;
+  const canSend=(!!text.trim()||!!img||!!doc)&&!live;
 
   return <div className={"sva "+(desk?"desk":"phone")} ref={root}>
     <style>{ASST_CSS}</style>
     <div className="sva-col">
       <div className="sva-head">
         <button className="sva-hbtn l" aria-label="Menu" onClick={()=>{ setAskClear(false); setMenu(m=>!m); }}>
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 9h8M4 15.5h7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"/><circle cx="17.2" cy="8.6" r="3.1" fill="var(--sva-blue)"/></svg>
+          <svg width="23" height="23" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 9h8M4 15.5h7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"/><circle cx="17.2" cy="8.6" r="3.1" fill="var(--sva-blue)"/></svg>
         </button>
-        <div className="sva-id"><AsstFace size={desk?60:66} mood={mood}/><div className="sva-name">{ASST_NAME}</div></div>
-        {voiceOk ? <button className="sva-hbtn r" aria-label={"Call "+ASST_NAME} onClick={startCall}><AsstPhone size={22}/></button>
+        <div className="sva-id"><AsstFace size={58} mood={mood}/><div className="sva-name">{ASST_NAME}</div></div>
+        {voiceOk ? <button className="sva-hbtn r" aria-label={"Call "+ASST_NAME} onClick={startCall}><AsstPhone size={21}/></button>
         : <button className="sva-hbtn r" aria-label="New chat" onClick={()=>{ setMenu(true); setAskClear("btn"); }}>
           <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 4.5H7.5a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h9a3 3 0 0 0 3-3V13"/><path d="M17.4 3.6a1.9 1.9 0 0 1 2.7 2.7L12.6 13.8l-3.1.7.7-3.1z"/></svg>
         </button>}
@@ -7874,14 +7887,14 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
         <div className="sva-sp"/>
         {turns===null&&<div className="sva-wait"><span className="sva-dots"><i/><i/><i/></span></div>}
         {turns!==null&&list.length===0&&!live&&<>
-          <div className="sva-a"><p>Hi{first?" "+first:""}. Ask me anything, or tell me what you need done.</p><p>I can look up buyers, listings, opens, contracts, your chase list and targets, add notes, to-dos and follow-ups, and draft texts and emails for you to send.</p></div>
+          <div className="sva-a"><p>Hi{first?" "+first:""}. Ask me anything, or tell me what you need done.</p><p>I can find buyers, listings and their sale details, appraisals and owners, opens, contracts, your inbox and targets. I can read a PDF or photo you attach, add notes, to-dos and follow-ups, and draft texts and emails for you to send.</p></div>
           <div className="sva-chips">{ASST_TRY.slice(0,4).map(s=><button key={s} className="sva-chip" onClick={()=>send(s)}>{s}</button>)}</div>
         </>}
         {all.map(t=> t.kind==="call" ? <div key={t.id} className="sva-card">
-            <div className="sva-card-h"><AsstPhone size={18} down/><span className="sva-tt">Call ended</span><span className="sva-st">· {_asstClock(t.seconds)}</span></div>
+            <div className="sva-card-h"><AsstPhone size={17} down/><span className="sva-tt">Call ended</span><span className="sva-st">· {_asstClock(t.seconds)}</span></div>
             <div className="sva-card-b">{t.count===1?"1 question. The answer is above.":(t.count||0)+" questions. The answers are above."}</div>
           </div> : <Fragment key={t.id}>
-          <div className="sva-u">{t.preview?<img src={t.preview} alt=""/>:t.hadImage?<span className="sva-ph">Photo</span>:null}{t.user}</div>
+          <div className="sva-u">{t.preview?<img src={t.preview} alt=""/>:t.hadImage?<span className="sva-ph">Photo</span>:null}{t.file&&<span className="sva-doc"><AsstDocIcon/><span>{t.file.name}</span></span>}{t.user}</div>
           {t.id===lastId&&(!t._live||t.seen)&&<div className="sva-seen">Seen</div>}
           {(t.actions||[]).map(a=><AsstCard key={a.id} a={a} st={acts[a.id]} fromHistory={!t._live} onRun={(p)=>runAction(a,t._live?live.id:t.id,p)} onCancel={()=>cancelAction(a,t._live?live.id:t.id)} onOpen={(cid)=>{ if(cid&&onOpenContact) onOpenContact(cid); }}/>)}
           {t._live ? <>
@@ -7893,19 +7906,20 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
       <div className="sva-inbar">
         {note&&<div className="sva-note">{NOTES[note]||NOTES.net}{note==="load"&&<button onClick={load}>Retry</button>}</div>}
         {img&&<div className="sva-thumb"><img src={img.preview} alt=""/><button aria-label="Remove photo" onClick={()=>setImg(null)}>×</button></div>}
+        {doc&&<div className="sva-file"><AsstDocIcon size={18}/><span className="nm">{doc.name}</span><span className="sz">{doc.size>=1048576?(doc.size/1048576).toFixed(1)+" MB":Math.max(1,Math.round(doc.size/1024))+" KB"}</span><button aria-label="Remove document" onClick={()=>setDoc(null)}>×</button></div>}
         <div className="sva-in">
-          <button className="sva-ibtn" aria-label="Add a photo" onClick={()=>fileIn.current&&fileIn.current.click()}>
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <button className="sva-ibtn" aria-label="Add a photo or PDF" onClick={()=>fileIn.current&&fileIn.current.click()}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15"/></svg>
           </button>
-          <input ref={fileIn} type="file" accept="image/*" style={{display:"none"}} onChange={pickPhoto}/>
+          <input ref={fileIn} type="file" accept="image/*,application/pdf,.pdf" style={{display:"none"}} onChange={pickFile}/>
           <textarea ref={ta} className="sva-ta" rows={1} value={text} placeholder={"Message "+ASST_NAME} aria-label={"Message "+ASST_NAME}
             onChange={e=>setText(e.target.value)}
             onKeyDown={e=>{ if(e.key==="Enter"&&!e.shiftKey&&desk&&!(e.nativeEvent&&e.nativeEvent.isComposing)){ e.preventDefault(); send(); } }}/>
-          {(text.trim()||img||!micOk) ? <button className="sva-ibtn sva-go" aria-label="Send" disabled={!canSend} onClick={()=>send()}>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg>
+          {(text.trim()||img||doc||!micOk) ? <button className="sva-ibtn sva-go" aria-label="Send" disabled={!canSend} onClick={()=>send()}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg>
             </button>
           : <button className={"sva-ibtn"+(listening?" rec":"")} aria-label={listening?"Stop listening":"Dictate"} onClick={toggleMic}>
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
             </button>}
         </div>
       </div>
@@ -7925,24 +7939,26 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
 }
 
 const ASST_CSS = `
-.sva{--sva-bg:#FBFBFC;--sva-tint:#E6F1FE;--sva-blue:#4AA3F7;--sva-blue-d:#2284E8;--sva-ink:#111317;--sva-mute:#8E9199;--sva-bubble:#F2F2F3;--sva-card:#E7F3FD;--sva-card-ink:#3B6F99;--sva-card-h:#2E6893;--sva-line:#E4E5E9;
-  font-family:var(--font-sans,'Neue Haas Unica Pro',-apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif);color:var(--sva-ink);letter-spacing:0;
-  background:radial-gradient(130% 55% at 62% -6%, var(--sva-tint) 0%, rgba(230,241,254,0) 62%), var(--sva-bg);
-  display:flex;flex-direction:column;overflow:hidden;-webkit-font-smoothing:antialiased;text-align:left;}
+.sva{--sva-bg:#FCFCFC;--sva-tint:#EDF4FD;--sva-blue:#4AA4F8;--sva-blue-d:#1F7FE0;--sva-ink:#111111;--sva-mute:#89898C;--sva-ph:#8A8A8A;--sva-bubble:#F3F3F3;--sva-card:#EBF7FE;--sva-card-ink:#37759E;--sva-card-h:#37759E;--sva-card-st:#8AB5CD;--sva-line:#E6E6E8;
+  --sva-fs:13.5px;--sva-lh:19px;--sva-clh:19.8px;--sva-side:20px;
+  font-family:'Inter Variable','Inter',-apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif;font-size:var(--sva-fs);font-weight:400;font-synthesis:none;color:var(--sva-ink);letter-spacing:0;
+  background:radial-gradient(120% 46% at 80% -8%, var(--sva-tint) 0%, rgba(237,244,253,0) 64%), var(--sva-bg);
+  display:flex;flex-direction:column;overflow:hidden;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-align:left;-webkit-text-size-adjust:100%;text-size-adjust:100%;}
 .sva *{box-sizing:border-box;}
+.sva button,.sva input,.sva textarea{font-family:inherit;letter-spacing:0;}
 .sva.phone{position:absolute;left:0;right:0;top:0;bottom:0;z-index:2;}
-.sva.desk{flex:1;min-width:0;min-height:0;position:relative;}
+.sva.desk{flex:1;min-width:0;min-height:0;position:relative;--sva-fs:14px;--sva-lh:20.5px;--sva-clh:21px;}
 .sva-col{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;position:relative;}
 .sva.desk .sva-col{max-width:820px;margin:0 auto;}
 .sva.desk .sva-head::before{background:none;}
 
-.sva-head{position:absolute;top:0;left:0;right:0;z-index:4;height:calc(env(safe-area-inset-top,0px) + 112px);pointer-events:none;}
-.sva-head::before{content:"";position:absolute;inset:0;background:linear-gradient(to bottom, rgba(244,248,254,.94) 0%, rgba(247,249,253,.8) 58%, rgba(251,251,252,0) 100%);-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);-webkit-mask-image:linear-gradient(to bottom,#000 62%,transparent);mask-image:linear-gradient(to bottom,#000 62%,transparent);}
-.sva-hbtn{position:absolute;top:calc(env(safe-area-inset-top,0px) + 14px);width:46px;height:46px;border-radius:50%;background:#fff;border:1px solid var(--sva-line);box-shadow:0 3px 12px rgba(28,45,80,.08);display:flex;align-items:center;justify-content:center;color:var(--sva-ink);cursor:pointer;pointer-events:auto;padding:0;-webkit-tap-highlight-color:transparent;}
+.sva-head{position:absolute;top:0;left:0;right:0;z-index:4;height:calc(env(safe-area-inset-top,0px) + 106px);pointer-events:none;}
+.sva-head::before{content:"";position:absolute;inset:0;background:linear-gradient(to bottom, rgba(246,249,253,.94) 0%, rgba(249,250,253,.8) 58%, rgba(252,252,252,0) 100%);-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);-webkit-mask-image:linear-gradient(to bottom,#000 62%,transparent);mask-image:linear-gradient(to bottom,#000 62%,transparent);}
+.sva-hbtn{position:absolute;top:calc(env(safe-area-inset-top,0px) + 10px);width:45px;height:45px;border-radius:50%;background:#FBFBFC;border:1px solid var(--sva-line);box-shadow:0 2px 10px rgba(30,40,70,.07);display:flex;align-items:center;justify-content:center;color:var(--sva-ink);cursor:pointer;pointer-events:auto;padding:0;-webkit-tap-highlight-color:transparent;}
 .sva-hbtn.l{left:16px;} .sva-hbtn.r{right:16px;}
 .sva-hbtn:active{transform:scale(.96);}
-.sva-id{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 6px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;}
-.sva-name{position:relative;z-index:1;margin-top:-10px;padding:8px 19px;border-radius:999px;background:#fff;border:1px solid var(--sva-line);box-shadow:0 3px 12px rgba(28,45,80,.08);font-size:16px;font-weight:700;line-height:1.15;color:var(--sva-ink);}
+.sva-id{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 8px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;}
+.sva-name{position:relative;z-index:1;margin-top:-6px;height:37px;display:flex;align-items:center;padding:0 13px;border-radius:999px;background:#FBFBFC;border:1px solid var(--sva-line);box-shadow:0 2px 10px rgba(30,40,70,.07);font-size:13.6px;font-weight:700;line-height:1;color:var(--sva-ink);}
 .sva-face{display:block;position:relative;z-index:2;filter:drop-shadow(0 5px 8px rgba(122,96,36,.22));animation:svaFloat 4.6s ease-in-out infinite;}
 .sva-face svg{display:block;}
 .sva-face .eyes{transform-box:fill-box;transform-origin:center;animation:svaBlink 5.2s infinite;}
@@ -7953,89 +7969,99 @@ const ASST_CSS = `
 @keyframes svaBlink{0%,92%,100%{transform:scaleY(1)}95.5%{transform:scaleY(.1)}}
 @keyframes svaLook{0%,100%{transform:translateX(-2.6px)}50%{transform:translateX(2.6px)}}
 
-.sva-scroll{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:calc(env(safe-area-inset-top,0px) + 118px) 14px 10px;display:flex;flex-direction:column;gap:8px;}
-.sva.desk .sva-scroll{padding:124px 20px 12px;}
-.sva-scroll>*{flex-shrink:0;}
-.sva-sp{flex:1 0 0;min-height:0;}
-.sva-u{align-self:flex-end;max-width:82%;background:var(--sva-blue);color:#fff;border-radius:26px;padding:12px 18px;font-size:17px;line-height:1.36;white-space:pre-wrap;overflow-wrap:anywhere;}
+/* The conversation. Spacing follows the reference: 4.5 between things on the same side, 10 when the side changes. */
+.sva-scroll{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:calc(env(safe-area-inset-top,0px) + 112px) var(--sva-side) 17px;display:flex;flex-direction:column;}
+.sva.desk .sva-scroll{padding:118px 24px 16px;}
+.sva-scroll>*{flex-shrink:0;margin-top:4.5px;}
+.sva-sp{flex:1 0 0;min-height:0;margin:0;} .sva-sp+*{margin-top:0;}
+.sva-u+.sva-a,.sva-u+.sva-wait,.sva-u+.sva-linkbtn,.sva-card+.sva-a,.sva-card+.sva-wait,.sva-card+.sva-linkbtn,.sva-a+.sva-u,.sva-a+.sva-card,.sva-wait+.sva-u,.sva-linkbtn+.sva-u{margin-top:10px;}
+.sva-u{align-self:flex-end;max-width:75%;background:var(--sva-blue);color:#fff;border-radius:24px;padding:12px 17px 12.5px;font-size:var(--sva-fs);line-height:var(--sva-lh);white-space:pre-wrap;overflow-wrap:anywhere;}
 .sva-u img{display:block;max-width:100%;max-height:220px;border-radius:14px;margin:2px 0 8px;}
-.sva-u .sva-ph{display:block;font-size:13px;opacity:.8;margin-bottom:2px;}
-.sva-seen{align-self:flex-end;margin:-3px 16px 2px 0;font-size:12.5px;color:var(--sva-mute);}
-.sva-a{align-self:flex-start;max-width:88%;background:var(--sva-bubble);color:var(--sva-ink);border-radius:26px;padding:13px 18px;font-size:17px;line-height:1.38;overflow-wrap:anywhere;}
-.sva-a p{margin:0 0 .8em;} .sva-a ul,.sva-a ol{margin:0 0 .8em;padding-left:1.2em;} .sva-a li{margin:.2em 0;}
+.sva-u .sva-ph{display:block;font-size:12px;opacity:.8;margin-bottom:2px;}
+.sva-doc{display:flex;align-items:center;gap:7px;margin:0 0 7px;padding:7px 10px;border-radius:12px;background:rgba(255,255,255,.2);font-weight:500;white-space:normal;}
+.sva-doc svg{flex-shrink:0;} .sva-doc span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.sva-seen{align-self:flex-end;margin:6.5px 17px 0 0;font-size:10.4px;line-height:13px;font-weight:500;color:var(--sva-mute);}
+.sva-seen+*{margin-top:7px;}
+.sva-a{align-self:flex-start;max-width:85%;background:var(--sva-bubble);color:var(--sva-ink);border-radius:24px;padding:11px 17px 12.5px;font-size:var(--sva-fs);line-height:var(--sva-lh);overflow-wrap:anywhere;}
+.sva-a p{margin:0 0 17px;} .sva-a ul,.sva-a ol{margin:0 0 17px;padding-left:1.35em;} .sva-a li{margin:0 0 4px;} .sva-a li:last-child{margin-bottom:0;}
 .sva-a>:last-child{margin-bottom:0;}
-.sva-a b{font-weight:700;} .sva-a a{color:var(--sva-blue-d);text-decoration:none;font-weight:500;}
-.sva-a code{font-family:ui-monospace,Menlo,monospace;font-size:.9em;background:rgba(0,0,0,.06);padding:1px 5px;border-radius:6px;}
+.sva-a b,.sva-a strong{font-weight:700;} .sva-a a{color:var(--sva-blue-d);text-decoration:none;font-weight:500;}
+.sva-a code{font-family:ui-monospace,Menlo,monospace;font-size:.92em;background:rgba(0,0,0,.06);padding:1px 5px;border-radius:6px;}
 .sva-a.err{background:#FDECEA;color:#8A2A22;}
-.sva.desk .sva-u,.sva.desk .sva-a{font-size:15.5px;} .sva.desk .sva-a{max-width:78%;} .sva.desk .sva-u{max-width:70%;}
-.sva-wait{align-self:flex-start;display:flex;align-items:center;gap:10px;min-height:46px;background:var(--sva-bubble);border-radius:26px;padding:12px 18px;font-size:15px;color:var(--sva-mute);}
-.sva-dots{display:inline-flex;gap:4px;} .sva-dots i{display:block;width:7px;height:7px;border-radius:50%;background:#A9ACB4;animation:svaDot 1.2s infinite ease-in-out;}
+.sva.desk .sva-a{max-width:76%;} .sva.desk .sva-u{max-width:66%;}
+.sva-wait{align-self:flex-start;display:flex;align-items:center;gap:9px;min-height:42px;background:var(--sva-bubble);border-radius:24px;padding:11px 17px;font-size:var(--sva-fs);line-height:var(--sva-lh);color:var(--sva-mute);}
+.sva-dots{display:inline-flex;gap:4px;} .sva-dots i{display:block;width:6px;height:6px;border-radius:50%;background:#A9A9AD;animation:svaDot 1.2s infinite ease-in-out;}
 .sva-dots i:nth-child(2){animation-delay:.15s;} .sva-dots i:nth-child(3){animation-delay:.3s;}
 @keyframes svaDot{0%,60%,100%{transform:translateY(0);opacity:.45}30%{transform:translateY(-4px);opacity:1}}
 
-.sva-card{align-self:flex-end;width:88%;max-width:500px;background:var(--sva-card);color:var(--sva-card-ink);border-radius:26px;padding:14px 18px;font-size:16px;line-height:1.38;}
+.sva-card{align-self:flex-end;max-width:80%;min-width:0;background:var(--sva-card);color:var(--sva-card-ink);border-radius:24px;padding:15px 17px 16px;font-size:var(--sva-fs);line-height:var(--sva-clh);}
+.sva-card.edit{width:80%;}
+.sva.desk .sva-card{max-width:66%;} .sva.desk .sva-card.edit{width:66%;}
 .sva-card.off{opacity:.6;}
-.sva-card-h{display:flex;align-items:center;gap:8px;font-weight:700;color:var(--sva-card-h);} .sva-card-h svg{flex-shrink:0;}
-.sva-card-h .sva-tt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} .sva-card-h .sva-st{font-weight:400;color:#7BA8CA;white-space:nowrap;}
-.sva-card-b{margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere;}
-.sva-card-to{margin-top:3px;font-size:14px;color:#6A99BD;}
-.sva-card-in,.sva-card-ta{display:block;width:100%;margin-top:8px;border:1px solid #CBE0F3;background:#fff;border-radius:14px;padding:10px 12px;font:inherit;font-size:16px;line-height:1.36;color:var(--sva-ink);outline:none;resize:none;}
+.sva-card-h{display:flex;align-items:center;gap:8px;font-weight:550;color:var(--sva-card-h);} .sva-card-h svg{flex-shrink:0;}
+.sva-card-h .sva-tt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} .sva-card-h .sva-st{font-weight:400;color:var(--sva-card-st);white-space:nowrap;margin-left:-3px;}
+.sva-card-b{margin-top:5px;white-space:pre-wrap;overflow-wrap:anywhere;} .sva-card-b b{font-weight:600;}
+.sva-card-to{margin-top:3px;font-size:12px;line-height:17px;color:#6F9FBD;overflow-wrap:anywhere;}
+.sva-card-in,.sva-card-ta{display:block;width:100%;margin-top:8px;border:1px solid #CFE3F2;background:#fff;border-radius:14px;padding:9px 11px;font-size:var(--sva-fs);line-height:var(--sva-lh);color:var(--sva-ink);outline:none;resize:none;}
 .sva-card-in:focus,.sva-card-ta:focus{border-color:var(--sva-blue);}
 .sva-card-btns{display:flex;gap:8px;margin-top:10px;}
-.sva-card-err{margin-top:8px;font-size:14px;color:#A2352B;}
-.sva-btn{border:none;border-radius:999px;padding:10px 20px;font:inherit;font-size:15px;font-weight:700;cursor:pointer;-webkit-tap-highlight-color:transparent;}
-.sva-btn.go{background:var(--sva-blue);color:#fff;} .sva-btn.go:disabled{opacity:.45;cursor:default;} .sva-btn.no{background:rgba(255,255,255,.8);color:var(--sva-card-h);}
-.sva-linkbtn{align-self:flex-start;border:1px solid var(--sva-line);background:#fff;border-radius:999px;padding:10px 16px;font:inherit;font-size:15px;font-weight:600;color:var(--sva-blue-d);cursor:pointer;box-shadow:0 2px 8px rgba(28,45,80,.05);}
-.sva-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px;}
-.sva-chip{border:none;background:var(--sva-card);color:var(--sva-card-h);border-radius:999px;padding:10px 15px;font:inherit;font-size:15px;font-weight:600;cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent;}
+.sva-card-err{margin-top:8px;font-size:12px;line-height:17px;color:#A2352B;}
+.sva-btn{border:none;border-radius:999px;padding:9px 18px;font-size:var(--sva-fs);line-height:18px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.sva-btn.go{background:var(--sva-blue);color:#fff;} .sva-btn.go:disabled{opacity:.45;cursor:default;} .sva-btn.no{background:rgba(255,255,255,.85);color:var(--sva-card-h);}
+.sva-linkbtn{align-self:flex-start;border:1px solid var(--sva-line);background:#FBFBFC;border-radius:999px;padding:9px 15px;font-size:var(--sva-fs);line-height:18px;font-weight:600;color:var(--sva-blue-d);cursor:pointer;box-shadow:0 2px 8px rgba(30,40,70,.05);}
+.sva-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}
+.sva-chip{border:none;background:var(--sva-card);color:var(--sva-card-h);border-radius:999px;padding:9px 14px;font-size:var(--sva-fs);line-height:18px;font-weight:500;cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent;}
 
-.sva-inbar{flex-shrink:0;padding:6px 14px calc(env(safe-area-inset-bottom,0px) + 82px);}
-.sva.desk .sva-inbar{padding:8px 20px 22px;}
+.sva-inbar{flex-shrink:0;padding:0 var(--sva-side) calc(env(safe-area-inset-bottom,0px) + 82px);}
+.sva.desk .sva-inbar{padding:0 24px 22px;}
 .sva.kb .sva-inbar{padding-bottom:8px;}
-.sva-in{display:flex;align-items:flex-end;gap:2px;min-height:54px;background:#fff;border:1px solid var(--sva-line);border-radius:28px;box-shadow:0 5px 20px rgba(28,45,80,.07);padding:6px 7px;}
-.sva-ibtn{width:40px;height:40px;flex-shrink:0;border:none;background:none;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--sva-ink);cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent;}
-.sva-ibtn.sva-go{background:var(--sva-blue);color:#fff;} .sva-ibtn.sva-go:disabled{background:#D3D6DC;cursor:default;}
+.sva-in{display:flex;align-items:flex-end;gap:2px;min-height:46.5px;background:#FBFBFC;border:1px solid var(--sva-line);border-radius:24px;box-shadow:0 3px 14px rgba(30,40,70,.06);padding:4.25px 5px;}
+.sva-ibtn{width:36px;height:36px;flex-shrink:0;border:none;background:none;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--sva-ink);cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent;}
+.sva-ibtn.sva-go{width:34px;height:34px;margin:1px;background:var(--sva-blue);color:#fff;} .sva-ibtn.sva-go:disabled{background:#D5D6DA;cursor:default;}
 .sva-ibtn.rec{color:#fff;background:#E5484D;animation:svaRec 1.2s ease-in-out infinite;}
 @keyframes svaRec{0%,100%{box-shadow:0 0 0 0 rgba(229,72,77,.35)}50%{box-shadow:0 0 0 8px rgba(229,72,77,0)}}
-.sva-ta{flex:1;min-width:0;display:block;border:none;outline:none;background:none;resize:none;font:inherit;font-size:17px;line-height:1.3;color:var(--sva-ink);padding:9px 4px;max-height:132px;margin:0;}
-.sva-ta::placeholder{color:#8E9199;opacity:1;} .sva-ta:placeholder-shown{text-align:center;}
+.sva-ta{flex:1;min-width:0;display:block;border:none;outline:none;background:none;resize:none;font-size:var(--sva-fs);font-weight:400;line-height:var(--sva-lh);color:var(--sva-ink);padding:8.5px 4px;max-height:132px;margin:0;}
+.sva-ta::placeholder{color:var(--sva-ph);opacity:1;} .sva-ta:placeholder-shown{text-align:center;}
 .sva-thumb{position:relative;display:inline-block;margin:0 0 8px 6px;} .sva-thumb img{display:block;height:64px;border-radius:12px;}
-.sva-thumb button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:none;background:#111317;color:#fff;font-size:14px;line-height:1;cursor:pointer;padding:0;}
-.sva-note{margin:0 8px 8px;font-size:13.5px;color:#8A2A22;text-align:center;} .sva-note button{margin-left:8px;border:none;background:none;font:inherit;font-weight:700;color:var(--sva-blue-d);cursor:pointer;padding:0;}
+.sva-thumb button,.sva-file button{width:22px;height:22px;border-radius:50%;border:none;background:#111111;color:#fff;font-size:14px;line-height:1;cursor:pointer;padding:0;flex-shrink:0;}
+.sva-thumb button{position:absolute;top:-6px;right:-6px;}
+.sva-file{display:flex;align-items:center;gap:8px;max-width:100%;width:fit-content;margin:0 0 8px;padding:8px 9px 8px 12px;border-radius:16px;background:var(--sva-card);color:var(--sva-card-ink);font-size:var(--sva-fs);line-height:18px;}
+.sva-file svg{flex-shrink:0;} .sva-file .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;} .sva-file .sz{flex-shrink:0;color:var(--sva-card-st);}
+.sva-note{margin:0 8px 8px;font-size:12px;line-height:17px;color:#8A2A22;text-align:center;} .sva-note button{margin-left:8px;border:none;background:none;font-size:inherit;font-weight:700;color:var(--sva-blue-d);cursor:pointer;padding:0;}
 
-.sva-menu-bg{position:absolute;inset:0;z-index:8;background:rgba(17,19,23,.1);}
-.sva-menu{position:absolute;z-index:9;left:14px;top:calc(env(safe-area-inset-top,0px) + 68px);width:min(330px,calc(100% - 28px));background:#fff;border:1px solid var(--sva-line);border-radius:22px;box-shadow:0 18px 50px rgba(28,45,80,.18);padding:8px;}
-.sva-menu.r{left:auto;right:14px;padding:16px;} .sva-menu.c{padding:16px;}
-.sva-menu h4{margin:8px 12px 4px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--sva-mute);}
-.sva-menu>button{display:block;width:100%;text-align:left;border:none;background:none;border-radius:14px;padding:11px 12px;font:inherit;font-size:16px;color:var(--sva-ink);cursor:pointer;}
-.sva-menu>button:hover{background:#F4F5F7;} .sva-menu>button.warn{color:#B3372C;}
+.sva-menu-bg{position:absolute;inset:0;z-index:8;background:rgba(17,17,17,.1);}
+.sva-menu{position:absolute;z-index:9;left:16px;top:calc(env(safe-area-inset-top,0px) + 62px);width:min(310px,calc(100% - 32px));background:#fff;border:1px solid var(--sva-line);border-radius:22px;box-shadow:0 18px 50px rgba(30,40,70,.18);padding:7px;}
+.sva-menu.r{left:auto;right:16px;padding:16px;} .sva-menu.c{padding:16px;}
+.sva-menu h4{margin:8px 11px 4px;font-size:10.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--sva-mute);}
+.sva-menu>button{display:block;width:100%;text-align:left;border:none;background:none;border-radius:13px;padding:10px 11px;font-size:var(--sva-fs);line-height:var(--sva-lh);color:var(--sva-ink);cursor:pointer;}
+.sva-menu>button:hover{background:#F4F4F5;} .sva-menu>button.warn{color:#B3372C;}
 .sva-menu hr{border:none;border-top:1px solid var(--sva-line);margin:6px 8px;}
-.sva-menu .sva-q{font-size:16px;line-height:1.36;color:var(--sva-ink);}
-.sva-menu .sva-btn.no{background:#F1F2F4;color:var(--sva-ink);}
+.sva-menu .sva-q{font-size:var(--sva-fs);line-height:var(--sva-lh);color:var(--sva-ink);}
+.sva-menu .sva-btn.no{background:#F1F1F2;color:var(--sva-ink);}
 
 .sva-call{position:absolute;inset:0;z-index:12;display:flex;flex-direction:column;align-items:center;text-align:center;
-  background:radial-gradient(120% 62% at 50% 0%, #DCEBFE 0%, rgba(220,235,254,0) 66%), var(--sva-bg);
+  background:radial-gradient(120% 62% at 50% 0%, #DFEEFE 0%, rgba(223,238,254,0) 66%), var(--sva-bg);
   padding:calc(env(safe-area-inset-top,0px) + 30px) 26px calc(env(safe-area-inset-bottom,0px) + 36px);}
-.sva-call-nm{font-size:21px;font-weight:700;}
-.sva-call-tm{margin-top:4px;font-size:15px;color:var(--sva-mute);font-variant-numeric:tabular-nums;}
+.sva-call-nm{font-size:19px;font-weight:700;}
+.sva-call-tm{margin-top:4px;font-size:13.5px;color:var(--sva-mute);font-variant-numeric:tabular-nums;}
 .sva-call-face{position:relative;flex-shrink:0;margin-top:min(9vh,70px);width:196px;height:196px;border:none;background:none;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent;}
-.sva-ring{position:absolute;inset:0;border-radius:50%;background:rgba(74,163,247,.15);transform:scale(.84);}
+.sva-ring{position:absolute;inset:0;border-radius:50%;background:rgba(74,164,248,.15);transform:scale(.84);}
 .sva-call-face.listening .sva-ring{animation:svaRing 1.7s ease-in-out infinite;}
-.sva-call-face.speaking .sva-ring{background:rgba(74,163,247,.22);animation:svaRing .9s ease-in-out infinite;}
-.sva-call-face.paused .sva-ring{background:rgba(17,19,23,.06);}
+.sva-call-face.speaking .sva-ring{background:rgba(74,164,248,.22);animation:svaRing .9s ease-in-out infinite;}
+.sva-call-face.paused .sva-ring{background:rgba(17,17,17,.06);}
 @keyframes svaRing{0%,100%{transform:scale(.84);opacity:.95}50%{transform:scale(1);opacity:.5}}
-.sva-call-st{margin-top:22px;font-size:17px;font-weight:700;color:var(--sva-card-h);}
-.sva-call-tx{margin-top:12px;max-width:520px;font-size:19px;line-height:1.42;color:var(--sva-ink);overflow-wrap:anywhere;}
+.sva-call-st{margin-top:22px;font-size:15px;font-weight:600;color:var(--sva-card-h);}
+.sva-call-tx{margin-top:12px;max-width:520px;font-size:17px;line-height:1.45;color:var(--sva-ink);overflow-wrap:anywhere;}
 .sva-call-tx.me{color:var(--sva-mute);}
-.sva-call-hint{margin-top:10px;min-height:18px;font-size:14px;color:var(--sva-mute);}
+.sva-call-hint{margin-top:10px;min-height:18px;font-size:12.5px;color:var(--sva-mute);}
 .sva-call-end{margin-top:auto;flex-shrink:0;width:70px;height:70px;border-radius:50%;border:none;background:#E5484D;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 8px 22px rgba(229,72,77,.3);-webkit-tap-highlight-color:transparent;}
 body.sva-incall .svm-tabbar{display:none;}
 
 /* The phone tab bar goes light while the chat is open, so the screen reads as one piece. */
-.svm-tabbar.lt{background:rgba(255,255,255,.9);box-shadow:0 8px 28px rgba(28,45,80,.13), inset 0 0 0 1px rgba(17,19,23,.06);}
-.svm-tabbar.lt button{color:#111317;opacity:.5;}
-.svm-tabbar.lt button.on{opacity:1;color:#111317;background:#ECEDEF;border-radius:20px;}
-.svm-tabbar.lt button.on .ic{color:#111317;}
+.svm-tabbar.lt{background:rgba(255,255,255,.9);box-shadow:0 8px 28px rgba(30,40,70,.13), inset 0 0 0 1px rgba(17,17,17,.06);}
+.svm-tabbar.lt button{color:#111111;opacity:.5;}
+.svm-tabbar.lt button.on{opacity:1;color:#111111;background:#E9E8E9;border-radius:20px;}
+.svm-tabbar.lt button.on .ic{color:#111111;}
 body.sva-kb .svm-tabbar{display:none;}
 @media (prefers-reduced-motion:reduce){.sva-face,.sva-face .eyes,.sva-dots i,.sva-ibtn.rec,.sva-ring{animation:none!important;}}
 `;
