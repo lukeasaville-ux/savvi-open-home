@@ -10,7 +10,7 @@ import wordmark from "./assets/savvi-wordmark.png";
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v209-assistant";
+const BUILD = "v210-derek-voice";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -7437,7 +7437,7 @@ function ChasePhone(){
    version is a small change. The character is our own: a little apartment with window eyes.
    ══════════════════════════════════════════════════════════════ */
 const ASST_BASE = API_BASE.replace(/\/webhook\/savvi-app$/,"/assistant");
-const ASST_NAME = "Savvi";
+const ASST_NAME = "Derek";   // Luke named him (17 Dec 2026)
 // Dev harness (#mob) shows a canned conversation. "#mob-live" keeps the harness but talks to the real service.
 const _ASST_DEMO = import.meta.env.DEV && typeof window!=="undefined" && (window.location.hash||"").startsWith("#mob") && (window.location.hash||"").indexOf("live")<0;
 const ASST_TRY = ["What's on this week?","Who are my hottest buyers right now?","Who should I chase today?","What's on my to-do list?","How are we tracking against target?"];
@@ -7532,6 +7532,22 @@ async function asstShrink(file){
     return { data:d.split(",")[1], mediaType:"image/jpeg", preview:d };
   } finally{ URL.revokeObjectURL(url); }
 }
+// Voice call helpers. Speech in and out uses the device's own voice features, so nothing extra is sent anywhere.
+function asstPickVoice(tts){
+  try{ const vs=tts.getVoices()||[]; const f=(fn)=>vs.find(fn);
+    return f(v=>/en[-_]AU/i.test(v.lang)&&/natural|premium|enhanced|karen/i.test(v.name)) || f(v=>/en[-_]AU/i.test(v.lang)) || f(v=>/en[-_]GB/i.test(v.lang)) || f(v=>/^en/i.test(v.lang)) || null;
+  }catch(e){ return null; }
+}
+function asstSpeakable(raw){
+  return String(raw||"").replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,"$1").replace(/https?:\/\/\S+/g," a link ").replace(/\*\*|`|#{1,4}\s/g,"").replace(/^\s*[-•*]\s+/gm,"").replace(/[·|]/g,", ").replace(/\s+/g," ").trim();
+}
+// Where the first speakable chunk of a growing reply ends (so it can be read out while the rest is still arriving).
+function asstSentenceEnd(buf){
+  for(let i=0;i<buf.length-1;i++){ const ch=buf[i];
+    if(ch==="\n"&&buf.slice(0,i).trim()) return i+1;
+    if((ch==="."||ch==="!"||ch==="?")&&i>=18&&/\s/.test(buf[i+1])) return i+1; }
+  return -1;
+}
 // Runs one action through the app's own, existing calls (so every rule the buttons obey applies).
 async function asstDo(a,p,agentName){
   if(_ASST_DEMO){ await new Promise(r=>setTimeout(r,600)); return true; }
@@ -7573,6 +7589,9 @@ const _ASST_ICON={
   sms:<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3.5c-5 0-9 3.5-9 7.9 0 2.3 1.1 4.3 2.9 5.8-.2 1.2-.8 2.4-1.8 3.3 1.9-.1 3.6-.8 4.9-1.8.9.3 1.9.4 3 .4 5 0 9-3.5 9-7.7S17 3.5 12 3.5z"/></svg>,
   mail:<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7.5l8 6 8-6"/></svg>,
 };
+const ASST_PHONE="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z";
+const AsstPhone=({size=22,down})=><svg width={size} height={size} viewBox="0 0 24 24" fill={down?"currentColor":"none"} stroke="currentColor" strokeWidth={down?1:2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={down?{transform:"rotate(135deg)"}:undefined}><path d={ASST_PHONE}/></svg>;
+const _asstClock=(n)=>Math.floor((n||0)/60)+":"+String((n||0)%60).padStart(2,"0");
 function AsstCard({ a, st, fromHistory, onRun, onCancel, onOpen }){
   const status=(st&&st.status)||a.status||"pending";
   const p=(st&&st.params)||a.params||{};
@@ -7613,13 +7632,20 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
   const [live,setLive]=useState(null);            // the message being answered right now
   const [text,setText]=useState(""); const [img,setImg]=useState(null);
   const [note,setNote]=useState("");              // a one-line problem shown above the input
-  const [menu,setMenu]=useState(false); const [askClear,setAskClear]=useState(false);
+  const [menu,setMenu]=useState(false); const [askClear,setAskClear]=useState(false);   // askClear: false | "menu" | "btn"
+  const [call,setCall]=useState(null);            // a voice call in progress: {phase:"listening"|"thinking"|"speaking"|"paused", heard, said, status}
+  const [secs,setSecs]=useState(0);
   const [acts,setActs]=useState({});              // action id -> what happened to it on this device
   const [listening,setListening]=useState(false); const [micOff,setMicOff]=useState(false);
   const root=useRef(null), sc=useRef(null), ta=useRef(null), fileIn=useRef(null), rec=useRef(null);
-  const busy=useRef(false), near=useRef(true), saved=useRef(new Set()), queue=useRef([]), inflight=useRef(new Set());
+  const busy=useRef(false), near=useRef(true), saved=useRef(new Set()), queue=useRef([]), inflight=useRef(new Set()), cref=useRef(null);
   const SR=typeof window!=="undefined" ? (window.SpeechRecognition||window.webkitSpeechRecognition) : null;
-  const micOk=!!SR && !micOff && !(typeof navigator!=="undefined" && navigator.standalone===true);
+  const homeApp=typeof navigator!=="undefined" && navigator.standalone===true;
+  const micOk=!!SR && !micOff && !homeApp;
+  const TTS=typeof window!=="undefined" ? window.speechSynthesis : null;
+  // If this device has refused voice in the last week, show the plain "new chat" button instead of a call button that can't work.
+  const [voiceBad,setVoiceBad]=useState(()=>{ try{ const t=+localStorage.getItem("sva_voice_bad")||0; return t>0&&Date.now()-t<7*864e5; }catch(e){ return false; } });
+  const voiceOk=!!SR && !!TTS && typeof window.SpeechSynthesisUtterance!=="undefined" && !voiceBad;
 
   const load=useCallback(async()=>{
     if(_ASST_DEMO){ setTurns(t=>t||_asstDemoTurns()); return; }
@@ -7665,36 +7691,130 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
   };
   const cancelAction=(a,turnId)=>{ setActs(m=>({...m,[a.id]:{status:"dismissed",params:a.params}})); report(turnId,a.id,"dismissed"); };
 
-  const send=async(preset)=>{
+  const send=async(preset,opts)=>{
+    const vo=!!(opts&&opts.voice);
     const q=String(preset!=null?preset:text).trim();
-    if((!q&&!img)||busy.current) return;
+    if((!q&&(vo||!img))||busy.current) return false;
     busy.current=true; setNote(""); setMenu(false);
-    const image=img; if(preset==null) setText(""); setImg(null);
+    const image=vo?null:img; if(preset==null) setText(""); if(!vo) setImg(null);
     near.current=true; let tid=null;
     setLive({ user:q||"What is in this photo?", preview:image?image.preview:null, text:"", status:"", actions:[], seen:false });
     let fin=null;
     const onEv=(ev)=>{
       if(ev.type==="start"){ tid=ev.turnId; setLive(l=>l&&{...l,id:ev.turnId,seen:true}); }
-      else if(ev.type==="status") setLive(l=>l&&{...l,status:ev.text});
-      else if(ev.type==="delta") setLive(l=>l&&{...l,text:l.text+ev.text,status:""});
+      else if(ev.type==="status"){ setLive(l=>l&&{...l,status:ev.text}); if(opts&&opts.onStatus) opts.onStatus(ev.text); }
+      else if(ev.type==="delta"){ setLive(l=>l&&{...l,text:l.text+ev.text,status:""}); if(opts&&opts.onDelta) opts.onDelta(ev.text); }
       else if(ev.type==="retext") setLive(l=>l&&{...l,text:ev.text});
       else if(ev.type==="action"){ setLive(l=>l&&{...l,actions:[...l.actions,ev.action]}); if(ev.action.mode==="auto") runAction(ev.action,tid); }
       else if(ev.type==="done") fin=ev.turn;
     };
     try{
       if(_ASST_DEMO) await asstDemoStream(q,onEv);
-      else await asstStream({ message:q, device:desk?"desk":"phone", ...(image?{image:{data:image.data,mediaType:image.mediaType}}:{}) },onEv);
+      else await asstStream({ message:q, device:desk?"desk":"phone", ...(vo?{voice:true}:{}), ...(image?{image:{data:image.data,mediaType:image.mediaType}}:{}) },onEv);
       if(fin){
         saved.current.add(fin.id);
         setTurns(t=>[...(t||[]),{...fin,preview:image?image.preview:null}]); setLive(null);
         const q2=queue.current; queue.current=[]; q2.forEach(it=>{ if(it.turnId===fin.id) asstPost("/action",it).catch(()=>{}); else queue.current.push(it); });
-      } else { setLive(null); setNote("cut"); setTimeout(load,4000); setTimeout(load,25000); }
+        return true;
+      } else { setLive(null); setNote("cut"); setTimeout(load,4000); setTimeout(load,25000); return false; }
     }catch(e){
       const code=(e&&e.code)||"";
       setLive(null); if(preset==null) setText(q); if(image) setImg(image);
       setNote(code==="unauthorized"?"auth":code==="busy"?"busy":code==="slow_down"?"slow":code==="too_large"?"big":"net");
+      return false;
     } finally{ busy.current=false; }
   };
+
+  // ── Voice call: talk, hear the answer, hands free. Each thing said is a normal message in the same conversation. ──
+  const endCall=(why)=>{
+    const c=cref.current; if(!c) return; c.on=false; cref.current=null;
+    try{ if(c.rec) c.rec.abort(); }catch(e){}
+    try{ TTS.cancel(); }catch(e){}
+    document.body.classList.remove("sva-incall"); setCall(null);
+    if(why) setNote(why);
+    const dur=Math.max(1,Math.round((Date.now()-c.t0)/1000));
+    if(c.turns>0){
+      if(_ASST_DEMO) setTurns(t=>[...(t||[]),{id:"call"+Date.now(),kind:"call",seconds:dur,count:c.turns}]);
+      else asstPost("/callend",{seconds:dur,count:c.turns}).then(j=>{ if(j&&j.ok&&j.turn) setTurns(t=>[...(t||[]),j.turn]); }).catch(()=>{});
+    }
+  };
+  const afterSpeech=()=>{ const c=cref.current; if(!c||!c.on) return; setTimeout(()=>{ if(cref.current===c&&c.on&&!c.rec) callListen(); },320); };
+  const sayIt=(raw)=>{
+    const c=cref.current; if(!c||!c.on||c.skip) return;
+    const t=asstSpeakable(raw); if(!t) return;
+    let u; try{ u=new window.SpeechSynthesisUtterance(t); }catch(e){ return; }
+    if(!c.voice) c.voice=asstPickVoice(TTS);
+    u.lang=(c.voice&&c.voice.lang)||"en-AU"; if(c.voice) u.voice=c.voice; u.rate=1.03;
+    c.pending++;
+    let finished=false, guard=null;
+    const item={u,done:()=>{ if(finished) return; finished=true; clearTimeout(guard); c.pending--; c.utts=c.utts.filter(x=>x!==item); if(c.on&&c.pending<=0&&c.streamDone) afterSpeech(); }};
+    c.utts.push(item);                                  // also keeps the browser from dropping it before it is spoken
+    c.eta=Math.max(Date.now(),c.eta||0)+1200+t.length*85;
+    guard=setTimeout(item.done,(c.eta-Date.now())+6000);   // some browsers never say when speech has ended
+    u.onend=item.done; u.onerror=item.done;
+    setCall(s=>s&&{...s,phase:"speaking",said:(s.said?s.said+" ":"")+t});
+    try{ TTS.speak(u); }catch(e){ item.done(); }
+  };
+  const flushSpeech=(final)=>{
+    const c=cref.current; if(!c||!c.on) return;
+    for(;;){ const i=asstSentenceEnd(c.buf); if(i<0) break; const part=c.buf.slice(0,i); c.buf=c.buf.slice(i); sayIt(part); }
+    if(final&&c.buf.trim()){ const part=c.buf; c.buf=""; sayIt(part); }
+  };
+  const callAsk=async(q)=>{
+    const c=cref.current; if(!c||!c.on) return;
+    c.turns++; c.buf=""; c.streamDone=false; c.skip=false; c.eta=0;
+    setCall(s=>s&&{...s,phase:"thinking",heard:q,said:"",status:""});
+    const ok=await send(q,{voice:true,onDelta:(t)=>{ c.buf+=t; flushSpeech(false); },onStatus:(t)=>setCall(s=>s&&s.phase==="thinking"?{...s,status:t}:s)});
+    if(cref.current!==c||!c.on) return;
+    c.streamDone=true;
+    if(ok) flushSpeech(true); else { c.buf=""; c.skip=false; sayIt("Sorry, that didn't go through. Try again."); }
+    if(c.pending<=0) afterSpeech();
+  };
+  const callListen=()=>{
+    const c=cref.current; if(!c||!c.on) return;
+    // The device won't listen at all: remember it (for a week) so the call button stops being offered here.
+    const refuse=()=>{ if(c.heardOnce){ setCall(st=>st&&{...st,phase:"paused"}); return; } try{ localStorage.setItem("sva_voice_bad",String(Date.now())); }catch(e){} setVoiceBad(true); endCall(homeApp?"voicehome":"voicefail"); };
+    const stall=()=>{ if(c.heardOnce) setCall(st=>st&&{...st,phase:"paused"}); else endCall("voicefail"); };
+    let r; try{ r=new SR(); }catch(e){ refuse(); return; }
+    c.rec=r; let heard="", errCode="", quietT=null;
+    const wait=(ms)=>{ clearTimeout(quietT); quietT=setTimeout(()=>{ try{ r.stop(); }catch(e){} },ms); };   // some phones never decide you've finished, so we do
+    r.lang="en-AU"; r.interimResults=true; r.continuous=false;
+    r.onresult=(e)=>{ let t=""; for(let i=0;i<e.results.length;i++) t+=e.results[i][0].transcript; heard=t; setCall(st=>st&&{...st,heard:t}); if(t.trim()) wait(1700); };
+    r.onerror=(e)=>{ errCode=(e&&e.error)||"error"; };
+    r.onend=()=>{
+      clearTimeout(quietT);
+      if(cref.current!==c||!c.on||c.rec!==r) return; c.rec=null;
+      const q=heard.trim();
+      if(q){ c.quiet=0; c.heardOnce=true; callAsk(q); return; }
+      if(errCode==="not-allowed"){ if(c.heardOnce) setCall(st=>st&&{...st,phase:"paused"}); else endCall("voiceblocked"); return; }
+      if(errCode==="service-not-allowed"||errCode==="language-not-supported"){ refuse(); return; }
+      if(errCode&&errCode!=="no-speech"&&errCode!=="aborted"){ stall(); return; }
+      c.quiet++;                                         // nothing said: listen again a couple of times, then wait for a tap
+      if(c.quiet>=3) setCall(st=>st&&{...st,phase:"paused"}); else setTimeout(()=>{ if(cref.current===c&&c.on&&!c.rec) callListen(); },250);
+    };
+    setCall(st=>st&&{...st,phase:"listening",heard:"",status:""});
+    try{ r.start(); wait(12000); }catch(e){ c.rec=null; clearTimeout(quietT); refuse(); }
+  };
+  const startCall=()=>{
+    if(cref.current||busy.current||!voiceOk) return;
+    setMenu(false); setAskClear(false); setNote("");
+    if(listening){ try{ rec.current&&rec.current.stop(); }catch(e){} }
+    const c={on:true,t0:Date.now(),rec:null,pending:0,streamDone:true,buf:"",quiet:0,turns:0,heardOnce:false,skip:false,utts:[],eta:0,voice:asstPickVoice(TTS)};
+    cref.current=c; setSecs(0); setCall({phase:"listening",heard:"",said:"",status:""}); document.body.classList.add("sva-incall");
+    try{ TTS.cancel(); const u=new window.SpeechSynthesisUtterance(" "); u.volume=0; TTS.speak(u); }catch(e){}   // done inside the tap so the phone will speak later without another one
+    callListen();
+  };
+  const callTap=()=>{
+    const c=cref.current; if(!c||!call) return;
+    if(call.phase==="speaking"){ c.skip=true; c.buf=""; const list=c.utts.slice(); try{ TTS.cancel(); }catch(e){} list.forEach(x=>x.done()); if(c.streamDone&&c.pending<=0&&!list.length) afterSpeech(); }
+    else if(call.phase==="paused"){ c.quiet=0; callListen(); }
+    else if(call.phase==="listening"){ try{ c.rec&&c.rec.stop(); }catch(e){} }
+  };
+  const inCall=!!call;
+  useEffect(()=>{ if(!inCall) return; const t=setInterval(()=>{ const c=cref.current; if(c) setSecs(Math.floor((Date.now()-c.t0)/1000)); },1000); return ()=>clearInterval(t); },[inCall]);
+  useEffect(()=>{ if(!active&&cref.current) endCall(); },[active]);
+  // A call never keeps listening in the background: leaving the app, or the screen locking, ends it.
+  useEffect(()=>{ const h=()=>{ if(document.hidden&&cref.current) endCall(); }; document.addEventListener("visibilitychange",h); return ()=>{ document.removeEventListener("visibilitychange",h); if(cref.current) endCall(); }; },[]);
   const clearChat=async()=>{
     setMenu(false); setAskClear(false);
     if(!_ASST_DEMO){ const j=await asstPost("/clear",{}).catch(()=>null); if(!j||!j.ok){ setNote("net"); return; } }
@@ -7715,11 +7835,14 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
 
   const NOTES={ load:"Couldn't load the conversation. Check your connection.", net:"That didn't send. Check your connection and try again.", cut:"Lost the connection part way. The reply will show here shortly.",
     auth:"Your sign-in has expired. Sign in again, then come back here.", busy:"Still working on your last message.", slow:"That's a lot of messages in an hour. Give it a few minutes.",
-    big:"That photo is too large to send.", photo:"Couldn't read that photo.", mic:"The microphone is blocked here. Use the one on your keyboard." };
+    big:"That photo is too large to send.", photo:"Couldn't read that photo.", mic:"The microphone is blocked here. Use the one on your keyboard.",
+    voiceblocked:"The microphone is blocked for this app. Allow it in your phone's settings, then try the call again.", voicefail:"Voice isn't working on this device right now. You can still type, or dictate from your keyboard.",
+    voicehome:"Your phone won't let the home screen app listen. For a call, open opens.getsavvi.com.au in Safari. Here you can type, or dictate from your keyboard." };
   const mood=live?(live.text?"talk":"think"):"idle";
   const list=turns||[];
   const all=live?[...list,{...live,id:live.id||"live",_live:true}]:list;
-  const lastId=all.length?all[all.length-1].id:null;
+  const lastId=all.length&&all[all.length-1].kind!=="call"?all[all.length-1].id:null;
+  const sayTail=(t)=>{ const x=String(t||""); return x.length>240?"…"+x.slice(x.length-240).replace(/^\S*\s/,""):x; };
   const canSend=(!!text.trim()||!!img)&&!live;
 
   return <div className={"sva "+(desk?"desk":"phone")} ref={root}>
@@ -7730,12 +7853,13 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 9h8M4 15.5h7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"/><circle cx="17.2" cy="8.6" r="3.1" fill="var(--sva-blue)"/></svg>
         </button>
         <div className="sva-id"><AsstFace size={desk?60:66} mood={mood}/><div className="sva-name">{ASST_NAME}</div></div>
-        <button className="sva-hbtn r" aria-label="New chat" onClick={()=>{ setMenu(true); setAskClear(true); }}>
+        {voiceOk ? <button className="sva-hbtn r" aria-label={"Call "+ASST_NAME} onClick={startCall}><AsstPhone size={22}/></button>
+        : <button className="sva-hbtn r" aria-label="New chat" onClick={()=>{ setMenu(true); setAskClear("btn"); }}>
           <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 4.5H7.5a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h9a3 3 0 0 0 3-3V13"/><path d="M17.4 3.6a1.9 1.9 0 0 1 2.7 2.7L12.6 13.8l-3.1.7.7-3.1z"/></svg>
-        </button>
+        </button>}
       </div>
       {menu&&<><div className="sva-menu-bg" onClick={()=>{ setMenu(false); setAskClear(false); }}/>
-        <div className={"sva-menu"+(askClear?" r":"")}>
+        <div className={"sva-menu"+(askClear==="btn"?" r":askClear?" c":"")}>
           {askClear ? <>
             <div className="sva-q">Start a new chat? {ASST_NAME} will forget this conversation.</div>
             <div className="sva-card-btns"><button className="sva-btn go" onClick={clearChat}>Start new</button><button className="sva-btn no" onClick={()=>{ setMenu(false); setAskClear(false); }}>Keep it</button></div>
@@ -7743,7 +7867,7 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
             <h4>Things to try</h4>
             {ASST_TRY.map(s=><button key={s} onClick={()=>send(s)}>{s}</button>)}
             <hr/>
-            <button className="warn" onClick={()=>setAskClear(true)}>Start a new chat</button>
+            <button className="warn" onClick={()=>setAskClear("menu")}>Start a new chat</button>
           </>}
         </div></>}
       <div className="sva-scroll" ref={sc} onScroll={()=>{ const el=sc.current; if(el) near.current=(el.scrollHeight-el.scrollTop-el.clientHeight)<140; }}>
@@ -7753,7 +7877,10 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
           <div className="sva-a"><p>Hi{first?" "+first:""}. Ask me anything, or tell me what you need done.</p><p>I can look up buyers, listings, opens, contracts, your chase list and targets, add notes, to-dos and follow-ups, and draft texts and emails for you to send.</p></div>
           <div className="sva-chips">{ASST_TRY.slice(0,4).map(s=><button key={s} className="sva-chip" onClick={()=>send(s)}>{s}</button>)}</div>
         </>}
-        {all.map(t=><Fragment key={t.id}>
+        {all.map(t=> t.kind==="call" ? <div key={t.id} className="sva-card">
+            <div className="sva-card-h"><AsstPhone size={18} down/><span className="sva-tt">Call ended</span><span className="sva-st">· {_asstClock(t.seconds)}</span></div>
+            <div className="sva-card-b">{t.count===1?"1 question. The answer is above.":(t.count||0)+" questions. The answers are above."}</div>
+          </div> : <Fragment key={t.id}>
           <div className="sva-u">{t.preview?<img src={t.preview} alt=""/>:t.hadImage?<span className="sva-ph">Photo</span>:null}{t.user}</div>
           {t.id===lastId&&(!t._live||t.seen)&&<div className="sva-seen">Seen</div>}
           {(t.actions||[]).map(a=><AsstCard key={a.id} a={a} st={acts[a.id]} fromHistory={!t._live} onRun={(p)=>runAction(a,t._live?live.id:t.id,p)} onCancel={()=>cancelAction(a,t._live?live.id:t.id)} onOpen={(cid)=>{ if(cid&&onOpenContact) onOpenContact(cid); }}/>)}
@@ -7783,6 +7910,17 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
         </div>
       </div>
     </div>
+    {call&&<div className="sva-call" role="dialog" aria-label={"Call with "+ASST_NAME}>
+      <div className="sva-call-nm">{ASST_NAME}</div>
+      <div className="sva-call-tm">{_asstClock(secs)}</div>
+      <button className={"sva-call-face "+call.phase} onClick={callTap} aria-label={call.phase==="speaking"?"Interrupt":call.phase==="paused"?"Talk":"Done talking"}>
+        <span className="sva-ring"/><AsstFace size={132} mood={call.phase==="thinking"?"think":call.phase==="speaking"?"talk":"idle"}/>
+      </button>
+      <div className="sva-call-st">{call.phase==="listening"?"Listening":call.phase==="thinking"?(call.status||"Thinking"):call.phase==="speaking"?"Speaking":"Paused"}</div>
+      <div className={"sva-call-tx"+(call.phase==="speaking"?"":" me")}>{call.phase==="speaking"?sayTail(call.said):call.phase==="paused"?("Tap "+ASST_NAME+" to keep talking."):(call.heard||(call.phase==="listening"?"Go ahead, I'm listening.":""))}</div>
+      <div className="sva-call-hint">{call.phase==="speaking"?("Tap "+ASST_NAME+" to interrupt"):(call.phase==="listening"&&call.heard)?("Tap "+ASST_NAME+" when you're done"):""}</div>
+      <button className="sva-call-end" aria-label="End call" onClick={()=>endCall()}><AsstPhone size={28} down/></button>
+    </div>}
   </div>;
 }
 
@@ -7867,7 +8005,7 @@ const ASST_CSS = `
 
 .sva-menu-bg{position:absolute;inset:0;z-index:8;background:rgba(17,19,23,.1);}
 .sva-menu{position:absolute;z-index:9;left:14px;top:calc(env(safe-area-inset-top,0px) + 68px);width:min(330px,calc(100% - 28px));background:#fff;border:1px solid var(--sva-line);border-radius:22px;box-shadow:0 18px 50px rgba(28,45,80,.18);padding:8px;}
-.sva-menu.r{left:auto;right:14px;padding:16px;}
+.sva-menu.r{left:auto;right:14px;padding:16px;} .sva-menu.c{padding:16px;}
 .sva-menu h4{margin:8px 12px 4px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--sva-mute);}
 .sva-menu>button{display:block;width:100%;text-align:left;border:none;background:none;border-radius:14px;padding:11px 12px;font:inherit;font-size:16px;color:var(--sva-ink);cursor:pointer;}
 .sva-menu>button:hover{background:#F4F5F7;} .sva-menu>button.warn{color:#B3372C;}
@@ -7875,13 +8013,31 @@ const ASST_CSS = `
 .sva-menu .sva-q{font-size:16px;line-height:1.36;color:var(--sva-ink);}
 .sva-menu .sva-btn.no{background:#F1F2F4;color:var(--sva-ink);}
 
+.sva-call{position:absolute;inset:0;z-index:12;display:flex;flex-direction:column;align-items:center;text-align:center;
+  background:radial-gradient(120% 62% at 50% 0%, #DCEBFE 0%, rgba(220,235,254,0) 66%), var(--sva-bg);
+  padding:calc(env(safe-area-inset-top,0px) + 30px) 26px calc(env(safe-area-inset-bottom,0px) + 36px);}
+.sva-call-nm{font-size:21px;font-weight:700;}
+.sva-call-tm{margin-top:4px;font-size:15px;color:var(--sva-mute);font-variant-numeric:tabular-nums;}
+.sva-call-face{position:relative;flex-shrink:0;margin-top:min(9vh,70px);width:196px;height:196px;border:none;background:none;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent;}
+.sva-ring{position:absolute;inset:0;border-radius:50%;background:rgba(74,163,247,.15);transform:scale(.84);}
+.sva-call-face.listening .sva-ring{animation:svaRing 1.7s ease-in-out infinite;}
+.sva-call-face.speaking .sva-ring{background:rgba(74,163,247,.22);animation:svaRing .9s ease-in-out infinite;}
+.sva-call-face.paused .sva-ring{background:rgba(17,19,23,.06);}
+@keyframes svaRing{0%,100%{transform:scale(.84);opacity:.95}50%{transform:scale(1);opacity:.5}}
+.sva-call-st{margin-top:22px;font-size:17px;font-weight:700;color:var(--sva-card-h);}
+.sva-call-tx{margin-top:12px;max-width:520px;font-size:19px;line-height:1.42;color:var(--sva-ink);overflow-wrap:anywhere;}
+.sva-call-tx.me{color:var(--sva-mute);}
+.sva-call-hint{margin-top:10px;min-height:18px;font-size:14px;color:var(--sva-mute);}
+.sva-call-end{margin-top:auto;flex-shrink:0;width:70px;height:70px;border-radius:50%;border:none;background:#E5484D;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 8px 22px rgba(229,72,77,.3);-webkit-tap-highlight-color:transparent;}
+body.sva-incall .svm-tabbar{display:none;}
+
 /* The phone tab bar goes light while the chat is open, so the screen reads as one piece. */
 .svm-tabbar.lt{background:rgba(255,255,255,.9);box-shadow:0 8px 28px rgba(28,45,80,.13), inset 0 0 0 1px rgba(17,19,23,.06);}
 .svm-tabbar.lt button{color:#111317;opacity:.5;}
 .svm-tabbar.lt button.on{opacity:1;color:#111317;background:#ECEDEF;border-radius:20px;}
 .svm-tabbar.lt button.on .ic{color:#111317;}
 body.sva-kb .svm-tabbar{display:none;}
-@media (prefers-reduced-motion:reduce){.sva-face,.sva-face .eyes,.sva-dots i,.sva-ibtn.rec{animation:none!important;}}
+@media (prefers-reduced-motion:reduce){.sva-face,.sva-face .eyes,.sva-dots i,.sva-ibtn.rec,.sva-ring{animation:none!important;}}
 `;
 
 // MobileShell accepts an optional `demoData` ({tdata, index}) so the phone CRM
@@ -8106,7 +8262,7 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
 
 function MobileTabBar({ mtab, setMtab }){
   // ︎ forces text (monochrome) presentation so no glyph renders as a colour emoji.
-  const tabs=[{k:"today",l:"Today",ic:"☀︎"},{k:"opens",l:"Opens",ic:"⌂︎"},{k:"assistant",l:"Ask",ic:<AsstGlyph size={19}/>},{k:"chasing",l:"Chase",ic:<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{display:"block"}}><path d="M3 6h13"/><path d="M3 12h9"/><path d="M3 18h13"/><path d="M17 9l4 3-4 3"/></svg>},{k:"targets",l:"Targets",ic:"◎︎"},{k:"more",l:"More",ic:"⋯︎"}];
+  const tabs=[{k:"today",l:"Today",ic:"☀︎"},{k:"opens",l:"Opens",ic:"⌂︎"},{k:"assistant",l:ASST_NAME,ic:<AsstGlyph size={19}/>},{k:"chasing",l:"Chase",ic:<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{display:"block"}}><path d="M3 6h13"/><path d="M3 12h9"/><path d="M3 18h13"/><path d="M17 9l4 3-4 3"/></svg>},{k:"targets",l:"Targets",ic:"◎︎"},{k:"more",l:"More",ic:"⋯︎"}];
   const on=(k)=> k==="more" ? (mtab==="more"||mtab==="contacts"||mtab==="listings") : mtab===k;
   return <nav className={"svm-tabbar"+(mtab==="assistant"?" lt":"")}>{tabs.map(t=><button key={t.k} className={on(t.k)?"on":""} onClick={()=>setMtab(t.k)}>
     <span className="ic">{t.ic}</span><span className="lb">{t.l}</span>
@@ -8464,8 +8620,8 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
   const _paceToDate = _tgtTeam.netGci * _per.elapsedPct/100;
   const _paceDollar = (svModel?svModel.team.netGci:0) - _paceToDate;
 
-  const TABS=[{k:"today",l:"Today",ic:"☀︎",ct:feed.length||null},{k:"assistant",l:"Ask Savvi",ic:<AsstGlyph size={16}/>},{k:"opens",l:"Opens",ic:"⌂",ct:opens.length},{k:"listings",l:"Listings",ic:"▤",ct:activeCount},{k:"contacts",l:"Contacts",ic:"◉",ct:contacts?contacts.length:null},{k:"chasing",l:"Chase",ic:"◱"},{k:"targets",l:"Targets",ic:"◪",ct:teamPct!=null?Math.round(teamPct)+"%":null},{k:"match",l:"Buyer match",ic:"◎"}];
-  const title={today:"Today",assistant:"Ask Savvi",targets:"Targets",opens:"Open homes",listings:"Listings",contacts:"Contacts",owners:"Owners",match:"Buyer match"}[tab];
+  const TABS=[{k:"today",l:"Today",ic:"☀︎",ct:feed.length||null},{k:"assistant",l:"Ask "+ASST_NAME,ic:<AsstGlyph size={16}/>},{k:"opens",l:"Opens",ic:"⌂",ct:opens.length},{k:"listings",l:"Listings",ic:"▤",ct:activeCount},{k:"contacts",l:"Contacts",ic:"◉",ct:contacts?contacts.length:null},{k:"chasing",l:"Chase",ic:"◱"},{k:"targets",l:"Targets",ic:"◪",ct:teamPct!=null?Math.round(teamPct)+"%":null},{k:"match",l:"Buyer match",ic:"◎"}];
+  const title={today:"Today",assistant:"Ask "+ASST_NAME,targets:"Targets",opens:"Open homes",listings:"Listings",contacts:"Contacts",owners:"Owners",match:"Buyer match"}[tab];
   const subtitle={today:new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"}),assistant:"Ask anything, or tell it what you need done",targets:"Pace against the 2026 plan",opens:`${opens.length} this week`,listings:`${activeCount} active`,contacts:contacts?`${contacts.length} people · ${hotCount} hot`:"loading…",owners:index?`${index.owners.length} people who own property with Savvi`:"loading…",match:"Describe a property, find the buyers"}[tab];
   const _q=dq.trim().toLowerCase(); const _m=o=>!_q||((o.address||"")+" "+(o.suburb||"")).toLowerCase().includes(_q);
 
