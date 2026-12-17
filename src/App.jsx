@@ -6684,6 +6684,18 @@ const chdDay0=()=>{ const d=new Date(); d.setHours(0,0,0,0); return d.getTime();
 const CHD_COLD_DAYS=30;
 const chdIsCold=a=>{ if(!a||a.nextFollowupAt) return false; const now=Date.now(); if(a.apptAt&&a.apptAt>now) return false;
   const last=Math.max(a.lastContactAt||0,a.apptAt||a.addedAt||a.createdAt||0); return !last||now-last>CHD_COLD_DAYS*86400000; };
+// Market check (17 Dec 2026). A record may carry `market`, written by a server-side check and never
+// by staff: {status:"sale"|"rent"|"sold"|"none", agency, price, since, url, source, checkedAt}. The
+// list tags a property that is advertised, or has sold, with someone else, so the agent knows
+// before calling the owner. "none" means checked and not advertised. A Savvi listing is not tagged.
+const CHD_MKT={sale:"For sale",rent:"For rent",sold:"Sold"};
+const CHD_MKT_SRC={rpdata:"RP Data",domain:"Domain",manual:"added by hand"};
+const chdMonthYear=ms=>new Date(ms).toLocaleDateString("en-AU",{month:"short",year:"numeric"});
+const chdMarket=a=>{ const m=a&&a.market; if(!m||!CHD_MKT[m.status]) return null; const ag=String(m.agency||"").trim().slice(0,60);
+  if(/savvi/i.test(ag)) return null;
+  return {status:m.status,agency:ag,t:CHD_MKT[m.status]+(m.status==="sold"&&m.since?" "+chdMonthYear(m.since):"")+(ag?" with "+ag:"")}; };
+const chdMarketUrl=m=>{ const u=String((m&&m.url)||""); return /^https:\/\/[^\s"'<>]+$/.test(u)?u:""; };
+const chdMarketChecked=m=>m&&m.checkedAt?("checked "+chdShortDate(m.checkedAt)+(CHD_MKT_SRC[m.source]?" · "+CHD_MKT_SRC[m.source]:"")):"";
 // Brief section 4 order: overdue (longest first), due today, due later (soonest first), then
 // no follow-up set with the longest since last contact first (never contacted leads).
 const chdCmpFollowup=(x,y)=>{ const fx=x.nextFollowupAt, fy=y.nextFollowupAt;
@@ -6696,14 +6708,15 @@ const _CHASE_DEMO = import.meta.env.DEV && typeof window!=="undefined" && (windo
 const _chaseDemoItems=()=>{ const D=86400000, n=chdDay0()+9*3600000; const r=(id,address,suburb,owner,o)=>Object.assign({id,address,suburb,owners:owner?[owner]:[],contacts:owner?[{name:owner,mobile:"0400 000 00"+id.slice(-1),email:""}]:[],source:"calendar",agent:"Luke",heat:"unsorted",apptAt:n-40*D,addedAt:n-40*D,lastContactAt:null,nextFollowupAt:null,nextFollowupNote:null,expectationLow:null,expectationHigh:null},o||{});
   return [
     r("d1","5/27 Oxley Road","Hawthorn","Priya Nair",{heat:"under_30",expectationLow:54000000,expectationHigh:57000000,lastContactAt:n-9*D,nextFollowupAt:n-3*D,nextFollowupNote:"Call about the styling quote."}),
-    r("d2","3/22 Manningtree Road","Hawthorn","Raf",{heat:"off_market",expectationLow:61000000,expectationHigh:61000000,lastContactAt:n-44*D,nextFollowupAt:n-9*D}),
+    r("d2","3/22 Manningtree Road","Hawthorn","Raf",{market:{status:"sale",agency:"Marshall White Boroondara",price:"$590,000 to $640,000",since:n-6*D,url:"https://example.com/listing",source:"domain",checkedAt:n},heat:"off_market",expectationLow:61000000,expectationHigh:61000000,lastContactAt:n-44*D,nextFollowupAt:n-9*D}),
     r("d3","8/112 Burwood Road","Hawthorn","Michael",{heat:"under_30",expectationLow:72000000,expectationHigh:76000000,lastContactAt:n-2*D,nextFollowupAt:n}),
     r("d4","14/7 Linda Crescent","Hawthorn","Helen",{heat:"off_market",expectationLow:88000000,expectationHigh:88000000,lastContactAt:n-30*D,nextFollowupAt:n+12*D,nextFollowupNote:"Call about the February launch."}),
-    r("d5","9/155 Mary Street","Hawthorn","Josephine",{agent:"Sam",heat:"30_to_60",expectationLow:69000000,expectationHigh:69000000,lastContactAt:n-12*D,nextFollowupAt:n+4*D}),
+    r("d5","9/155 Mary Street","Hawthorn","Josephine",{market:{status:"rent",agency:"Biggin Scott",price:"$715 per week",since:n-2*D,source:"rpdata",checkedAt:n-D},agent:"Sam",heat:"30_to_60",expectationLow:69000000,expectationHigh:69000000,lastContactAt:n-12*D,nextFollowupAt:n+4*D}),
     r("d6","2/19 Lennox Street","Hawthorn","Dan",{agent:"Sam",heat:"60_plus",expectationLow:47000000,expectationHigh:50000000,lastContactAt:n-21*D}),
-    r("d7","501/7 Montrose Street","Hawthorn East","Jess",{agent:"Luke, Sam",expectationLow:62500000,expectationHigh:62500000,lastContactAt:n-61*D}),
+    r("d7","501/7 Montrose Street","Hawthorn East","Jess",{market:{status:"sold",agency:"",price:"$612,000",since:n-20*D,source:"rpdata",checkedAt:n-D},agent:"Luke, Sam",expectationLow:62500000,expectationHigh:62500000,lastContactAt:n-61*D}),
     r("d8","13/19 Kireep Road","Balwyn","",{agent:"",source:"scan",lastContactAt:n-400*D}),
-    r("d9","4/229 Cotham Road","Kew","Brent",{}),
+    r("d9","4/229 Cotham Road","Kew","Brent",{market:{status:"none",source:"rpdata",checkedAt:n-D}}),
+    r("d10","6/40 Barkers Road","Hawthorn","Anna",{market:{status:"sale",agency:"Savvi",since:n-3*D,source:"domain",checkedAt:n},lastContactAt:n-5*D}),
   ]; };
 // Parse what an agent types for the owner's number: "880k", "$880,000", "540 to 570k", "1.2m".
 // Returns null (blank), false (cannot read it) or [lowCents, highCents].
@@ -6815,6 +6828,15 @@ const CHASE_CSS = `
 .chd-row.sel:hover{background:var(--savvi-butter);}
 .chd-c-prop{flex-grow:1;min-width:0;display:block;}
 .chd-addr{display:block;font-size:13.5px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.chd-a1{display:flex;align-items:center;gap:8px;min-width:0;}
+.chd-a1 .chd-addr{flex:0 1 auto;min-width:0;}
+.chd-mkt{flex:0 1000 auto;min-width:62px;max-width:60%;font-size:10px;font-weight:700;line-height:1.25;color:var(--on-brown);background:var(--savvi-brown);padding:2px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.chd-mktb{border:1px solid var(--hairline);border-left:3px solid var(--savvi-brown);padding:11px 13px;margin-top:12px;}
+.chd-mktb .lab{font-size:9.5px;letter-spacing:1.4px;text-transform:uppercase;color:var(--ink-muted);}
+.chd-mktb .t{font-size:13.5px;font-weight:700;color:var(--ink);margin-top:5px;line-height:1.25;}
+.chd-mktb .s{font-size:12px;color:var(--ink-muted);margin-top:3px;line-height:1.4;}
+.chd-mktb a{color:var(--ink);font-weight:700;text-decoration:underline;}
+.chd-mktnone{font-size:11.5px;color:var(--ink-muted);margin-top:6px;}
 .chd-own{display:block;font-size:11.5px;color:var(--ink-muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .chd-c-exp{width:134px;flex:none;font-size:12px;color:var(--ink);position:relative;}
 .chd-row .chd-c-exp{cursor:text;}
@@ -6947,6 +6969,9 @@ button.chd-d-tag.unsorted{border:1px solid var(--butter-line);}
 .chp-r1{display:flex;align-items:baseline;gap:9px;}
 .chp-r1 .a{flex-grow:1;min-width:0;font-size:14px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .chp-r1 .x{flex:none;font-size:11.5px;color:var(--ink);}
+.chp-r1b{display:flex;margin-top:4px;}
+.chp-r1b .chd-mkt{max-width:100%;}
+.chp-sort .chd-mkt{display:inline-block;max-width:100%;margin-top:8px;}
 .chp-r2{font-size:11.5px;color:var(--ink-muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .chp-r2 .old{color:var(--savvi-orange);font-weight:700;}
 .chp-r3{display:flex;align-items:center;gap:7px;margin-top:6px;}
@@ -7008,7 +7033,7 @@ button.chd-d-tag.unsorted{border:1px solid var(--butter-line);}
 `;
 function ChaseDesktop(){
   const ch=useChase(); const items=ch.items;
-  const [filter,setFilter]=useState("all");     // all | under_30 | 30_to_60 | 60_plus | off_market | unsorted | cold
+  const [filter,setFilter]=useState("all");     // all | under_30 | 30_to_60 | 60_plus | off_market | unsorted | cold | market
   const [sort,setSort]=useState("followup");     // followup | lastspoke
   const [menuId,setMenuId]=useState(null);
   const [menuUp,setMenuUp]=useState(false);     // open the heat menu upward for rows near the bottom of the screen
@@ -7030,8 +7055,9 @@ function ChaseDesktop(){
   const dueThisWeek=rows.filter(a=>a.nextFollowupAt&&a.nextFollowupAt>=nowDay&&a.nextFollowupAt<nowDay+7*86400000).length;
   const overdue=rows.filter(a=>a.nextFollowupAt&&a.nextFollowupAt<nowDay).length;
   const cold=rows.filter(chdIsCold).length;
+  const onMkt=rows.filter(a=>chdMarket(a)).length;
   const shown=useMemo(()=>{
-    let r=rows.filter(a=> filter==="all" ? true : filter==="cold" ? chdIsCold(a) : (a.heat||"unsorted")===filter);
+    let r=rows.filter(a=> filter==="all" ? true : filter==="cold" ? chdIsCold(a) : filter==="market" ? !!chdMarket(a) : (a.heat||"unsorted")===filter);
     return r.slice().sort((x,y)=>{
       if(sort==="lastspoke"){ const lx=x.lastContactAt||Infinity, ly=y.lastContactAt||Infinity; return lx-ly; }
       return chdCmpFollowup(x,y);
@@ -7052,7 +7078,7 @@ function ChaseDesktop(){
     <div className="chd-head">
       <div className="chd-htext">
         <div className="chd-title">Chase</div>
-        <div className="chd-sub">{items==null?"Loading…":<>{rows.length} in play{dueThisWeek>0&&<> · <b>{dueThisWeek} due this week</b></>}{overdue>0&&<> · <span className="od">{overdue} overdue</span></>}{cold>0&&<> · <button className={"cold"+(filter==="cold"?" on":"")} title={"No follow-up set and no contact for "+CHD_COLD_DAYS+" days"} onClick={()=>setFilter(f=>f==="cold"?"all":"cold")}>{cold} going cold</button></>}</>}</div>
+        <div className="chd-sub">{items==null?"Loading…":<>{rows.length} in play{dueThisWeek>0&&<> · <b>{dueThisWeek} due this week</b></>}{overdue>0&&<> · <span className="od">{overdue} overdue</span></>}{cold>0&&<> · <button className={"cold"+(filter==="cold"?" on":"")} title={"No follow-up set and no contact for "+CHD_COLD_DAYS+" days"} onClick={()=>setFilter(f=>f==="cold"?"all":"cold")}>{cold} going cold</button></>}{onMkt>0&&<> · <button className={"cold"+(filter==="market"?" on":"")} title="Advertised for sale or rent, or sold, with another agency" onClick={()=>setFilter(f=>f==="market"?"all":"market")}>{onMkt} with another agency</button></>}</>}</div>
       </div>
       {ch.canScope&&<div className="chd-scope" role="group" aria-label="Whose appraisals">
         <button className={ch.scope==="mine"?"on":""} aria-pressed={ch.scope==="mine"} onClick={()=>ch.setScope("mine")}>Mine <span className="ct">{ch.mineN}</span></button>
@@ -7084,8 +7110,9 @@ function ChaseDesktop(){
         const sub=[a.suburb,CHS_SRC[a.source]||null,own||"no owner recorded",ch.scope==="all"&&chdWhoseOther(a,ch.me)?(chdWhoseOther(a,ch.me)+" appraisal"):null].filter(Boolean).join(" · ");
         const ls=chdLastSpoke(a.lastContactAt); const fu=chdFollowup(a.nextFollowupAt);
         const exRaw=chdExpect(a.expectationLow,a.expectationHigh); const exTxt=exRaw==="—"?"":exRaw; const expOn=!!expEdit&&expEdit.id===a.id;
+        const mk=chdMarket(a);
         return <div className={"chd-row"+(selId===a.id?" sel":"")} key={a.id} onClick={()=>setSelId(a.id)}>
-          <span className="chd-c-prop"><span className="chd-addr">{streetLine(a.address,a.suburb)||a.address||"(address to confirm)"}</span><span className="chd-own">{sub}</span></span>
+          <span className="chd-c-prop"><span className="chd-a1"><span className="chd-addr">{streetLine(a.address,a.suburb)||a.address||"(address to confirm)"}</span>{mk&&<span className="chd-mkt" title={mk.t}>{mk.t}</span>}</span><span className="chd-own">{sub}</span></span>
           <span className="chd-c-exp" onClick={e=>{ e.stopPropagation(); if(!expOn) setExpEdit({id:a.id,v:exTxt,bad:false}); }}>
             {expOn?<>
               <input className="chd-expin" autoFocus value={expEdit.v} placeholder="e.g. 880k" aria-label="Owner expects" onChange={e=>setExpEdit({id:a.id,v:e.target.value,bad:false})}
@@ -7150,6 +7177,8 @@ function ChaseDetail({a,team,onClose,onHeat,onFollowup,onArchive,onContactLogged
   const tagLabel=heat==="off_market"?"Strictly off market":heat==="unsorted"?"Set heat":CHD_HEAT_LABEL[heat];
   const exp=chdExpect(a.expectationLow,a.expectationHigh);
   const subParts=[a.suburb,a.apptAt?chdAppt(a.apptAt):null,exp!=="—"?("owner expects "+exp):null,chdWhose(a)?(chdWhose(a)+" appraisal"):null].filter(Boolean);
+  const mk=chdMarket(a); const mktUrl=mk?chdMarketUrl(a.market):"";
+  const mktLine=mk?[String(a.market.price||"").trim().slice(0,60)||null,a.market.since?((mk.status==="sold"?"sold ":"listed ")+chdShortDate(a.market.since)):null].filter(Boolean).join(" · "):"";
   const openEdit=()=>setEdit({address:a.address||"",suburb:a.suburb||"",owner:chdOwners(a).join(" & "),mobile:c0.mobile||"",email:c0.email||"",expect:exp!=="—"?exp:"",bad:false,agents:chdAgents(a)});
   // People offered under "Whose appraisal": the team, plus anyone already on this record.
   const whoOpts=(()=>{ const t=(team||[]).slice(); chdAgents(a).forEach(n=>{ if(!t.some(x=>x.toLowerCase()===n.toLowerCase())) t.push(n); }); return t; })();
@@ -7184,6 +7213,12 @@ function ChaseDetail({a,team,onClose,onHeat,onFollowup,onArchive,onContactLogged
     </div>:<>
     <div className="chd-d-addr">{streetLine(a.address,a.suburb)||a.address||"(address to confirm)"}</div>
     {subParts.length>0&&<div className="chd-d-sub">{subParts.join(" · ")}</div>}
+    {mk?<div className="chd-mktb">
+      <div className="lab">{mk.status==="sold"?"Sold":"On the market"}</div>
+      <div className="t">{mk.t}</div>
+      {mktLine&&<div className="s">{mktLine}</div>}
+      <div className="s">{chdCap(chdMarketChecked(a.market))}{mktUrl&&<>{chdMarketChecked(a.market)?" · ":""}<a href={mktUrl} target="_blank" rel="noopener noreferrer">View the listing</a></>}</div>
+    </div>:(a.market&&a.market.status==="none"&&a.market.checkedAt)?<div className="chd-mktnone">Not advertised for sale or rent · {chdMarketChecked(a.market)}</div>:null}
     <div className="chd-d-owner">
       <span className="chd-d-av">{hasOwner?firstOwner[0].toUpperCase():"?"}</span>
       <span style={{minWidth:0,flex:1}}>
@@ -7273,7 +7308,7 @@ function ChaseSorter({items,onHeat,onArchive,onEdit,onClose}){
         <button onClick={onClose}>Back to Chase</button>
       </div>:cur?<div className="chp-sort">
         <div className="chd-d-addr">{streetLine(cur.address,cur.suburb)||cur.address||"(address to confirm)"}</div>
-        <div className="facts">{[cur.suburb,chdOwners(cur).join(" & ")||"no owner recorded",cur.apptAt?chdAppt(cur.apptAt):null].filter(Boolean).join(" · ")}<br/>{chdCap(chpLastSpoke(cur.lastContactAt).t)}</div>
+        <div className="facts">{[cur.suburb,chdOwners(cur).join(" & ")||"no owner recorded",cur.apptAt?chdAppt(cur.apptAt):null].filter(Boolean).join(" · ")}<br/>{chdCap(chpLastSpoke(cur.lastContactAt).t)}{chdMarket(cur)&&<><br/><span className="chd-mkt">{chdMarket(cur).t}</span></>}</div>
         {onEdit&&<>
           <div className="q">Owner expects</div>
           <input className="chp-exin" value={exTxt} onChange={e=>{ setExTxt(e.target.value); setExBad(false); }} onBlur={saveEx} onKeyDown={e=>{ if(e.key==="Enter") e.currentTarget.blur(); }}
@@ -7325,9 +7360,10 @@ function ChasePhone(){
   const label=qq?"Results":filter==="all"?"All appraisals":filter==="due"?"Due or overdue":filter==="nofu"?"No follow-up set":filter==="cold"?"Going cold":CHD_HEAT_LABEL[filter];
   const row=a=>{ const heat=a.heat||"unsorted"; const mob=((a.contacts||[])[0]||{}).mobile||""; const tel=mob?(toE164AU(mob)||mob):"";
     const own=chdOwners(a).join(" & "); const ls=chpLastSpoke(a.lastContactAt); const fu=chpFollowup(a.nextFollowupAt);
-    const ex=chdExpect(a.expectationLow,a.expectationHigh);
+    const ex=chdExpect(a.expectationLow,a.expectationHigh); const mk=chdMarket(a);
     return <div className="chp-row" key={a.id} role="button" tabIndex={0} onClick={()=>setSelId(a.id)}>
       <div className="chp-r1"><span className="a">{streetLine(a.address,a.suburb)||a.address||"(address to confirm)"}</span>{ex!=="—"&&<span className="x">{heat==="off_market"&&!ex.includes(" to ")?"Takes ":""}{ex}</span>}</div>
+      {mk&&<div className="chp-r1b"><span className="chd-mkt">{mk.t}</span></div>}
       <div className="chp-r2">{[a.suburb,own||"no owner recorded",ch.scope==="all"&&chdWhoseOther(a,ch.me)?chdWhoseOther(a,ch.me):null].filter(Boolean).join(" · ")} · <span className={ls.old?"old":""}>{ls.t}</span></div>
       <div className="chp-r3">
         <span className={"chp-fu "+fu.kind}>{fu.t}</span>
