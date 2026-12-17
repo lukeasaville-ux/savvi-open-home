@@ -11,7 +11,7 @@ import "@fontsource-variable/inter";   // the chat's typeface, served from the a
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v212-derek-call-safe";
+const BUILD = "v213-derek-mic-check";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -7643,6 +7643,7 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
   const [text,setText]=useState(""); const [img,setImg]=useState(null); const [doc,setDoc]=useState(null);   // doc: a PDF waiting to be sent
   const [note,setNote]=useState("");              // a one-line problem shown above the input
   const [menu,setMenu]=useState(false); const [askClear,setAskClear]=useState(false);   // askClear: false | "menu" | "btn"
+  const [mt,setMt]=useState(null);                // microphone check: {st:"ask"|"live"|"ok"|"quiet"|"fail", lvl, msg}
   const [call,setCall]=useState(null);            // a voice call in progress: {phase:"listening"|"thinking"|"speaking"|"paused", heard, said, status}
   const [secs,setSecs]=useState(0);
   const [acts,setActs]=useState({});              // action id -> what happened to it on this device
@@ -7839,6 +7840,24 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
     if(!_ASST_DEMO){ const j=await asstPost("/clear",{}).catch(()=>null); if(!j||!j.ok){ setNote("net"); return; } }
     setTurns([]); setActs({}); setNote("");
   };
+  // A plain check of whether this device lets the app use the microphone at all (the step before giving Derek a proper voice).
+  // Nothing is recorded or sent: it only watches the sound level for five seconds.
+  const micTest=async()=>{
+    setMt({st:"ask",lvl:0,msg:""});
+    let stream=null, ctx=null, raf=0;
+    try{
+      if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ const er=new Error("none"); er.name="NotSupported"; throw er; }
+      stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+      const AC=window.AudioContext||window.webkitAudioContext; ctx=new AC(); if(ctx.state==="suspended") await ctx.resume();
+      const an=ctx.createAnalyser(); an.fftSize=512; ctx.createMediaStreamSource(stream).connect(an);
+      const buf=new Uint8Array(an.fftSize); let peak=0; const t0=Date.now();
+      setMt({st:"live",lvl:0,msg:""});
+      await new Promise(res=>{ const tick=()=>{ an.getByteTimeDomainData(buf); let m=0; for(let i=0;i<buf.length;i++){ const v=Math.abs(buf[i]-128); if(v>m) m=v; }
+        peak=Math.max(peak,m); setMt(x=>x&&x.st==="live"?{...x,lvl:Math.min(1,m/40)}:x); if(Date.now()-t0<5000) raf=requestAnimationFrame(tick); else res(); }; tick(); });
+      setMt(x=>x&&{st:peak>5?"ok":"quiet",lvl:0,msg:""});
+    }catch(e){ setMt(x=>x&&{st:"fail",lvl:0,msg:(e&&e.name)||"Error"}); }
+    finally{ cancelAnimationFrame(raf); try{ stream&&stream.getTracks().forEach(t=>t.stop()); }catch(e){} try{ ctx&&ctx.close(); }catch(e){} }
+  };
   const pickFile=async(e)=>{ const f=e.target.files&&e.target.files[0]; e.target.value=""; if(!f) return; setNote("");
     if(asstIsPdf(f)){ if(f.size>ASST_MAX_PDF){ setNote("bigpdf"); return; } try{ setDoc(await asstReadPdf(f)); setImg(null); }catch(err){ setNote("file"); } return; }
     if(!/^image\//.test(f.type||"")){ setNote("file"); return; }
@@ -7881,15 +7900,25 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
           <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 4.5H7.5a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h9a3 3 0 0 0 3-3V13"/><path d="M17.4 3.6a1.9 1.9 0 0 1 2.7 2.7L12.6 13.8l-3.1.7.7-3.1z"/></svg>
         </button>}
       </div>
-      {menu&&<><div className="sva-menu-bg" onClick={()=>{ setMenu(false); setAskClear(false); }}/>
-        <div className={"sva-menu"+(askClear==="btn"?" r":askClear?" c":"")}>
+      {menu&&<><div className="sva-menu-bg" onClick={()=>{ setMenu(false); setAskClear(false); setMt(null); }}/>
+        <div className={"sva-menu"+(askClear==="btn"?" r":(askClear||mt)?" c":"")}>
           {askClear ? <>
             <div className="sva-q">Start a new chat? {ASST_NAME} will forget this conversation.</div>
             <div className="sva-card-btns"><button className="sva-btn go" onClick={clearChat}>Start new</button><button className="sva-btn no" onClick={()=>{ setMenu(false); setAskClear(false); }}>Keep it</button></div>
+          </> : mt ? <>
+            <div className="sva-q">{mt.st==="ask"?"Asking your phone for the microphone. Tap Allow if it asks."
+              : mt.st==="live"?"Say something. The bar should move."
+              : mt.st==="ok"?"The microphone works here. Derek can be given a proper voice on this phone."
+              : mt.st==="quiet"?"The microphone opened but heard nothing. Try again and speak up, or check the phone is not on a call."
+              : mt.msg==="NotAllowedError"?"This phone blocked the microphone for the app (NotAllowedError)."
+              : "The microphone is not available here ("+mt.msg+")."}</div>
+            {mt.st==="live"&&<div className="sva-mt-bar"><i style={{width:Math.round(mt.lvl*100)+"%"}}/></div>}
+            <div className="sva-card-btns">{(mt.st==="quiet"||mt.st==="fail")&&<button className="sva-btn go" onClick={micTest}>Try again</button>}<button className="sva-btn no" onClick={()=>{ setMt(null); setMenu(false); }}>{mt.st==="ask"||mt.st==="live"?"Cancel":"Done"}</button></div>
           </> : <>
             <h4>Things to try</h4>
             {ASST_TRY.map(s=><button key={s} onClick={()=>send(s)}>{s}</button>)}
             <hr/>
+            <button onClick={micTest}>Test the microphone</button>
             <button className="warn" onClick={()=>setAskClear("menu")}>Start a new chat</button>
           </>}
         </div></>}
@@ -8048,6 +8077,7 @@ const ASST_CSS = `
 .sva-menu hr{border:none;border-top:1px solid var(--sva-line);margin:6px 8px;}
 .sva-menu .sva-q{font-size:var(--sva-fs);line-height:var(--sva-lh);color:var(--sva-ink);}
 .sva-menu .sva-btn.no{background:#F1F1F2;color:var(--sva-ink);}
+.sva-mt-bar{height:8px;border-radius:4px;background:#E6EEF6;overflow:hidden;margin:12px 0 2px;} .sva-mt-bar i{display:block;height:100%;min-width:4px;background:var(--sva-blue);border-radius:4px;transition:width .08s linear;}
 
 .sva-call{position:absolute;inset:0;z-index:12;display:flex;flex-direction:column;align-items:center;text-align:center;
   background:radial-gradient(120% 62% at 50% 0%, #DFEEFE 0%, rgba(223,238,254,0) 66%), var(--sva-bg);
