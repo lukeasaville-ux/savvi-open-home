@@ -11,7 +11,7 @@ import "@fontsource-variable/inter";   // the chat's typeface, served from the a
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v214-derek-live-voice";
+const BUILD = "v215-derek-slower-voice";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -7629,7 +7629,8 @@ const AsstDocIcon=({size=16})=><svg width={size} height={size} viewBox="0 0 24 2
 // Voice call helpers. Speech in and out uses the device's own voice features, so nothing extra is sent anywhere.
 function asstPickVoice(tts){
   try{ const vs=tts.getVoices()||[]; const f=(fn)=>vs.find(fn);
-    return f(v=>/en[-_]AU/i.test(v.lang)&&/natural|premium|enhanced|karen/i.test(v.name)) || f(v=>/en[-_]AU/i.test(v.lang)) || f(v=>/en[-_]GB/i.test(v.lang)) || f(v=>/^en/i.test(v.lang)) || null;
+    const good=/natural|premium|enhanced|neural|siri/i;   // the better voices, when the device has one installed
+    return f(v=>/en[-_]AU/i.test(v.lang)&&good.test(v.name)) || f(v=>/en[-_](GB|IE|NZ)/i.test(v.lang)&&good.test(v.name)) || f(v=>/en[-_]AU/i.test(v.lang)) || f(v=>/en[-_]GB/i.test(v.lang)) || f(v=>/^en/i.test(v.lang)) || null;
   }catch(e){ return null; }
 }
 function asstSpeakable(raw){
@@ -7864,7 +7865,7 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
     const t=asstSpeakable(raw); if(!t) return;
     let u; try{ u=new window.SpeechSynthesisUtterance(t); }catch(e){ return; }
     if(!c.voice) c.voice=asstPickVoice(TTS);
-    u.lang=(c.voice&&c.voice.lang)||"en-AU"; if(c.voice) u.voice=c.voice; u.rate=1.03;
+    u.lang=(c.voice&&c.voice.lang)||"en-AU"; if(c.voice) u.voice=c.voice; u.rate=0.9;
     c.pending++;
     let finished=false, guard=null;
     const item={u,done:()=>{ if(finished) return; finished=true; clearTimeout(guard); c.pending--; c.utts=c.utts.filter(x=>x!==item); if(c.on&&c.pending<=0&&c.streamDone) afterSpeech(); }};
