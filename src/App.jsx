@@ -11,7 +11,7 @@ import "@fontsource-variable/inter";   // the chat's typeface, served from the a
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v211-derek-reads";
+const BUILD = "v212-derek-call-safe";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -7655,7 +7655,8 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
   const TTS=typeof window!=="undefined" ? window.speechSynthesis : null;
   // If this device has refused voice in the last week, show the plain "new chat" button instead of a call button that can't work.
   const [voiceBad,setVoiceBad]=useState(()=>{ try{ const t=+localStorage.getItem("sva_voice_bad")||0; return t>0&&Date.now()-t<7*864e5; }catch(e){ return false; } });
-  const voiceOk=!!SR && !!TTS && typeof window.SpeechSynthesisUtterance!=="undefined" && !voiceBad;
+  // Not in the iPhone home-screen app: speech looks available there but never starts and never says why (Luke's phone, 18 Dec 2026: stuck on "Listening").
+  const voiceOk=!!SR && !!TTS && typeof window.SpeechSynthesisUtterance!=="undefined" && !voiceBad && !homeApp;
 
   const load=useCallback(async()=>{
     if(_ASST_DEMO){ setTurns(t=>t||_asstDemoTurns()); return; }
@@ -7738,10 +7739,13 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
   // ── Voice call: talk, hear the answer, hands free. Each thing said is a normal message in the same conversation. ──
   const endCall=(why)=>{
     const c=cref.current; if(!c) return; c.on=false; cref.current=null;
-    try{ if(c.rec) c.rec.abort(); }catch(e){}
-    try{ TTS.cancel(); }catch(e){}
-    document.body.classList.remove("sva-incall"); setCall(null);
+    document.body.classList.remove("sva-incall"); setCall(null);        // the screen closes first, whatever the speech engine does next
     if(why) setNote(why);
+    const r=c.rec; c.rec=null; clearTimeout(c.startT);
+    setTimeout(()=>{
+      try{ if(r){ r.onresult=null; r.onend=null; r.onerror=null; r.onstart=null; if(c.started) r.abort(); } }catch(e){}
+      try{ if(c.spoke) TTS.cancel(); }catch(e){}
+    },0);
     const dur=Math.max(1,Math.round((Date.now()-c.t0)/1000));
     if(c.turns>0){
       if(_ASST_DEMO) setTurns(t=>[...(t||[]),{id:"call"+Date.now(),kind:"call",seconds:dur,count:c.turns}]);
@@ -7759,6 +7763,7 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
     let finished=false, guard=null;
     const item={u,done:()=>{ if(finished) return; finished=true; clearTimeout(guard); c.pending--; c.utts=c.utts.filter(x=>x!==item); if(c.on&&c.pending<=0&&c.streamDone) afterSpeech(); }};
     c.utts.push(item);                                  // also keeps the browser from dropping it before it is spoken
+    c.spoke=true;
     c.eta=Math.max(Date.now(),c.eta||0)+1200+t.length*85;
     guard=setTimeout(item.done,(c.eta-Date.now())+6000);   // some browsers never say when speech has ended
     u.onend=item.done; u.onerror=item.done;
@@ -7786,13 +7791,14 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
     const refuse=()=>{ if(c.heardOnce){ setCall(st=>st&&{...st,phase:"paused"}); return; } try{ localStorage.setItem("sva_voice_bad",String(Date.now())); }catch(e){} setVoiceBad(true); endCall(homeApp?"voicehome":"voicefail"); };
     const stall=()=>{ if(c.heardOnce) setCall(st=>st&&{...st,phase:"paused"}); else endCall("voicefail"); };
     let r; try{ r=new SR(); }catch(e){ refuse(); return; }
-    c.rec=r; let heard="", errCode="", quietT=null;
+    c.rec=r; let heard="", errCode="", quietT=null, began=false;
+    r.onstart=()=>{ began=true; c.started=true; clearTimeout(c.startT); };
     const wait=(ms)=>{ clearTimeout(quietT); quietT=setTimeout(()=>{ try{ r.stop(); }catch(e){} },ms); };   // some phones never decide you've finished, so we do
     r.lang="en-AU"; r.interimResults=true; r.continuous=false;
-    r.onresult=(e)=>{ let t=""; for(let i=0;i<e.results.length;i++) t+=e.results[i][0].transcript; heard=t; setCall(st=>st&&{...st,heard:t}); if(t.trim()) wait(1700); };
+    r.onresult=(e)=>{ began=true; clearTimeout(c.startT); let t=""; for(let i=0;i<e.results.length;i++) t+=e.results[i][0].transcript; heard=t; setCall(st=>st&&{...st,heard:t}); if(t.trim()) wait(1700); };
     r.onerror=(e)=>{ errCode=(e&&e.error)||"error"; };
     r.onend=()=>{
-      clearTimeout(quietT);
+      clearTimeout(quietT); clearTimeout(c.startT);
       if(cref.current!==c||!c.on||c.rec!==r) return; c.rec=null;
       const q=heard.trim();
       if(q){ c.quiet=0; c.heardOnce=true; callAsk(q); return; }
@@ -7803,13 +7809,16 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
       if(c.quiet>=3) setCall(st=>st&&{...st,phase:"paused"}); else setTimeout(()=>{ if(cref.current===c&&c.on&&!c.rec) callListen(); },250);
     };
     setCall(st=>st&&{...st,phase:"listening",heard:"",status:""});
-    try{ r.start(); wait(12000); }catch(e){ c.rec=null; clearTimeout(quietT); refuse(); }
+    try{ r.start(); wait(12000);
+      clearTimeout(c.startT);
+      c.startT=setTimeout(()=>{ if(began||cref.current!==c||!c.on||c.rec!==r) return; clearTimeout(quietT); if(c.heardOnce) setCall(st=>st&&{...st,phase:"paused"}); else endCall("voicestall"); },6000);
+    }catch(e){ c.rec=null; clearTimeout(quietT); refuse(); }
   };
   const startCall=()=>{
     if(cref.current||busy.current||!voiceOk) return;
     setMenu(false); setAskClear(false); setNote("");
     if(listening){ try{ rec.current&&rec.current.stop(); }catch(e){} }
-    const c={on:true,t0:Date.now(),rec:null,pending:0,streamDone:true,buf:"",quiet:0,turns:0,heardOnce:false,skip:false,utts:[],eta:0,voice:asstPickVoice(TTS)};
+    const c={on:true,t0:Date.now(),rec:null,pending:0,streamDone:true,buf:"",quiet:0,turns:0,heardOnce:false,skip:false,utts:[],eta:0,voice:asstPickVoice(TTS),started:false,spoke:false,startT:null};
     cref.current=c; setSecs(0); setCall({phase:"listening",heard:"",said:"",status:""}); document.body.classList.add("sva-incall");
     try{ TTS.cancel(); const u=new window.SpeechSynthesisUtterance(" "); u.volume=0; TTS.speak(u); }catch(e){}   // done inside the tap so the phone will speak later without another one
     callListen();
@@ -7850,6 +7859,7 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
     auth:"Your sign-in has expired. Sign in again, then come back here.", busy:"Still working on your last message.", slow:"That's a lot of messages in an hour. Give it a few minutes.",
     big:"That file is too large to send.", photo:"Couldn't read that photo.", bigpdf:"That PDF is over 25 MB, which is too large to read.", file:"Couldn't read that file. PDFs and photos are the two kinds that work.", mic:"The microphone is blocked here. Use the one on your keyboard.",
     voiceblocked:"The microphone is blocked for this app. Allow it in your phone's settings, then try the call again.", voicefail:"Voice isn't working on this device right now. You can still type, or dictate from your keyboard.",
+    voicestall:"The call couldn't start listening on this device. Try once more, or type instead.",
     voicehome:"Your phone won't let the home screen app listen. For a call, open opens.getsavvi.com.au in Safari. Here you can type, or dictate from your keyboard." };
   const mood=live?(live.text?"talk":"think"):"idle";
   const list=turns||[];
