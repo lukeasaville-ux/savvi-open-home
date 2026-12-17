@@ -6695,7 +6695,7 @@ const chdCmpFollowup=(x,y)=>{ const fx=x.nextFollowupAt, fy=y.nextFollowupAt;
 const _CHASE_DEMO = import.meta.env.DEV && typeof window!=="undefined" && (window.location.hash||"").startsWith("#mob");
 const _chaseDemoItems=()=>{ const D=86400000, n=chdDay0()+9*3600000; const r=(id,address,suburb,owner,o)=>Object.assign({id,address,suburb,owners:owner?[owner]:[],contacts:owner?[{name:owner,mobile:"0400 000 00"+id.slice(-1),email:""}]:[],source:"calendar",agent:"Luke",heat:"unsorted",apptAt:n-40*D,addedAt:n-40*D,lastContactAt:null,nextFollowupAt:null,nextFollowupNote:null,expectationLow:null,expectationHigh:null},o||{});
   return [
-    r("d1","5/27 Oxley Road","Hawthorn","Priya",{heat:"under_30",expectationLow:54000000,expectationHigh:57000000,lastContactAt:n-9*D,nextFollowupAt:n-3*D,nextFollowupNote:"Call about the styling quote."}),
+    r("d1","5/27 Oxley Road","Hawthorn","Priya Nair",{heat:"under_30",expectationLow:54000000,expectationHigh:57000000,lastContactAt:n-9*D,nextFollowupAt:n-3*D,nextFollowupNote:"Call about the styling quote."}),
     r("d2","3/22 Manningtree Road","Hawthorn","Raf",{heat:"off_market",expectationLow:61000000,expectationHigh:61000000,lastContactAt:n-44*D,nextFollowupAt:n-9*D}),
     r("d3","8/112 Burwood Road","Hawthorn","Michael",{heat:"under_30",expectationLow:72000000,expectationHigh:76000000,lastContactAt:n-2*D,nextFollowupAt:n}),
     r("d4","14/7 Linda Crescent","Hawthorn","Helen",{heat:"off_market",expectationLow:88000000,expectationHigh:88000000,lastContactAt:n-30*D,nextFollowupAt:n+12*D,nextFollowupNote:"Call about the February launch."}),
@@ -6931,7 +6931,7 @@ button.chd-d-tag.unsorted{border:1px solid var(--butter-line);}
 .chp .chd-err{margin:13px 16px 0;}
 .chp-filters{display:flex;gap:5px;padding:13px 16px 0;overflow-x:auto;scrollbar-width:none;}
 .chp-filters::-webkit-scrollbar{display:none;}
-.chp-chip{flex:none;background:var(--surface);border:1px solid var(--hairline);color:var(--ink);padding:8px 10px;font-size:11.5px;cursor:pointer;font-family:var(--font-sans);white-space:nowrap;border-radius:0;}
+.chp-chip{flex:none;background:var(--surface);border:1px solid var(--hairline);color:var(--ink);padding:8px 9px;font-size:11.5px;cursor:pointer;font-family:var(--font-sans);white-space:nowrap;border-radius:0;}
 .chp-chip.on{background:var(--savvi-brown);color:var(--on-brown);border-color:var(--savvi-brown);font-weight:700;}
 .chp-nudge{margin:11px 16px 0;background:var(--savvi-butter);border-left:3px solid var(--savvi-orange);padding:9px 12px;display:flex;align-items:center;gap:10px;}
 .chp-nudge .t{flex-grow:1;font-size:11.5px;color:var(--ink);line-height:1.35;}
@@ -7239,7 +7239,7 @@ function chpFollowup(ms){ const f=chdFollowup(ms); if(f.kind!=="overdue") return
 function chpLastSpoke(ms){ if(!ms) return {t:"never spoken",old:false}; const l=chdLastSpoke(ms); if(l.t==="today") return {t:"last spoke today",old:false}; if(l.t==="Over a year") return {t:"last spoke over a year ago",old:true}; return {t:"last spoke "+l.t+" ago",old:l.old}; }
 const CHP_NUM=["zero","one","two","three","four","five","six","seven","eight","nine","ten"];
 function chpSortTime(n){ const m=Math.round(n*10/60); if(m<1) return "Takes under a minute."; return "Takes about "+(CHP_NUM[m]||m)+(m===1?" minute.":" minutes."); }
-const CHP_FILTERS=[{k:"due",l:"Due"},{k:"under_30",l:"Under 30"},{k:"30_to_60",l:"30–60"},{k:"60_plus",l:"60+"},{k:"off_market",l:"Off mkt"}];
+const CHP_FILTERS=[{k:"all",l:"All"},{k:"due",l:"Due"},{k:"under_30",l:"Under 30"},{k:"30_to_60",l:"30–60"},{k:"60_plus",l:"60+"},{k:"off_market",l:"Off mkt"}];
 const CHP_HEAT={unsorted:"Set heat",under_30:"Under 30","30_to_60":"30–60","60_plus":"60+",off_market:"Off market"};
 const CHP_SORT_OPTS=[{k:"under_30",l:"Under 30",d:"Going to market inside a month"},{k:"30_to_60",l:"30 to 60",d:"One to two months away"},{k:"60_plus",l:"60 plus",d:"Further out, still worth the call"},{k:"off_market",l:"Off market",d:"Would sell at the right price, will not advertise"}];
 
@@ -7291,7 +7291,9 @@ function ChaseSorter({items,onHeat,onArchive,onEdit,onClose}){
 
 function ChasePhone(){
   const ch=useChase(); const items=ch.items; const rows=items||[];
-  const [filter,setFilter]=useState("due");     // due | under_30 | 30_to_60 | 60_plus | off_market | nofu | cold
+  // Opens on everything (Luke, 17 Dec 2026): a record with no follow-up and no heat sat in none of the
+  // chips, so most of the list was out of sight on the phone. "All" is the section 4 sort, untruncated.
+  const [filter,setFilter]=useState("all");     // all | due | under_30 | 30_to_60 | 60_plus | off_market | nofu | cold
   const [q,setQ]=useState(""); const [searchOn,setSearchOn]=useState(false);
   const [showAdd,setShowAdd]=useState(false);
   const [af,setAf]=useState({address:"",owner:"",mobile:"",email:""});
@@ -7307,7 +7309,8 @@ function ChasePhone(){
   const cold=rows.filter(chdIsCold).length;
   const qq=q.trim().toLowerCase();
   const shown=useMemo(()=>{ let r;
-    if(qq) r=rows.filter(a=>((a.address||"")+" "+(a.suburb||"")+" "+chdOwners(a).join(" ")).toLowerCase().includes(qq));
+    if(qq) r=rows.filter(a=>((a.address||"")+" "+(a.suburb||"")+" "+(a.owners||[]).join(" ")+" "+(a.contacts||[]).map(c=>(c&&c.name)||"").join(" ")).toLowerCase().includes(qq));
+    else if(filter==="all") r=rows;
     else if(filter==="due") r=rows.filter(a=>a.nextFollowupAt&&a.nextFollowupAt<dayEnd);
     else if(filter==="nofu") r=rows.filter(a=>!a.nextFollowupAt);
     else if(filter==="cold") r=rows.filter(chdIsCold);
@@ -7319,7 +7322,7 @@ function ChasePhone(){
     try{ if(await ch.add(af)){ setAf({address:"",owner:"",mobile:"",email:""}); setShowAdd(false); } }
     finally{ setSaving(false); }
   };
-  const label=qq?"Results":filter==="due"?"Due or overdue":filter==="nofu"?"No follow-up set":filter==="cold"?"Going cold":CHD_HEAT_LABEL[filter];
+  const label=qq?"Results":filter==="all"?"All appraisals":filter==="due"?"Due or overdue":filter==="nofu"?"No follow-up set":filter==="cold"?"Going cold":CHD_HEAT_LABEL[filter];
   const row=a=>{ const heat=a.heat||"unsorted"; const mob=((a.contacts||[])[0]||{}).mobile||""; const tel=mob?(toE164AU(mob)||mob):"";
     const own=chdOwners(a).join(" & "); const ls=chpLastSpoke(a.lastContactAt); const fu=chpFollowup(a.nextFollowupAt);
     const ex=chdExpect(a.expectationLow,a.expectationHigh);
@@ -7334,7 +7337,7 @@ function ChasePhone(){
     </div>; };
   const empty=()=>{
     if(rows.length===0) return <><div className="t">No appraisals in play yet.</div><div className="s">They flow in from your calendar and email, or add one with the plus button.</div></>;
-    if(qq) return <><div className="t">No matches.</div><div className="s">Search looks at the address, suburb and owner's first name.</div></>;
+    if(qq) return <><div className="t">No matches.</div><div className="s">Search looks at the address, suburb and owner's name.</div></>;
     if(filter==="due") return <><div className="t">Nothing due.</div><div className="s">{nofu>0?(nofu+(nofu===1?" record has":" records have")+" no follow-up set."):"Every record has a follow-up set."}</div>{nofu>0&&<button onClick={()=>setFilter("nofu")}>Show them</button>}</>;
     if(filter==="nofu") return <><div className="t">Every record has a follow-up set.</div></>;
     if(filter==="cold") return <><div className="t">Nothing going cold.</div><div className="s">Every appraisal has a follow-up set or was contacted in the last {CHD_COLD_DAYS} days.</div></>;
@@ -7344,7 +7347,7 @@ function ChasePhone(){
     <style>{CHASE_CSS}</style>
     <div className="chp-top">
       <img src={wordmark} alt="Savvi"/>
-      <div className="chp-ttl"><div className="h">Chase</div><div className="s">{items==null?"Loading…":<>{rows.length} in play{overdue>0?<> · <span className="od">{overdue} overdue</span></>:cold>0?null:" · nothing overdue"}{cold>0&&<> · <button className={"cold"+(filter==="cold"&&!qq?" on":"")} onClick={()=>{ setFilter(f=>f==="cold"?"due":"cold"); setQ(""); setSearchOn(false); toTop(); }}>{cold} {overdue>0?"cold":"going cold"}</button></>}</>}</div></div>
+      <div className="chp-ttl"><div className="h">Chase</div><div className="s">{items==null?"Loading…":<>{rows.length} in play{overdue>0?<> · <span className="od">{overdue} overdue</span></>:cold>0?null:" · nothing overdue"}{cold>0&&<> · <button className={"cold"+(filter==="cold"&&!qq?" on":"")} onClick={()=>{ setFilter(f=>f==="cold"?"all":"cold"); setQ(""); setSearchOn(false); toTop(); }}>{cold} {overdue>0?"cold":"going cold"}</button></>}</>}</div></div>
       <div className="chp-hbtns">
         <button className={"chp-hbtn"+(searchOn?" on":"")} aria-label="Search Chase" onClick={()=>{ if(searchOn) setQ(""); setSearchOn(s=>!s); setShowAdd(false); toTop(); }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.7" y2="16.7"/></svg></button>
         <button className="chp-hbtn add" aria-label={showAdd?"Close":"Add to Chase"} onClick={()=>{ setShowAdd(s=>!s); toTop(); }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true" style={showAdd?{transform:"rotate(45deg)"}:undefined}><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
