@@ -11,7 +11,7 @@ import "@fontsource-variable/inter";   // the chat's typeface, served from the a
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v216-derek-call-button";
+const BUILD = "v217-trust-fixes";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -643,8 +643,10 @@ const Attio = {
     // Buyers who recently PURCHASED through Savvi are excluded from the Buyer Match pool
     // (set twice daily by the Box+Dice sweep) so they never get new-listing SMS right after
     // buying off us. Their CRM record and history are untouched, this only scopes marketing.
+    // FAIL CLOSED: this pool feeds bulk texting. If the exclusion list (do-not-contact people +
+    // recent purchasers) cannot be loaded, stop here rather than carry on as if nobody were excluded.
     let _excl = new Set();
-    try { const ex = await call("getMarketingExclusions"); if (ex?.ok && Array.isArray(ex.ids)) _excl = new Set(ex.ids.map(String)); } catch (e) {}
+    { const ex = await call("getMarketingExclusions"); if (ex?.ok && Array.isArray(ex.ids)) _excl = new Set(ex.ids.map(String)); else throw new Error("exclusions"); }
     const byC = {};
     inspData.forEach(insp => {
       const cid = rref(insp, "contact"); if (!cid) return;
@@ -915,8 +917,19 @@ function toE164AU(raw) {
   else if (s.startsWith("0")) s = "+61" + s.slice(1);  // 04xxxxxxxx → +614xxxxxxxx
   else if (s.length === 9 && s.startsWith("4")) s = "+61" + s; // 4xxxxxxxx → +614xxxxxxxx
   else s = "+" + s;                                    // fallback: assume already has country code
+  if (s.startsWith("+610")) s = "+61" + s.slice(4);    // "+61 (0)4xx" written the long way
   return s;
 }
+// A number we can actually text: an Australian mobile, or an overseas number. Landlines and
+// short or mistyped numbers are refused HERE, before anything is sent, so the app can say so.
+const smsNumberOk = raw => { const d = toE164AU(raw); return /^\+614\d{8}$/.test(d) || /^\+(?!61)\d{8,15}$/.test(d); };
+const emailOk = e => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e || "").trim());
+// Why a send failed, in plain words. A timeout is ambiguous: the server may still have sent it.
+const sendWhy = e => e === "timeout" ? "The server did not answer in time, so it may or may not have gone. Check before sending again."
+  : e === "bad_mobile" ? "That mobile number does not look right. Fix it on the buyer and try again."
+  : e === "bad_email" ? "That email address does not look right. Fix it on the buyer and try again."
+  : (!e || e === "network" || e === "server" || e === "unauthorized") ? "Could not reach the server. Check your connection and try again."
+  : "The server said: " + String(e).slice(0, 140);
 
 // A listing is "dead" for buyer-surfacing once it's sold/settled/withdrawn/off-market/leased.
 // Blank or unknown status counts as LIVE, so we never hide a buyer we're unsure about.
@@ -941,6 +954,7 @@ function openEmail(e, email, subject) {
 
 const MM = {
   async send({ toPhone, firstName, address, igUrl }) {
+    if (!smsNumberOk(toPhone)) return { ok: false, error: "bad_mobile" };
     const dest = toE164AU(toPhone);
     // Registration SMS = welcome + walkthrough only. NEVER include a contract link
     // here, contracts go solely via the deliberate Send-contract action (email).
@@ -950,6 +964,7 @@ const MM = {
   // Send an arbitrary custom message (used by the bulk personalised composer).
   // The backend sendSms now honours `message` when provided, else builds the welcome text.
   async sendMessage({ toPhone, message, agent }) {
+    if (!smsNumberOk(toPhone)) return { ok: false, error: "bad_mobile" };
     const dest = toE164AU(toPhone);
     // agent → backend picks that agent's own verified sender number (Luke / Sam).
     const j = await call("sendSms", { toPhone: dest, message, agent });
@@ -959,6 +974,7 @@ const MM = {
 
 const Resend = {
   async sendContract({ toEmail, toName, agentName, address, contractUrl }) {
+    if (!emailOk(toEmail)) return { ok: false, error: "bad_email" };
     const j = await call("sendContract", { toEmail, toName, agentName, address, contractUrl });
     return { ok: !!j?.ok, id: j?.id, error: j?.error };
   },
@@ -970,6 +986,7 @@ const Resend = {
   },
   // Email a buyer their offer / bid-registration link (auto-sent via Resend, like the contract).
   async sendFormLink({ toEmail, toName, agentName, address, url, kind }) {
+    if (!emailOk(toEmail)) return { ok: false, error: "bad_email" };
     const j = await call("sendFormLink", { toEmail, toName, agentName, address, url, kind });
     return { ok: !!j?.ok, id: j?.id, error: j?.error };
   },
@@ -1654,6 +1671,10 @@ body{background:${LINEN};font-family:'Neue Haas Unica Pro',sans-serif;color:${BR
 .send-l{font-size:13px;font-weight:600;color:${BROWN};}
 .send-s{font-size:11px;color:${BROWN_L};margin-top:1px;}
 .send-s.ok{color:${GRN};}
+.send-s.bad{color:#B3421F;font-weight:600;}
+.save-fail{position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top));z-index:400;width:calc(100% - 24px);max-width:520px;display:flex;align-items:flex-start;gap:10px;background:#FBE9E3;border:1px solid #B3421F;border-radius:12px;padding:11px 12px;font-size:13px;line-height:1.4;color:${BROWN};box-shadow:0 8px 24px rgba(49,30,16,.18);}
+.save-fail b{color:#B3421F;}
+.save-fail button{flex-shrink:0;background:${BROWN};color:${WHITE};border:none;border-radius:8px;padding:7px 12px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;}
 .send-b{margin-left:auto;display:flex;gap:5px;flex:0 0 auto;}
 .pill{border:none;border-radius:100px;padding:6px 11px;font-family:'Neue Haas Unica Pro',sans-serif;font-size:11.5px;font-weight:700;cursor:pointer;}
 .pill.t{background:${GRN};color:#fff;}.pill.e{background:${BLUE};color:#fff;}.pill.g{background:${LINEN};color:${BROWN_M};border:1px solid ${SAND_D};}.pill.done{background:${GRN_BG};color:${GRN};}
@@ -2441,7 +2462,7 @@ function SaleDetails({ openHome }){
   if(!d) return <div style={{padding:"12px 14px",fontSize:13,color:BROWN_L}}>{err?"Could not load sale details.":"Loading sale details…"}</div>;
   const sale=d.sale||{}; const purch=(d.purchaser&&(d.purchaser.name||d.purchaser.mobile||d.purchaser.email))?d.purchaser:null;
   const price=d.soldPrice??sale.salePrice; const uncond=sale.unconditional||{}; const dep=sale.deposit||{}; const conds=sale.conditions||[];
-  const today=new Date().toISOString().slice(0,10);
+  const today=melbToday();
   const money=n=>(n!=null&&!isNaN(n))?("$"+Number(n).toLocaleString("en-US")):null;
   const fd=x=>x?fmtAuction(x):"";
   const row=(label,val)=>val?<div style={{display:"flex",justifyContent:"space-between",gap:10,padding:"6px 0",borderTop:`1px solid ${SAND_D}`}}><span style={{fontSize:12.5,color:BROWN_L}}>{label}</span><span style={{fontSize:13,fontWeight:700,color:ESPRESSO,textAlign:"right"}}>{val}</span></div>:null;
@@ -2618,6 +2639,16 @@ function SendCard({ buyer, propId, hasContract, onSendContract, onTextContract, 
   if(!buyer) return null;
   const canText=!!buyer.mobile, canEmail=!!buyer.email;
   const flash=k=>{ setSent(s=>({...s,[k]:true})); setTimeout(()=>setSent(s=>({...s,[k]:false})),2500); };
+  // A row only says "Sent" once the send has actually gone. A refusal or a failure stays on the row with the reason.
+  const [busy,setBusy]=useState({});
+  const [failed,setFailed]=useState({});
+  const run=(k,fn)=>{
+    setFailed(f=>{ const q={...f}; delete q[k]; return q; }); setBusy(b=>({...b,[k]:true}));
+    Promise.resolve().then(fn).then(r=>{ const bad=(r===false)||!!(r&&r.ok===false); setBusy(b=>({...b,[k]:false})); if(bad) setFailed(f=>({...f,[k]:(r&&r.why)||"Try again."})); else flash(k); })
+      .catch(()=>{ setBusy(b=>({...b,[k]:false})); setFailed(f=>({...f,[k]:"Try again."})); });
+  };
+  /* A later successful send (for example "Try again" on the contract sheet) clears an old failure line. */
+  useEffect(()=>{ setFailed({}); },[buyer?.id,buyer?.contractSentTime,(buyer?.notes||[]).length]);
   // Undo window: a tap on Text/Email arms a 5s countdown (pill turns into "Undo · 5") and
   // the send only fires when it hits zero, an accidental tap is reversible. Keyed by
   // buyer so switching cards can't show another buyer's countdown. Closing the sheet
@@ -2628,7 +2659,7 @@ function SendCard({ buyer, propId, hasContract, onSendContract, onTextContract, 
   const arm=(k,fn)=>{
     if(pendRef.current[k]){ cancel(k); return; }
     let left=5; setPending(p=>({...p,[k]:left}));
-    const iv=setInterval(()=>{ left--; if(left<=0){ clearInterval(iv); delete pendRef.current[k]; setPending(p=>{ const q={...p}; delete q[k]; return q; }); if(fn()!==false) flash(k); } else setPending(p=>({...p,[k]:left})); },1000);
+    const iv=setInterval(()=>{ left--; if(left<=0){ clearInterval(iv); delete pendRef.current[k]; setPending(p=>{ const q={...p}; delete q[k]; return q; }); run(k,fn); } else setPending(p=>({...p,[k]:left})); },1000);
     pendRef.current[k]={iv,fn};
   };
   useEffect(()=>()=>{ Object.values(pendRef.current).forEach(e=>{ clearInterval(e.iv); try{ e.fn(); }catch(err){} }); pendRef.current={}; },[]);
@@ -2650,17 +2681,18 @@ function SendCard({ buyer, propId, hasContract, onSendContract, onTextContract, 
   const row=(key,label,sub,ok,onT,onE,extra)=>{
     const kt=`${buyer.id}:${key}t`, ke=`${buyer.id}:${key}e`;
     const pt=pending[kt], pe=pending[ke];
-    const line=pt?`Texting in ${pt}s… tap Undo to stop`:pe?`Emailing in ${pe}s… tap Undo to stop`:sub;
+    const fl=failed[kt]||failed[ke], bz=busy[kt]||busy[ke];
+    const line=pt?`Texting in ${pt}s… tap Undo to stop`:pe?`Emailing in ${pe}s… tap Undo to stop`:bz?"Sending…":fl?`Not sent. ${fl}`:sub;
     return <div className="send-r" key={key}>
-      <div style={{flex:1,minWidth:0}}><div className="send-l">{label}</div><div className={`send-s${ok&&!pt&&!pe?" ok":""}`}>{line}</div></div>
+      <div style={{flex:1,minWidth:0}}><div className="send-l">{label}</div><div className={`send-s${fl&&!pt&&!pe&&!bz?" bad":ok&&!pt&&!pe?" ok":""}`}>{line}</div></div>
       <div className="send-b">
         {!pt&&!pe&&extra}
         {onT&&(pt
           ? <button className="pill u" onClick={()=>cancel(kt)}>Undo · {pt}</button>
-          : !pe&&<button className={`pill ${sent[kt]?"done":"t"}`} disabled={!canText} onClick={()=>arm(kt,onT)}>{sent[kt]?"Sent":"Text"}</button>)}
+          : !pe&&<button className={`pill ${sent[kt]?"done":"t"}`} disabled={!canText||!!busy[kt]} onClick={()=>arm(kt,onT)}>{sent[kt]?"Sent":busy[kt]?"Sending":failed[kt]?"Retry":"Text"}</button>)}
         {onE&&(pe
           ? <button className="pill u" onClick={()=>cancel(ke)}>Undo · {pe}</button>
-          : !pt&&<button className={`pill ${sent[ke]?"done":"e"}`} disabled={!canEmail} onClick={()=>arm(ke,onE)}>{sent[ke]?"Sent":(key==="c"&&emailed?"Resend":"Email")}</button>)}
+          : !pt&&<button className={`pill ${sent[ke]?"done":"e"}`} disabled={!canEmail||!!busy[ke]} onClick={()=>arm(ke,onE)}>{sent[ke]?"Sent":busy[ke]?"Sending":failed[ke]?"Retry":(key==="c"&&emailed?"Resend":"Email")}</button>)}
       </div>
     </div>;
   };
@@ -4059,6 +4091,7 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
     if(!purEmail.trim()){ setSignErr("Add the purchaser's email, they sign first."); return; }
     if(p2&&p2.trim()&&!purEmail2.trim()){ setSignErr("Add the second purchaser's email so "+((p2||"").trim().split(" ")[0]||"they")+" gets their own signing link."); return; }
     if(!venEmail.trim()){ setSignErr("Add the vendor's email, it goes to them once the purchasers sign."); return; }
+    { const _b=[["the purchaser's",purEmail],["the second purchaser's",(p2&&p2.trim())?purEmail2:""],["the vendor's",venEmail]].find(x=>x[1]&&x[1].trim()&&!emailOk(x[1])); if(_b){ setSignErr("Check "+_b[0]+" email, it does not look right. A signing link sent to a wrong address is lost."); return; } }
     if(!signDetected||!signDetected.fields.length){ setSignErr("No signing spots detected in this contract."); return; }
     // Optimistic: show the "sent" screen the instant the button is tapped, no waiting on the
     // round-trip. The real send runs in the background. These are legal documents, so a failure
@@ -4092,6 +4125,7 @@ function OfferContractSheet({open,onClose,buyer,openHome,agentName}){
   const startSend=async()=>{
     if(!purEmail.trim()){ setSignErr("Add the purchaser's email, they sign first."); return; }
     if(!venEmail.trim()){ setSignErr("Add the vendor's email, it goes to them once the purchaser signs."); return; }
+    { const _b=[["the purchaser's",purEmail],["the second purchaser's",(p2&&p2.trim())?purEmail2:""],["the vendor's",venEmail]].find(x=>x[1]&&x[1].trim()&&!emailOk(x[1])); if(_b){ setSignErr("Check "+_b[0]+" email, it does not look right. A signing link sent to a wrong address is lost."); return; } }
     if(!signDetected||!signDetected.fields.length){ setSignErr("No signing spots detected in this contract."); return; }
     setSignErr("");
     setPreviewing(true); const imgs=await buildPreview(); setPreviewImgs(imgs); setPreviewing(false); setSignStep("preview");
@@ -4532,11 +4566,14 @@ function QuickContractSheet({ open, prop, agentName, onClose, onSent, onContract
   const [sending, setSending] = useState(false);
   const [done,    setDone]    = useState(false);
   const [err,     setErr]     = useState("");
+  const [logged,  setLogged]  = useState(true);   // false when the email went but the CRM record could not be made
 
-  useEffect(()=>{ if(open){ setName("");setEmail("");setMobile("");setSending(false);setDone(false);setErr(""); } },[open]);
+  useEffect(()=>{ if(open){ setName("");setEmail("");setMobile("");setSending(false);setDone(false);setErr("");setLogged(true); } },[open]);
 
   const send = async () => {
     if (!name.trim() || !email.trim()) { setErr("Name and email are required to send a contract."); return; }
+    if (!emailOk(email)) { setErr("That email address does not look right."); return; }
+    if (mobile.trim() && !smsNumberOk(mobile)) { setErr("That mobile number does not look right. Fix it or leave it blank."); return; }
     if (!prop?.contractUrl) { setErr("No contract URL on this listing, add it in Attio first."); return; }
     setSending(true); setErr("");
     try {
@@ -4556,20 +4593,23 @@ function QuickContractSheet({ open, prop, agentName, onClose, onSent, onContract
         contractUrl: prop?.contractUrl,
       });
       if (!result.ok) throw new Error(result.error || "Email send failed");
-      // Mark contract sent in Attio
+      // Mark contract sent in Attio. If the record could not be made or updated, say so
+      // on the result screen instead of claiming it was logged.
+      let _logged = false;
       if (inspectionId) {
         const t = fmtDateTime();
-        await Attio.updateInspection(inspectionId, {
+        _logged = await Attio.updateInspection(inspectionId, {
           contractSent: true, contractSentTime: t,
           ...(result.id ? { resendId: result.id } : {}),
-        }).catch(()=>{});
+        });
       }
+      setLogged(!!_logged);
       // Also SMS if mobile provided
       if (mobile && prop?.contractUrl) {
         await MM.send({ toPhone: mobile, firstName: name.split(" ")[0], address: prop.address, igUrl: prop.igUrl }).catch(()=>{});
       }
       setDone(true);
-      setTimeout(onSent, 1800);
+      if (_logged) setTimeout(onSent, 1800);
     } catch(e) {
       setErr(e.message || "Something went wrong");
     } finally {
@@ -4588,7 +4628,9 @@ function QuickContractSheet({ open, prop, agentName, onClose, onSent, onContract
           <div style={{textAlign:"center",padding:"32px 20px"}}>
             <div style={{fontSize:40,marginBottom:12}}>📨</div>
             <div style={{fontFamily:"var(--font-display)",fontSize:20,fontWeight:700,color:BROWN,marginBottom:6}}>Contract sent</div>
-            <div style={{fontSize:13,color:BROWN_L}}>Emailed to {name}. Logged in CRM.</div>
+            <div style={{fontSize:13,color:BROWN_L}}>Emailed to {name}. {logged?"Logged in CRM.":""}</div>
+            {!logged&&<><div style={{margin:"12px 0 14px",background:"#FBE9E3",color:"#B3421F",borderRadius:10,padding:"10px 13px",fontSize:13,lineHeight:1.4,textAlign:"left"}}>The email went, but this buyer could not be saved to the CRM. Add them to the listing by hand so the send is on record. Do not send again from here or they will get it twice.</div>
+            <button className="btn-cream" onClick={onSent}>Close</button></>}
           </div>
         ) : <>
           {!prop?.contractUrl && onContractUploaded && <div style={{margin:"0 16px 12px",padding:"12px 13px",background:LINEN,border:`1px solid ${SAND_D}`,borderRadius:11}}>
@@ -4919,7 +4961,7 @@ function BuyerMatch({ propIndex, agentName, initialQuery = "", autoRun = false, 
       setMatches(res);
       const s = {}; res.forEach(b => { s[b.id] = !!b.mobile; }); // preselect everyone we can actually text
       setSel(s);
-    } catch (e) { setErr("Search failed, please try again."); }
+    } catch (e) { setErr(e && e.message === "exclusions" ? "The do-not-contact list could not be loaded, so the search was stopped. Nobody has been texted. Try again in a moment." : "Search failed, please try again."); }
     setBusy(false);
   };
   // Contextual mode: auto-run the property-derived query once on mount.
@@ -5921,7 +5963,7 @@ const _todoWhen=(ts)=>{ if(!ts) return ""; try{
   if(day===yday) return "Yest "+tm;
   return fmtDateTime(ts);
 }catch(e){ return ""; } };
-function _todoKey(agent){ return "savvi_todo_"+(agent||"x")+"_"+new Date().toISOString().slice(0,10); }
+function _todoKey(agent){ return "savvi_todo_"+(agent||"x")+"_"+melbToday(); }
 function _todoLoad(agent){ try{ return JSON.parse(localStorage.getItem(_todoKey(agent))||"[]"); }catch(e){ return []; } }
 function _todoSave(agent,list){ try{ localStorage.setItem(_todoKey(agent),JSON.stringify(list)); }catch(e){} }
 function _doneLoad(agent){ try{ return new Set(JSON.parse(localStorage.getItem(_todoKey(agent)+"_done")||"[]")); }catch(e){ return new Set(); } }
@@ -5966,7 +6008,7 @@ function SvTodo({agent,index,indexing,suggestions,onOpenContact}){
   const del=id=>{ setItems(xs=>xs.filter(x=>x.id!==id)); call("removeTodo",{id}).catch(()=>{}); };
   const toggleS=id=>{ const n=new Set(done); n.has(id)?n.delete(id):n.add(id); setDone(n); _doneSave(agent,n); };
   const tel=m=>"tel:"+(toE164AU(m)||m), sms=m=>"sms:"+(toE164AU(m)||m);
-  const _today=new Date().toISOString().slice(0,10);
+  const _today=melbToday();   // Melbourne date: the UTC date ran a day behind until 11am, hiding what was due today
   // Done list clears overnight: by default it shows only what was ticked TODAY (Melbourne time).
   // A little dropdown lets you look back at what was done/not done on previous days.
   const [doneView,setDoneView]=useState("");
@@ -6076,8 +6118,8 @@ function DesktopRecord({open,onClose,buyer,openHome,propId,propIndex,opens,onUpd
   const first=(buyer.name||"").split(" ")[0]||"";
   const hasOffer=(buyer.notes||[]).some(n=>/^\s*\[Offer\]/i.test(n.text||""));
   const saveNote=()=>{ const t=noteText.trim(); if(!t) return; onAddNote(propId,buyer.id,t); setNoteText(""); setNoteOpen(false); };
-  const _todayStr=new Date().toISOString().slice(0,10);
-  const _tomorrowStr=()=>{ const d=new Date(); d.setDate(d.getDate()+1); return d.toISOString().slice(0,10); };
+  const _todayStr=melbToday();
+  const _tomorrowStr=()=>new Date(Date.now()+86400000).toLocaleDateString("en-CA",{timeZone:"Australia/Melbourne"});
   // (loadFollowups + its effect are defined above, before the early return, so the hook count is stable.)
   // Follow-up lands on the logged-in agent's Today to-do list on the due date (hidden until then),
   // turning "Overdue" if the day passes untouched; same per-agent to-do store (addTodo, forDate).
@@ -9520,7 +9562,10 @@ function calDateOf(n, anchorDay, anchorDate){
   const d=new Date(base); d.setDate(d.getDate()+(n-anchorDay)); return d;
 }
 // Auction day + first open are Saturdays; snap the picked date to that week's Saturday so the Mon–Sun grid stays honest.
-function calSnapSat(iso){ if(!iso) return ""; const d=new Date(iso+"T00:00:00"); if(isNaN(d)) return iso; const add=(6-((d.getDay()+6)%7)+7-1)%7; d.setDate(d.getDate()+add); return d.toISOString().slice(0,10); }
+function calSnapSat(iso){ if(!iso) return ""; const d=new Date(iso+"T00:00:00"); if(isNaN(d)) return iso; const add=(6-((d.getDay()+6)%7)+7-1)%7; d.setDate(d.getDate()+add); return localISO(d); }
+/* YYYY-MM-DD from a Date's LOCAL parts. Never toISOString() for a calendar date: that is UTC,
+   so in Melbourne it reads a day early until late morning. */
+function localISO(d){ const x=d||new Date(); return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0"); }
 function calFmtDate(d){ return d ? (d.getDate()+" "+CAL_MONTHS[d.getMonth()]) : ""; }
 function calWrap(font,size,text,maxW){ const words=String(text).split(" "); const lines=[]; let cur=""; words.forEach(wd=>{ const t=cur?cur+" "+wd:wd; if(font.widthOfTextAtSize(t,size)>maxW && cur){ lines.push(cur); cur=wd; } else cur=t; }); if(cur) lines.push(cur); return lines; }
 async function buildCalendarPdfV2({ variant, events, anchorDate, labelMode }){
@@ -9988,6 +10033,7 @@ function SignAnythingSheet({ open, onClose, agentName, listings=[] }){
     if(!used.length){ setErr("Assign your fields to a signer."); return; }
     const bad=used.find(s=>!(s.name||"").trim()||!(s.email||"").trim());
     if(bad){ setErr(`Add a name and email for ${(bad.name||"").trim()||bad.role}.`); return; }
+    { const _be=used.find(s=>!emailOk(s.email)); if(_be){ setErr(`Check the email for ${(_be.name||"").trim()||_be.role}, it does not look right.`); return; } }
     setErr(""); setSendState("sending");
     try{
       const cap=t=>t.charAt(0).toUpperCase()+t.slice(1);
@@ -10676,6 +10722,7 @@ function AuthoritySheet({ open, onClose, agentName }){
     const named=(vendors||[]).filter(v=>(v.name||"").trim());
     const missing=named.filter(v=>!(v.email||"").trim());
     if(!named.length || missing.length){ setErr(named.length?"Add an email for every owner so each can be sent the document to sign.":"Add the owner's details first."); return; }
+    { const _be=named.find(v=>!emailOk(v.email)); if(_be){ setErr(`Check the email for ${(_be.name||"").trim().split(" ")[0]||"that owner"}, it does not look right.`); return; } }
     setErr(""); setSendState("sending");
     try{
       const b64=u8ToB64(pdfBytes);
@@ -11011,6 +11058,7 @@ function ContractSheet({ open, onClose, agentName, listings }){
     if(purchaser.email.trim()) subs.push({ role:"Purchaser", name:purchaser.name.trim()||"Purchaser", email:purchaser.email.trim() });
     if(vendor.email.trim())    subs.push({ role:"Vendor",    name:vendor.name.trim()||"Vendor",       email:vendor.email.trim() });
     if(!subs.length){ setErr("Add an email for the purchaser and/or the vendor."); return; }
+    { const _be=subs.find(x=>!emailOk(x.email)); if(_be){ setErr(`Check the ${_be.role.toLowerCase()}'s email, it does not look right.`); return; } }
     const roles=subs.map(s=>s.role);
     const flds=detected.fields.filter(f=>roles.includes(f.role)).map((f,i)=>({ name:`${f.role} ${f.type} ${i+1}`, role:f.role, type:f.type, required:true, readonly:f.type==="date", areas:[f.area] }));
     if(!flds.length){ setErr("No signing fields for those parties were found in this contract."); return; }
@@ -11817,6 +11865,10 @@ export default function App(){
   const[showCtr,setShowCtr]=useState(false);
   const[ctrBuyer,setCtrBuyer]=useState(null);
   const[ctrChannel,setCtrChannel]=useState("email");
+  const[ctrState,setCtrState]=useState("ok");   // "sending" | "ok" | "fail": the sheet only says sent once the server confirmed it
+  const[ctrErr,setCtrErr]=useState("");
+  const[ctrPid,setCtrPid]=useState(null);
+  const[saveFail,setSaveFail]=useState("");     // a change the server did not take: shown until dismissed, never silent
   // Seed listings from the last-known cache so the DESKTOP CRM shows them instantly on
   // load instead of waiting on the ~1-3s getListings round-trip (the mount effect then
   // refreshes + re-caches). Mirrors the savvi_opens instant-render on the phone home.
@@ -12112,6 +12164,8 @@ export default function App(){
   const vendorReport = useRef({});   // { [openHomeId]: { sig, text } }
   const vendorTimer = useRef(null);
   const buyersRef = useRef(buyers); buyersRef.current = buyers; // latest buyers, readable in a timer
+  const propBuyersRef = useRef(propBuyers); propBuyersRef.current = propBuyers;
+  const nameOf = (pid,id) => { const r=(buyersRef.current[pid]||[]).find(b=>b.id===id)||(propBuyersRef.current[pid]||[]).find(b=>b.id===id); return (r&&r.name)||"this buyer"; };
   const genVendor = (oh) => { const list=(buyersRef.current[oh.id]||[]); if(!list.length) return; const sig=vendorSig("open",list); if(vendorReport.current[oh.id]&&vendorReport.current[oh.id].sig===sig) return; aiVendorSummary(oh,list,"open").then(t=>{ if(t&&t.trim()) vendorReport.current[oh.id]={sig,text:t}; }).catch(()=>{}); };
   useEffect(()=>{
     if(!openHome||openHome._demo||isDemo) return;
@@ -12199,13 +12253,20 @@ export default function App(){
   // All mutations take explicit propId, no stale closure risk
   const updateInterest=useCallback((pid,id,val)=>{
     if(!pid)return;
+    const _was=((buyersRef.current[pid]||[]).find(b=>b.id===id)||(propBuyersRef.current[pid]||[]).find(b=>b.id===id)||{}).interest;
     setBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(b=>b.id===id?{...b,interest:val}:b);return u;});
     // Also update propBuyers, the listing's buyer list reads from this, so without it the
     // interest change didn't show on the property until a full reload (Luke's live-update bug).
     setPropBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(b=>b.id===id?{...b,interest:val}:b);return u;});
     recordEdit([id],{interest:val});
     setActive(p=>{ if(p?.id===id){ recordEdit([id,p.contactId],{interest:val}); return {...p,interest:val}; } return p; });
-    if(!isDemo&&openHome?.id) Attio.updateInspection(id,{interest:val}).catch(()=>{});
+    if(!isDemo&&openHome?.id) Attio.updateInspection(id,{interest:val}).then(ok=>{ if(ok) return;
+      // The server did not take it: put the old value back on screen so nobody trusts a change that was never saved.
+      const back=b=>b.id===id?{...b,interest:_was||""}:b;
+      setBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(back);return u;});
+      setPropBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(back);return u;});
+      setActive(p=>p?.id===id?{...p,interest:_was||""}:p);
+      setSaveFail(`The interest level for ${nameOf(pid,id)} did not reach the CRM, so it has been put back. Check your connection, then set it again.`); });
   },[isDemo,openHome]);
 
   // Do-not-contact: one permanent opt-out per PERSON. Honoured by every bulk/automated SMS path,
@@ -12257,88 +12318,99 @@ export default function App(){
     setAllListings(prev=>prev.map(p=>((p.propertyId||p.id)===pid?{...p,igUrl:url}:p)));
   },[]);
 
-  const sendContract=useCallback((pid,b)=>{
-    if(!pid)return;
-    const t=fmtDateTime();
-    // Update local state immediately
-    setBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(x=>x.id===b.id?{...x,contractSent:true,contractSentTime:t}:x);return u;});
-    setPropBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(x=>x.id===b.id?{...x,contractSent:true,contractSentTime:t}:x);return u;});
-    recordEdit([b.id,b.contactId],{contractSent:true,contractSentTime:t});
-    setActive(p=>p?.id===b.id?{...p,contractSent:true,contractSentTime:t}:p);
-    setCtrBuyer(b);setCtrChannel("email");setShowDetail(false);
+  // Contract by EMAIL. Nothing is marked "sent", on screen or in the CRM, until the server has
+  // confirmed the send. A failure says why and offers a retry (18 Dec 2026 audit: the old flow
+  // marked sent first and kept the mark even when the email failed).
+  const sendContract=useCallback(async(pid,b)=>{
+    if(!pid||!b)return false;
+    const fail=why=>{ setCtrErr(why); setCtrState("fail"); return {ok:false,why}; };
+    setCtrBuyer(b);setCtrPid(pid);setCtrChannel("email");setCtrErr("");setCtrState("sending");setShowDetail(false);
     setTimeout(()=>setShowCtr(true),220);
-    // Fire email via Resend + store tracking ID in Attio
-    if(b.email && openHome?.contractUrl) {
-      Resend.sendContract({
-        toEmail:b.email, toName:b.name,
-        agentName,
-        address:openHome.address, contractUrl:openHome.contractUrl,
-      }).then(result => {
-        if(!isDemo && b._attioInspectionId) {
-          Attio.updateInspection(b._attioInspectionId,{
-            contractSent:true, contractSentTime:t,
-            ...(result.id ? {resendId:result.id} : {}),
-          }).catch(()=>{});
-          // Update buyer in local state with resendId
-          if(result.id) {
-            setBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(x=>x.id===b.id?{...x,resendId:result.id}:x);return u;});
-          }
-        }
-      }).catch(()=>{
-        if(!isDemo && b._attioInspectionId)
-          Attio.updateInspection(b._attioInspectionId,{contractSent:true,contractSentTime:t}).catch(()=>{});
-      });
-    } else if(!isDemo && b._attioInspectionId) {
-      Attio.updateInspection(b._attioInspectionId,{contractSent:true,contractSentTime:t}).catch(()=>{});
+    if(!b.email) return fail("There is no email on file for this buyer.");
+    if(!openHome?.contractUrl) return fail("This listing has no contract in the app yet.");
+    let result={ok:true};
+    if(!isDemo){
+      result=await Resend.sendContract({ toEmail:b.email, toName:b.name, agentName, address:openHome.address, contractUrl:openHome.contractUrl });
+      if(!result.ok) return fail(sendWhy(result.error));
     }
+    const t=fmtDateTime();
+    const extra=result.id?{resendId:result.id}:{};
+    const mark=x=>x.id===b.id?{...x,contractSent:true,contractSentTime:t,...extra}:x;
+    setBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(mark);return u;});
+    setPropBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(mark);return u;});
+    recordEdit([b.id,b.contactId],{contractSent:true,contractSentTime:t});
+    setActive(p=>p?.id===b.id?{...p,contractSent:true,contractSentTime:t,...extra}:p);
+    let saved=true;
+    if(!isDemo && b._attioInspectionId){
+      const u={contractSent:true,contractSentTime:t,...extra};
+      saved=await Attio.updateInspection(b._attioInspectionId,u);
+      if(!saved) saved=await Attio.updateInspection(b._attioInspectionId,u);
+    }
+    setCtrErr(saved?"":"It went, but the CRM did not record it. Add a note on this buyer so it is not sent twice.");
+    setCtrState("ok");
+    return true;
   },[isDemo, openHome, agentName]);
 
-  // Send the contract by SMS (the contract-of-sale link) instead of email.
-  const textContract=useCallback((pid,b)=>{
-    if(!pid||!b.mobile)return;
+  // Contract by TEXT (the contract-of-sale link). Same rule: marked sent only once it has gone.
+  const textContract=useCallback(async(pid,b)=>{
+    if(!pid||!b)return false;
+    const fail=why=>{ setCtrErr(why); setCtrState("fail"); return {ok:false,why}; };
+    setCtrBuyer(b);setCtrPid(pid);setCtrChannel("text");setCtrErr("");setCtrState("sending");setShowDetail(false);
+    setTimeout(()=>setShowCtr(true),220);
+    if(!b.mobile) return fail("There is no mobile on file for this buyer.");
+    if(!openHome?.contractUrl) return fail("This listing has no contract in the app yet.");
+    // Send a Savvi tracking link (logs each open, then redirects to the PDF) so text
+    // contracts get the same opened/last-viewed tracking as emailed ones, falls back
+    // to the raw URL for a not-yet-synced local buyer with no inspection id.
+    const trackUrl = (!isDemo && b._attioInspectionId) ? `https://go.getsavvi.com.au/c/${b._attioInspectionId.slice(0,13)}` : openHome.contractUrl;
+    const ctrMsg = buildContractSms({ firstName:(b.name||"").split(" ")[0], address:openHome.address, contractUrl:trackUrl, agent:agentName });
+    if(!isDemo){
+      const r=await MM.sendMessage({ toPhone:b.mobile, agent:agentName, message: ctrMsg });
+      if(!r.ok) return fail(sendWhy(r.error));
+    }
     const t=fmtDateTime();
-    setBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(x=>x.id===b.id?{...x,contractSent:true,contractSentTime:t}:x);return u;});
-    setPropBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(x=>x.id===b.id?{...x,contractSent:true,contractSentTime:t}:x);return u;});
+    const mark=x=>x.id===b.id?{...x,contractSent:true,contractSentTime:t}:x;
+    setBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(mark);return u;});
+    setPropBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(mark);return u;});
     recordEdit([b.id,b.contactId],{contractSent:true,contractSentTime:t});
     setActive(p=>p?.id===b.id?{...p,contractSent:true,contractSentTime:t}:p);
-    setCtrBuyer(b);setCtrChannel("text");setShowDetail(false);
-    setTimeout(()=>setShowCtr(true),220);
-    if(b.mobile && openHome?.contractUrl){
-      // Send a Savvi tracking link (logs each open, then redirects to the PDF) so text
-      // contracts get the same opened/last-viewed tracking as emailed ones, falls back
-      // to the raw URL for a not-yet-synced local buyer with no inspection id.
-      const trackUrl = (!isDemo && b._attioInspectionId) ? `https://go.getsavvi.com.au/c/${b._attioInspectionId.slice(0,13)}` : openHome.contractUrl;
-      const ctrMsg = buildContractSms({ firstName:(b.name||"").split(" ")[0], address:openHome.address, contractUrl:trackUrl, agent:agentName });
-      MM.sendMessage({ toPhone:b.mobile, agent:agentName, message: ctrMsg })
-        .then(()=>{ if(!isDemo && b._attioInspectionId){ Attio.updateInspection(b._attioInspectionId,{contractSent:true,contractSentTime:t}).catch(()=>{}); addNote(pid,b.id,`Text sent: "${ctrMsg}"`); } })
-        .catch(()=>{ if(!isDemo && b._attioInspectionId) Attio.updateInspection(b._attioInspectionId,{contractSent:true,contractSentTime:t}).catch(()=>{}); });
-    } else if(!isDemo && b._attioInspectionId){
-      Attio.updateInspection(b._attioInspectionId,{contractSent:true,contractSentTime:t}).catch(()=>{});
+    let saved=true;
+    if(!isDemo && b._attioInspectionId){
+      const u={contractSent:true,contractSentTime:t};
+      saved=await Attio.updateInspection(b._attioInspectionId,u);
+      if(!saved) saved=await Attio.updateInspection(b._attioInspectionId,u);
+      addNote(pid,b.id,`Text sent: "${ctrMsg}"`);
     }
+    setCtrErr(saved?"":"It went, but the CRM did not record it. Add a note on this buyer so it is not sent twice.");
+    setCtrState("ok");
+    return true;
   },[isDemo, openHome, agentName]);
 
   // Send a buyer their offer / bid-registration link, by TEXT or EMAIL (#3).
   // kind = "offer" | "bid"; channel = "text" | "email". Logs the send on their notes.
-  const sendBuyerLink=useCallback((kind,channel,b,pid)=>{
+  const sendBuyerLink=useCallback(async(kind,channel,b,pid)=>{
     pid=pid||openHome?.id;
-    if(!pid||!b||!b._attioInspectionId) return false;
+    if(!pid||!b||!b._attioInspectionId) return {ok:false,why:"This buyer is still saving. Try again in a moment."};
     const url=formLinkUrl(kind,b._attioInspectionId,agentName);
     const first=(b.name||"").split(" ")[0]||"there";
     const addr=streetLine(openHome?.address,openHome?.suburb)||"the property";
+    // Logged on the buyer's notes only once the send has actually gone.
     if(channel==="text"){
-      if(!b.mobile) return false;
+      if(!b.mobile) return {ok:false,why:"There is no mobile on file."};
       const msg=formLinkMsg(kind,first,addr,url,smsSig(agentName));
-      MM.sendMessage({ toPhone:b.mobile, agent:agentName, message:msg }).catch(()=>{});
+      const r=isDemo?{ok:true}:await MM.sendMessage({ toPhone:b.mobile, agent:agentName, message:msg });
+      if(!r.ok) return {ok:false,why:sendWhy(r.error)};
       if(!isDemo) addNote(pid,b.id,formSentNote(kind,"text"));
       return true;
     }
     if(channel==="email"){
-      if(!b.email) return false;
-      Resend.sendFormLink({ toEmail:b.email, toName:b.name, agentName, address:openHome?.address||addr, url, kind }).catch(()=>{});
+      if(!b.email) return {ok:false,why:"There is no email on file."};
+      const r=isDemo?{ok:true}:await Resend.sendFormLink({ toEmail:b.email, toName:b.name, agentName, address:openHome?.address||addr, url, kind });
+      if(!r.ok) return {ok:false,why:sendWhy(r.error)};
       if(!isDemo) addNote(pid,b.id,formSentNote(kind,"email"));
       return true;
     }
-    return false;
+    return {ok:false,why:"Nothing to send."};
   },[agentName,openHome,isDemo]);
 
   const addNote=useCallback((pid,id,text)=>{
@@ -12355,7 +12427,7 @@ export default function App(){
       const row=(buyers[pid]||[]).find(b=>b.id===id) || (propBuyers[pid]||[]).find(b=>b.id===id);
       if(row&&row._attioInspectionId){
         const combined=[...(row.notes||[]),note].map(enc).join("\n---\n");
-        Attio.updateInspection(row._attioInspectionId,{notes:combined}).catch(()=>{});
+        Attio.updateInspection(row._attioInspectionId,{notes:combined}).then(ok=>{ if(!ok) setSaveFail(`Your note on ${row.name||"this buyer"} did not reach the CRM. Check your connection, then add it again.`); });
       }
     }
   },[isDemo,buyers,propBuyers,agentName]);
@@ -12373,7 +12445,7 @@ export default function App(){
       if(row&&row._attioInspectionId){
         const enc=n=>(n.ts&&/^\d{4}-/.test(n.ts))?`${n.ts}\t${n.agent||""}\t${n.text}`:n.text;
         const notes=(row.notes||[]).map(n=>n.id===noteId?{...n,text:t}:n);
-        Attio.updateInspection(row._attioInspectionId,{notes:notes.map(enc).join("\n---\n"),notesMode:"replace"}).catch(()=>{}); // an edit genuinely replaces; adds merge server-side
+        Attio.updateInspection(row._attioInspectionId,{notes:notes.map(enc).join("\n---\n"),notesMode:"replace"}).then(ok=>{ if(!ok) setSaveFail(`Your edit to a note on ${row.name||"this buyer"} did not reach the CRM. Check your connection, then make the edit again.`); }); // an edit genuinely replaces; adds merge server-side
       }
     }
   },[isDemo,buyers,propBuyers]);
@@ -12391,7 +12463,16 @@ export default function App(){
     setBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).filter(drop);return u;});
     setPropBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).filter(drop);return u;});
     setActive(a=>a?.id===buyer.id?null:a);
-    if(!isDemo&&buyer._attioInspectionId){ await Attio.deleteInspection(buyer._attioInspectionId).catch(()=>{}); }
+    if(!isDemo&&buyer._attioInspectionId){
+      const ok=await Attio.deleteInspection(buyer._attioInspectionId);
+      if(!ok){ // the server did not remove them: put them back and say so
+        const back=list=>list.some(x=>x.id===buyer.id)?list:[...list,buyer];
+        setBuyers(p=>{const u={...p};u[pid]=back(u[pid]||[]);return u;});
+        setPropBuyers(p=>{const u={...p};if(u[pid])u[pid]=back(u[pid]);return u;});
+        setSaveFail(`${buyer.name||"This buyer"} was not removed. Check your connection and try again.`);
+        return false;
+      }
+    }
     invalidateBuyerCache();
     return true;
   },[isDemo]);
@@ -12403,7 +12484,16 @@ export default function App(){
     setBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).filter(drop);return u;});
     setPropBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).filter(drop);return u;});
     setActive(a=>a?.id===buyer.id?null:a);
-    if(!isDemo&&buyer._attioInspectionId){ await Attio.transferInspection({inspectionId:buyer._attioInspectionId,openHomeId:target.id,propertyId:target.propertyId}).catch(()=>{}); }
+    if(!isDemo&&buyer._attioInspectionId){
+      const ok=await Attio.transferInspection({inspectionId:buyer._attioInspectionId,openHomeId:target.id,propertyId:target.propertyId});
+      if(!ok){ // the server did not move them: put them back and say so
+        const back=list=>list.some(x=>x.id===buyer.id)?list:[...list,buyer];
+        setBuyers(p=>{const u={...p};u[pid]=back(u[pid]||[]);return u;});
+        setPropBuyers(p=>{const u={...p};if(u[pid])u[pid]=back(u[pid]);return u;});
+        setSaveFail(`${buyer.name||"This buyer"} was not moved. Check your connection and try again.`);
+        return false;
+      }
+    }
     invalidateBuyerCache();
     return true;
   },[isDemo]);
@@ -12500,13 +12590,13 @@ export default function App(){
         if((textAsked || !enq.email) && enq.mobile){
           const trackUrl = inspectionId ? `https://go.getsavvi.com.au/c/${inspectionId.slice(0,13)}` : openHome.contractUrl;
           const ctrMsg = buildContractSms({ firstName:(enq.name||"").split(" ")[0], address:openHome.address, contractUrl:trackUrl, agent:agentName });
-          MM.sendMessage({ toPhone:enq.mobile, agent:agentName, message:ctrMsg })
-            .then(()=>{ if(inspectionId) Attio.updateInspection(inspectionId,{contractSent:true,contractSentTime:t}).catch(()=>{}); }).catch(()=>{});
-          mark(); done.push(`Texted the contract to ${enq.mobile}`);
+          const r=await MM.sendMessage({ toPhone:enq.mobile, agent:agentName, message:ctrMsg });
+          if(r.ok){ if(inspectionId) Attio.updateInspection(inspectionId,{contractSent:true,contractSentTime:t}); mark(); done.push(`Texted the contract to ${enq.mobile}`); }
+          else done.push(`⚠️ Contract NOT texted to ${enq.mobile}. ${sendWhy(r.error)}`);
         } else if(enq.email){
-          Resend.sendContract({ toEmail:enq.email, toName:enq.name, agentName, address:openHome.address, contractUrl:openHome.contractUrl })
-            .then(res=>{ if(inspectionId) Attio.updateInspection(inspectionId,{contractSent:true,contractSentTime:t,...(res&&res.id?{resendId:res.id}:{})}).catch(()=>{}); }).catch(()=>{});
-          mark(); done.push(`Emailed the contract to ${enq.email}`);
+          const res=await Resend.sendContract({ toEmail:enq.email, toName:enq.name, agentName, address:openHome.address, contractUrl:openHome.contractUrl });
+          if(res.ok){ if(inspectionId) Attio.updateInspection(inspectionId,{contractSent:true,contractSentTime:t,...(res.id?{resendId:res.id}:{})}); mark(); done.push(`Emailed the contract to ${enq.email}`); }
+          else done.push(`⚠️ Contract NOT emailed to ${enq.email}. ${sendWhy(res.error)}`);
         } else {
           done.push("⚠️ No email or mobile captured, add one to send the contract");
         }
@@ -12565,9 +12655,10 @@ export default function App(){
     // OC / sinking-fund / major-works questions straight away (fire-and-forget).
     if(url){ call("aiListingAsk",{contractUrl:url,fresh:true}).catch(()=>{}); }
   },[]);
-  if (typeof window!=="undefined" && window.location.hash==="#ppreview") return <ProposalView d={PP_SAMPLE}/>;
   if (import.meta.env.DEV && typeof window!=="undefined" && window.location.hash==="#fieldedit") return <FieldEditDev/>;
   if (!agentName) return <PinScreen onUnlock={name => { setAgentName(name); }} />;
+  /* The sample proposal is for signed-in staff only (it used to render before the login). */
+  if (typeof window!=="undefined" && window.location.hash==="#ppreview") return <ProposalView d={PP_SAMPLE}/>;
 
   // Group opens by date
   const opensByDay = {};
@@ -12983,12 +13074,28 @@ export default function App(){
       </div>
     </div></div>
 
-    {/* ── SUCCESS: CONTRACT SENT ── */}
+    {/* ── CONTRACT SEND: sending / sent / not sent. It only says "sent" once the server has confirmed it. ── */}
     <div className={`sov ${showCtr?"on":""}`}><div className="sc">
-      <div className="sic" style={{background:GRN_BG}}>{ctrChannel==="text"?"☎︎":"✉︎"}</div>
-      <div className="sttl">Contract sent</div>
-      <div className="ssub">{ctrChannel==="text"?`Texted to ${ctrBuyer?.name}.`:`Emailed to ${ctrBuyer?.name}.`}<br/>Logged in CRM automatically.</div>
-      <div className="sflex"><button className="btn-cream" onClick={()=>setShowCtr(false)}>Close</button></div>
+      {ctrState==="sending" ? <>
+        <div className="sic" style={{background:LINEN}}><div className="sp"/></div>
+        <div className="sttl">Sending the contract</div>
+        <div className="ssub">{ctrChannel==="text"?"Texting":"Emailing"} {ctrBuyer?.name}. One moment.</div>
+      </> : ctrState==="fail" ? <>
+        <div className="sic" style={{background:"#FBE9E3",color:"#B3421F",fontWeight:800}}>!</div>
+        <div className="sttl">Contract not sent</div>
+        <div className="ssub">{ctrErr}<br/>Nothing has been recorded as sent.</div>
+        <div className="sflex">
+          <button className="btn-dark" onClick={()=>{ const b=ctrBuyer,p=ctrPid; if(!b||!p) return; (ctrChannel==="text"?textContract:sendContract)(p,b); }}>Try again</button>
+          <button className="btn-cream" onClick={()=>setShowCtr(false)}>Close</button>
+        </div>
+      </> : <>
+        <div className="sic" style={{background:GRN_BG}}>{ctrChannel==="text"?"☎︎":"✉︎"}</div>
+        <div className="sttl">Contract sent</div>
+        <div className="ssub">{ctrChannel==="text"?`Texted to ${ctrBuyer?.name}.`:`Emailed to ${ctrBuyer?.name}.`}<br/>{ctrErr||"Logged in CRM automatically."}</div>
+        <div className="sflex"><button className="btn-cream" onClick={()=>setShowCtr(false)}>Close</button></div>
+      </>}
     </div></div>
+    {/* ── A change the server did not take. Stays until dismissed. ── */}
+    {saveFail&&<div className="save-fail" role="alert"><div style={{flex:1,minWidth:0}}><b>Not saved.</b> {saveFail}</div><button onClick={()=>setSaveFail("")}>OK</button></div>}
   </div>;
 }
