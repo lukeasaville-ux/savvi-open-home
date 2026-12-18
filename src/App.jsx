@@ -11,7 +11,7 @@ import "@fontsource-variable/inter";   // the chat's typeface, served from the a
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v217-trust-fixes";
+const BUILD = "v218-read-sharing";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -104,7 +104,7 @@ function _timeoutFor(action) {
   if (action === "sendToSign" || action === "stashSignPdf") return 60000;
   return 12000;
 }
-async function call(action, params = {}) {
+async function _callRaw(action, params = {}) {
   await _acquireSlot();
   try {
   const body = JSON.stringify({ action, token: SESSION_TOKEN, ...params });
@@ -138,6 +138,59 @@ async function call(action, params = {}) {
   return { ok: false, error: lastErr };
   } finally { _releaseSlot(); }
 }
+
+// ── Read sharing (19 Dec 2026) ──
+// One screen load used to ask for the same whole-CRM table several times at once (all people ×3,
+// all inspections ×3, all listings ×10 after a save). Each is a multi-second read that also holds
+// one of the four request slots, so real taps queued behind duplicates. Now:
+//  • identical reads that are in flight at the same moment share ONE request;
+//  • the heavy whole-table reads are kept for a few seconds, so back-to-back loaders reuse them;
+//  • any write drops the kept reads (before and after it runs), so nothing stale survives a save.
+// Each caller gets its own copy of the top-level lists, so one caller sorting a list in place
+// cannot reorder another's.
+const _SHAREABLE = a => /^(get|list|lookup|search)/i.test(String(a || ""));
+const _NOT_A_WRITE = a => /^(get|list|lookup|search|ai|login|verify|geocode|emailStatus)/i.test(String(a || ""));
+const _KEEP_MS = { listRecords: 20000, getBuyersFor: 8000 };
+const _pendingReads = new Map();   // key -> Promise of the answer
+const _keptReads = new Map();      // key -> { t, v }
+let _writeGen = 0;
+const READ_STATS = { asked: 0, sent: 0, shared: 0, kept: 0 };   // for checking the saving in the console
+function _dropKeptReads() { _writeGen++; _keptReads.clear(); }
+function _ownCopy(j) {
+  if (Array.isArray(j)) return j.slice();
+  if (!j || typeof j !== "object") return j;
+  const o = { ...j };
+  for (const k in o) if (Array.isArray(o[k])) o[k] = o[k].slice();
+  return o;
+}
+async function call(action, params = {}) {
+  if (!_SHAREABLE(action)) {
+    if (_NOT_A_WRITE(action)) return _callRaw(action, params);
+    _dropKeptReads();
+    try { return await _callRaw(action, params); } finally { _dropKeptReads(); }
+  }
+  let key;
+  try { key = _writeGen + "|" + String(SESSION_TOKEN || "").slice(-12) + "|" + action + "|" + JSON.stringify(params); } catch (e) { return _callRaw(action, params); }
+  READ_STATS.asked++;
+  const keep = _KEEP_MS[action] || 0;
+  if (keep) { const hit = _keptReads.get(key); if (hit && Date.now() - hit.t < keep) { READ_STATS.kept++; return _ownCopy(hit.v); } }
+  let p = _pendingReads.get(key);
+  if (p) READ_STATS.shared++;
+  else {
+    const gen = _writeGen;
+    READ_STATS.sent++;
+    p = _callRaw(action, params).then(j => {
+      if (keep && gen === _writeGen && j && j.ok !== false) {
+        for (const [k, e] of _keptReads) if (Date.now() - e.t > 60000) _keptReads.delete(k);
+        _keptReads.set(key, { t: Date.now(), v: j });
+      }
+      return j;
+    }).finally(() => { _pendingReads.delete(key); });
+    _pendingReads.set(key, p);
+  }
+  return _ownCopy(await p);
+}
+if (typeof window !== "undefined") window.__savviReads = READ_STATS;
 
 async function login(pin) {
   const j = await call("login", { pin, deviceId: DEVICE_ID });
@@ -176,7 +229,7 @@ const melbGreeting = () => { const h = melbHour(); return h < 12 ? "Good morning
 // open home reuses the data instead of re-fetching every record. Invalidated
 // on any write (register / update) so fresh buyers always show.
 let _buyerRecCache = null; // { t, insp, ppl }
-const invalidateBuyerCache = () => { _buyerRecCache = null; _propMetaCache = null; };
+const invalidateBuyerCache = () => { _buyerRecCache = null; _propMetaCache = null; _dropKeptReads(); };
 
 // id -> { address, suburb, price } for EVERY property (active, sold or past), so a
 // buyer's cross-property activity always shows the real listing + price, not just the
@@ -6336,6 +6389,22 @@ function buildSvModel(tdata, elapsedPct){
   return { team, agents };
 }
 
+// Background refresh that only runs while the app is on screen (19 Dec 2026). An idle desktop tab
+// was re-reading the whole CRM every 90 seconds, day and night, and real taps queued behind it.
+// Coming back to the tab refreshes straight away if a turn was missed.
+function useVisiblePoll(fn, ms, deps){
+  const ref=useRef(fn); ref.current=fn;
+  useEffect(()=>{
+    let missed=false;
+    const run=()=>{ if(document.visibilityState==="visible"){ missed=false; ref.current(); } else missed=true; };
+    const t=setInterval(run,ms);
+    const onVis=()=>{ if(document.visibilityState==="visible"&&missed){ missed=false; ref.current(); } };
+    document.addEventListener("visibilitychange",onVis);
+    return ()=>{ clearInterval(t); document.removeEventListener("visibilitychange",onVis); };
+  /* eslint-disable-next-line react-hooks/exhaustive-deps */
+  },deps);
+}
+
 function ProgressRule({pct,elapsedPct,tone}){
   const f=Math.max(0,Math.min(100,pct||0));
   return <div className={"sv-rule "+(tone||"onWhite")}>
@@ -7545,15 +7614,18 @@ function AsstText({ text }){
 }
 
 async function asstPost(path, body){
+  _dropKeptReads();   /* Derek can change the CRM, so nothing read before this is reused after it */
   const r=await fetch(ASST_BASE+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:SESSION_TOKEN,...(body||{})})});
   let j=null; try{ j=await r.json(); }catch(e){}
+  _dropKeptReads();
   return j||{ok:false,error:"http_"+r.status};
 }
 // The reply arrives as a stream of small events (words, a status line, action cards, then "done").
 async function asstStream(body,onEvent){
+  _dropKeptReads();
   const res=await fetch(ASST_BASE+"/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:SESSION_TOKEN,...body})});
   if(!res.ok){ let code="http_"+res.status; try{ const j=await res.json(); if(j&&j.error) code=j.error; }catch(e){} const err=new Error(code); err.code=code; throw err; }
-  const feed=(block)=>{ block.split("\n").forEach(line=>{ if(line.indexOf("data: ")===0){ try{ onEvent(JSON.parse(line.slice(6))); }catch(e){} } }); };
+  const feed=(block)=>{ _dropKeptReads(); block.split("\n").forEach(line=>{ if(line.indexOf("data: ")===0){ try{ onEvent(JSON.parse(line.slice(6))); }catch(e){} } }); };
   if(!res.body||!res.body.getReader){ (await res.text()).split("\n\n").forEach(feed); return; }
   const reader=res.body.getReader(); const dec=new TextDecoder(); let buf="";
   for(;;){
@@ -8354,7 +8426,7 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
   useEffect(()=>{ if(demoData) return; let on=true; (async()=>{ try{ const j=await call("getExchangedContracts"); if(on&&j&&j.ok&&Array.isArray(j.data)) setExch(j.data); }catch(e){} })(); return ()=>{on=false;}; },[]);
   const loadIndex=useCallback(async(force)=>{ if(demoData||indexing) return; if(!force&&index&&Date.now()-indexAt<60*1000) return; setIndexing(true); try{ const ix=await Attio.getCrmIndex(); if(ix){ setIndex(ix); setIndexAt(Date.now()); } }catch(e){} setIndexing(false); },[index,indexAt,indexing,demoData]);
   useEffect(()=>{ loadIndex(false); },[]);
-  useEffect(()=>{ const t=setInterval(()=>loadIndex(true),90000); return ()=>clearInterval(t); },[loadIndex]);
+  useVisiblePoll(()=>loadIndex(true),90000,[loadIndex]);
   useEffect(()=>{ const vis=()=>{ if(document.visibilityState==="visible") loadIndex(true); }; document.addEventListener("visibilitychange",vis); window.addEventListener("focus",vis); return ()=>{ document.removeEventListener("visibilitychange",vis); window.removeEventListener("focus",vis); }; },[loadIndex]);
 
   const _per=svPeriod("CY"); const _tgtTeam=SV_TARGETS.team;
@@ -8588,7 +8660,8 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
   const mailTabs=[["luke","Luke"],["sam","Sam"],["madeline","Maddie"],["hello","hello@"]].filter(([k])=>myKey==="luke"||k===myKey||k==="hello");
   const [mail,setMail]=useState(null); const [mailErr,setMailErr]=useState(false); const [mailOpen,setMailOpen]=useState(null); const [mailBody,setMailBody]=useState(null); const [mailAll,setMailAll]=useState(false);
   const loadMail=useCallback(async(mb)=>{ try{ const r=await Attio.listMail({mailbox:mb||mbox,top:30}); if(r.ok){ setMail(r.items); setMailErr(false); } else setMailErr(r.error==="forbidden"?"forbidden":true); }catch(e){ setMailErr(true); } },[mbox]);
-  useEffect(()=>{ setMail(null); setMailOpen(null); loadMail(mbox); const t=setInterval(()=>loadMail(mbox),120000); return ()=>clearInterval(t); },[mbox]);
+  useEffect(()=>{ setMail(null); setMailOpen(null); loadMail(mbox); },[mbox]);
+  useVisiblePoll(()=>loadMail(mbox),120000,[mbox]);
   const openMail=async(m)=>{ if(mailOpen===m.id){ setMailOpen(null); return; } setMailOpen(m.id); setMailBody(null); const g=await Attio.getMail({mailbox:mbox,id:m.id}); setMailBody(g?g.body:"(couldn't load this message)"); };
   const mailContact=(email)=>email&&(contacts||[]).find(c=>(c.email||"").toLowerCase()===email);
   const replyLink=(m)=>`https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(m.from.email)}&subject=${encodeURIComponent(/^re:/i.test(m.subject)?m.subject:"Re: "+m.subject)}`;
@@ -8612,7 +8685,7 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
   useEffect(()=>{ loadIndex(false); },[]);
   // Rolling live feed: re-read the whole CRM every 90s (the 60s record cache throttles the
   // actual network hit) so contract opens surface within a minute or two of happening.
-  useEffect(()=>{ const t=setInterval(()=>{ loadIndex(true); if(sel&&crm.refreshBuyers) crm.refreshBuyers(); },90000); return ()=>clearInterval(t); },[sel,loadIndex,crm.refreshBuyers]);
+  useVisiblePoll(()=>{ loadIndex(true); if(sel&&crm.refreshBuyers) crm.refreshBuyers(); },90000,[sel,loadIndex,crm.refreshBuyers]);
   // And refresh instantly whenever the tab is refocused, so it is never stale when you look at it.
   useEffect(()=>{ const vis=()=>{ if(document.visibilityState==="visible"){ loadIndex(true); if(sel&&crm.refreshBuyers) crm.refreshBuyers(); } }; document.addEventListener("visibilitychange",vis); window.addEventListener("focus",vis); return ()=>{ document.removeEventListener("visibilitychange",vis); window.removeEventListener("focus",vis); }; },[loadIndex,sel,crm.refreshBuyers]);
   // ⌘K → search, Esc → clear.
