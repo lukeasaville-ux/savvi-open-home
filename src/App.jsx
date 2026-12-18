@@ -11,7 +11,7 @@ import "@fontsource-variable/inter";   // the chat's typeface, served from the a
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v215-derek-slower-voice";
+const BUILD = "v216-derek-call-button";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -7741,9 +7741,9 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
   const micOk=!!SR && !micOff && !homeApp;
   const TTS=typeof window!=="undefined" ? window.speechSynthesis : null;
   // If this device has refused voice in the last week, show the plain "new chat" button instead of a call button that can't work.
-  const [voiceBad,setVoiceBad]=useState(()=>{ try{ const t=+localStorage.getItem("sva_voice_bad")||0; return t>0&&Date.now()-t<7*864e5; }catch(e){ return false; } });
+  
   // Not in the iPhone home-screen app: speech looks available there but never starts and never says why (Luke's phone, 18 Dec 2026: stuck on "Listening").
-  const voiceOk=!!SR && !!TTS && typeof window.SpeechSynthesisUtterance!=="undefined" && !voiceBad && !homeApp;
+  const voiceOk=!!SR && !!TTS && typeof window.SpeechSynthesisUtterance!=="undefined" && !homeApp;
   // The proper call needs only a microphone and sound, so it also runs in the iPhone home-screen app.
   const liveOk=srvVoice && typeof navigator!=="undefined" && !!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia) && !!(window.AudioContext||window.webkitAudioContext) && typeof window.AudioWorkletNode!=="undefined" && typeof window.WebSocket!=="undefined";
 
@@ -7895,7 +7895,7 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
   const callListen=()=>{
     const c=cref.current; if(!c||!c.on) return;
     // The device won't listen at all: remember it (for a week) so the call button stops being offered here.
-    const refuse=()=>{ if(c.heardOnce){ setCall(st=>st&&{...st,phase:"paused"}); return; } try{ localStorage.setItem("sva_voice_bad",String(Date.now())); }catch(e){} setVoiceBad(true); endCall(homeApp?"voicehome":"voicefail"); };
+    const refuse=()=>{ if(c.heardOnce){ setCall(st=>st&&{...st,phase:"paused"}); return; } endCall(homeApp?"voicehome":"voicefail"); };
     const stall=()=>{ if(c.heardOnce) setCall(st=>st&&{...st,phase:"paused"}); else endCall("voicefail"); };
     let r; try{ r=new SR(); }catch(e){ refuse(); return; }
     c.rec=r; let heard="", errCode="", quietT=null, began=false;
@@ -8044,10 +8044,7 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
           <svg width="23" height="23" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 9h8M4 15.5h7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"/><circle cx="17.2" cy="8.6" r="3.1" fill="var(--sva-blue)"/></svg>
         </button>
         <div className="sva-id"><AsstFace size={58} mood={mood}/><div className="sva-name">{ASST_NAME}</div></div>
-        {(liveOk||voiceOk) ? <button className="sva-hbtn r" aria-label={"Call "+ASST_NAME} onClick={liveOk?startLive:startCall}><AsstPhone size={21}/></button>
-        : <button className="sva-hbtn r" aria-label="New chat" onClick={()=>{ setMenu(true); setAskClear("btn"); }}>
-          <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 4.5H7.5a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h9a3 3 0 0 0 3-3V13"/><path d="M17.4 3.6a1.9 1.9 0 0 1 2.7 2.7L12.6 13.8l-3.1.7.7-3.1z"/></svg>
-        </button>}
+        <button className="sva-hbtn r" aria-label={"Call "+ASST_NAME} onClick={liveOk?startLive:voiceOk?startCall:()=>{ setMenu(false); setAskClear(false); setMt(null); setNote(homeApp?"voicehome":"voicefail"); }}><AsstPhone size={21}/></button>
       </div>
       {menu&&<><div className="sva-menu-bg" onClick={()=>{ setMenu(false); setAskClear(false); setMt(null); }}/>
         <div className={"sva-menu"+(askClear==="btn"?" r":(askClear||mt)?" c":"")}>
