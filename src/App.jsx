@@ -11,7 +11,7 @@ import "@fontsource-variable/inter";   // the chat's typeface, served from the a
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v221-listing-gaps";
+const BUILD = "v222-contact-record";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -3000,11 +3000,11 @@ function SendCard({ buyer, propId, hasContract, onSendContract, onTextContract, 
   const fmtAt=ts=>ts?fmtDateTime(ts).replace(", "," at "):"";
   const latestNote=re=>{ const ns=(buyer.notes||[]).filter(n=>re.test(n.text||"")); return ns.length?ns.reduce((a,b)=>(new Date(b.ts||0)>new Date(a.ts||0)?b:a)):null; };
   const formStatus=kind=>{
-    const done=latestNote(kind==="offer"?/^\s*\[Offer\]/i:/^\s*\[Bid registration\]/i);
+    const done=latestNote(FORM_DONE_RE[kind]);
     if(done) return { sub:`Submitted${done.ts?" · "+fmtAt(done.ts):""}`, ok:true };
     const opens=(buyer.contractOpens||[]).filter(o=>o.kind===kind+"-opened").map(o=>o.at).sort();
     if(opens.length) return { sub:`Opened${opens.length>1?` ${opens.length}×`:""} · ${fmtAt(opens[opens.length-1])} · not submitted yet`, ok:false };
-    const sent=latestNote(kind==="offer"?/(Text sent:[^]*\/offer\/|Emailed offer form)/i:/(Text sent:[^]*\/bid\/|Emailed bid registration)/i);
+    const sent=latestNote(FORM_SENT_RE[kind]);
     if(sent) return { sub:`Sent${sent.ts?" · "+fmtAt(sent.ts):""} · not opened yet`, ok:false };
     return null;
   };
@@ -3024,7 +3024,7 @@ function DncControl({on,onToggle,desktop}){
   return <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,margin:desktop?"6px 14px 12px":"2px 16px 12px",padding:"11px 13px",borderRadius:11,border:`1px solid ${on?AMBER_D:SAND_D}`,background:on?"#FBE9E3":LINEN}}>
     <div style={{minWidth:0}}>
       <div style={{fontSize:13,fontWeight:800,color:on?AMBER_D:BROWN}}>Do not contact</div>
-      <div style={{fontSize:11,color:BROWN_L,lineHeight:1.35,marginTop:2}}>{on?"Excluded from all bulk & automated SMS. Your own calls and 1:1 texts still work.":"Exclude from all bulk & automated SMS — Buyer Match, new listings, Bella, follow-ups."}</div>
+      <div style={{fontSize:11,color:BROWN_L,lineHeight:1.35,marginTop:2}}>{on?"Excluded from all bulk & automated SMS. Your own calls and 1:1 texts still work.":"Exclude from all bulk & automated SMS: Buyer Match, new listings, Bella, follow-ups."}</div>
     </div>
     <button onClick={()=>onToggle(!on)} role="switch" aria-checked={on} aria-label="Do not contact" style={{flexShrink:0,width:52,height:30,borderRadius:100,border:"none",cursor:"pointer",position:"relative",background:on?AMBER_D:"#CBBFAE",transition:"background .15s",fontFamily:"inherit"}}>
       <span style={{position:"absolute",top:3,left:on?25:3,width:24,height:24,borderRadius:"50%",background:"#fff",transition:"left .15s",boxShadow:"0 1px 3px rgba(0,0,0,.25)"}}/>
@@ -12326,6 +12326,121 @@ export default function App(){
   // rather than say "No contract uploaded yet". (Declared after allListings on purpose.)
   const _searchListing = searchProfile ? (allListings||[]).find(p => (p.propertyId||p.id) === searchProfile._primPropId) : null;
   const searchOpenHome = searchProfile ? { id: searchProfile._primOhId||`c_${searchProfile.contactId}`, propertyId: searchProfile._primPropId, address: searchProfile._primAddr||_searchListing?.address||"", suburb:_searchListing?.suburb||"", contractUrl:_searchListing?.contractUrl||"", auctionDate:_searchListing?.auctionDate||"", _listing:true } : null;
+  // A buyer record opened from Contacts or search has no open behind it, so it has its own handlers.
+  // Same rules as inside an open: nothing reads "Sent" until it has gone, and a change the server did
+  // not take is put back and said out loud. (Until 19 Dec 2026 these failed silently, and the contract
+  // row counted down and said "Sent" without sending anything.)
+  const spRef=useRef(null); spRef.current=searchProfile;
+  const spInsp=b=>(b&&b._attioInspectionId&&b._attioInspectionId!==b.contactId)?b._attioInspectionId:null;   /* null = never been on a listing, so there is no visit to hang anything on */
+  const spWho=b=>((b&&b.name)||"this contact");
+  const spPatch=(cid,fn)=>setSearchProfile(a=>(a&&a.contactId===cid)?fn(a):a);
+  const spNoteEnc=n=>(n.ts&&/^\d{4}-/.test(n.ts))?`${n.ts}\t${n.agent||""}\t${n.text}`:n.text;
+  const spNoListing=(b,what)=>{ setSaveFail(`${spWho(b)} has not been on a listing yet, so ${what}`); };
+  // Add one note to the buyer's visit. Shown at once, taken off again if the server does not take it.
+  const spLog=(b,text,failMsg)=>{
+    const insp=spInsp(b); if(!insp||!text) return Promise.resolve(false);
+    const note={id:"n"+Date.now()+Math.random().toString(36).slice(2,6),text,ts:new Date().toISOString(),agent:AGENT_FULL[agentName]||agentName||""};
+    const cur=(spRef.current&&spRef.current.contactId===b.contactId)?spRef.current:b;
+    const all=[...(cur.notes||[]),note];
+    spPatch(b.contactId,a=>({...a,notes:[...(a.notes||[]),note]}));
+    if(isDemo) return Promise.resolve(true);
+    return Attio.updateInspection(insp,{notes:all.map(spNoteEnc).join("\n---\n")}).then(ok=>{ if(ok) return true;
+      spPatch(b.contactId,a=>({...a,notes:(a.notes||[]).filter(x=>x.id!==note.id)}));
+      if(failMsg) setSaveFail(failMsg); return false; });
+  };
+  const spAddNote=(pid,id,text)=>{ const sp=spRef.current; if(!sp||!text) return;
+    if(!spInsp(sp)) return spNoListing(sp,`there is nowhere to keep this note: "${String(text).slice(0,200)}". Notes are kept against a buyer's visit to a listing.`);
+    spLog(sp,text,`Your note on ${spWho(sp)} did not reach the CRM, so it is not on the record: "${String(text).slice(0,200)}". Check your connection, then add it again.`); };
+  const spInterest=(pid,id,val)=>{ const sp=spRef.current; if(!sp) return; const cid=sp.contactId, was=sp.interest||"", insp=spInsp(sp);
+    if(!insp) return spNoListing(sp,"there is no interest level to set. Interest is kept against a buyer's visit to a listing.");
+    spPatch(cid,a=>({...a,interest:val}));
+    if(isDemo) return;
+    Attio.updateInspection(insp,{interest:val}).then(ok=>{ if(ok) return; spPatch(cid,a=>({...a,interest:was}));
+      setSaveFail(`The interest level for ${spWho(sp)} did not reach the CRM, so it has been put back. Check your connection, then set it again.`); }); };
+  // An edit replaces the note list on the server, so it starts from what is on the record NOW (a fresh
+  // read of this listing's visits), never from what this screen loaded a while ago.
+  const spEditNote=async(pid,id,noteId,text)=>{ const sp=spRef.current; const t=String(text||"").trim(); if(!sp||!t) return;
+    const cid=sp.contactId, old=(sp.notes||[]).find(x=>x.id===noteId); if(!old||old.text===t) return;
+    if(!spInsp(sp)||!sp._primPropId) return spNoListing(sp,"there is no saved note to change.");
+    const same=x=>(x.ts||"")===(old.ts||"")&&x.text===old.text;
+    spPatch(cid,a=>({...a,notes:(a.notes||[]).map(x=>x.id===noteId?{...x,text:t}:x)}));
+    if(isDemo) return;
+    const back=why=>{ spPatch(cid,a=>({...a,notes:(a.notes||[]).map(x=>x.id===noteId?{...x,text:old.text}:x)})); setSaveFail(why); };
+    const lost=`Your edit to a note on ${spWho(sp)} did not reach the CRM, so the old wording is back. Check your connection, then make the edit again.`;
+    _dropKeptReads();
+    const f=await call("getBuyersFor",{propertyId:sp._primPropId});
+    if(!f||!f.ok||!Array.isArray(f.insp)) return back(lost);
+    const src=f.insp.filter(i=>i?.values?.contact?.[0]?.target_record_id===cid&&i?.values?.property?.[0]?.target_record_id===sp._primPropId)
+      .map(i=>({id:i?.id?.record_id,list:normBuyer({id:"x",notes:i?.values?.notes?.[0]?.value||""}).notes})).find(x=>x.id&&x.list.some(same));
+    if(!src) return back(`That note on ${spWho(sp)} has changed since this record was opened, so your edit was not saved. Close the record, open it again, then make the edit.`);
+    let done=false; const after=src.list.map(x=>(!done&&same(x))?(done=true,{...x,text:t}):x);
+    const ok=await Attio.updateInspection(src.id,{notes:after.map(spNoteEnc).join("\n---\n"),notesMode:"replace"});
+    if(!ok) back(lost); };
+  const spUpdateDetails=async(pid,id,d)=>{ const sp=spRef.current; if(!sp) return; const cid=sp.contactId, was={name:sp.name,mobile:sp.mobile,email:sp.email,initials:sp.initials};
+    spPatch(cid,a=>({...a,name:d.name,mobile:d.mobile,email:d.email,initials:mkI(d.name||a.name||"")||a.initials}));
+    if(isDemo||!cid||String(cid).startsWith("local")) return;
+    const r=await Attio.updatePerson({id:cid,name:d.name,email:d.email,mobile:d.mobile}).catch(()=>null);
+    const c=r&&(r.conflict||(r.data&&r.data.conflict));
+    if(!c&&r&&r.ok) return;
+    spPatch(cid,a=>({...a,...was}));
+    if(c) alert(`That ${c.attr} already belongs to ${c.name||"another contact"}. Each mobile and email can only be on one contact, so the change wasn't saved.`);
+    else setSaveFail(`The new details for ${was.name||"this contact"} did not reach the CRM, so the old ones are back. Check your connection, then make the change again.`); };
+  const spToggleDnc=async(cid,val)=>{ const v=!!val, who=spWho(spRef.current);
+    spPatch(cid,a=>({...a,doNotContact:v}));
+    if(isDemo||!cid||String(cid).startsWith("local")) return;
+    const r=await Attio.setDoNotContact(cid,v).catch(()=>null);
+    if(r&&r.ok) return;
+    spPatch(cid,a=>({...a,doNotContact:!v}));
+    setSaveFail(v?`Do not contact is still OFF for ${who}, so bulk and automated texts can still reach them. Check your connection, then switch it on again.`:`Do not contact is still ON for ${who}. Check your connection, then switch it off again.`); };
+  // Contract of sale from this record. Marked sent, on screen and in the CRM, only once it has gone.
+  const spContract=async(channel,b,oh)=>{
+    if(!b) return {ok:false,why:"Open the buyer again and retry."};
+    const insp=spInsp(b);
+    if(channel==="email"&&!b.email) return {ok:false,why:"There is no email on file for this buyer."};
+    if(channel==="text"&&!b.mobile) return {ok:false,why:"There is no mobile on file for this buyer."};
+    if(!oh||!oh.contractUrl) return {ok:false,why:"This listing has no contract in the app yet."};
+    let extra={}, msg="";
+    if(channel==="email"){
+      if(!isDemo){ const r=await Resend.sendContract({ toEmail:b.email, toName:b.name, agentName, address:oh.address, contractUrl:oh.contractUrl }); if(!r.ok) return {ok:false,why:sendWhy(r.error)}; if(r.id) extra={resendId:r.id}; }
+    } else {
+      /* Same tracking link as inside an open, so a texted contract also shows when it was opened. */
+      const trackUrl=(!isDemo&&insp)?`https://go.getsavvi.com.au/c/${insp.slice(0,13)}`:oh.contractUrl;
+      msg=buildContractSms({ firstName:(b.name||"").split(" ")[0], address:oh.address, contractUrl:trackUrl, agent:agentName });
+      if(!isDemo){ const r=await MM.sendMessage({ toPhone:b.mobile, agent:agentName, message:msg }); if(!r.ok) return {ok:false,why:sendWhy(r.error)}; }
+    }
+    const u={contractSent:true,contractSentTime:fmtDateTime(),...extra};
+    spPatch(b.contactId,a=>({...a,...u}));
+    if(!isDemo&&insp){
+      let saved=await Attio.updateInspection(insp,u); if(!saved) saved=await Attio.updateInspection(insp,u);
+      if(channel==="text"&&!(await spLog(b,`Text sent: "${msg}"`))) saved=false;
+      if(!saved) setSaveFail(`[Sent, but not recorded.] The contract went to ${spWho(b)}, but the CRM did not record it. Add a note on this buyer so it is not sent twice.`);
+    }
+    return true;
+  };
+  // "Request" when the listing has no contract yet: the note is what the automatic send looks for, so the
+  // buyer is only told it is coming once that note is safely on their record.
+  const spRequestContract=(pid,b,oh)=>{ if(!b) return;
+    if(!spInsp(b)) return spNoListing(b,"there is no contract to request for them.");
+    spLog(b,"Contract requested, will send the contract of sale as soon as it's uploaded to this listing.",`The contract request for ${spWho(b)} did not reach the CRM, so nothing has been sent to them. Check your connection, then tap Request again.`).then(async ok=>{
+      if(!ok||isDemo||!b.mobile) return;
+      const first=(b.name||"").split(" ")[0]||"there";
+      const r=await MM.sendMessage({ toPhone:b.mobile, agent:agentName, message:`Hi ${first},\n\nThanks, I'll send the contract of sale for ${(oh&&oh.address)||"the property"} through to you as soon as it's ready.\n\nThanks,\n${smsSig(agentName)}` }).catch(()=>({ok:false}));
+      if(!r||!r.ok) setSaveFail(`[Text not sent.] The contract request is saved on ${spWho(b)}'s record and the contract will go out once it is uploaded, but the text telling them did not go. Text them yourself if they are waiting to hear.`);
+    }); };
+  const spSendLink=async(kind,channel,b,oh)=>{
+    const insp=spInsp(b); if(!b||!insp) return {ok:false,why:"This contact is not on a listing yet, so there is no form to send."};
+    const url=formLinkUrl(kind,insp,agentName); const first=(b.name||"").split(" ")[0]||"there";
+    const addr=streetLine((oh&&oh.address)||"",(oh&&oh.suburb)||"")||"the property";
+    const noRec=`[Sent, but not recorded.] The ${kind==="bid"?"bid registration":"offer form"} went to ${spWho(b)}, but the CRM did not record it. Add a note on this buyer so it is not sent twice.`;
+    if(channel==="text"){ if(!b.mobile) return {ok:false,why:"There is no mobile on file."};
+      const r=isDemo?{ok:true}:await MM.sendMessage({ toPhone:b.mobile, agent:agentName, message:formLinkMsg(kind,first,addr,url,smsSig(agentName)) });
+      if(!r.ok) return {ok:false,why:sendWhy(r.error)};
+      if(!isDemo) spLog(b,formSentNote(kind,"text"),noRec); return true; }
+    if(channel==="email"){ if(!b.email) return {ok:false,why:"There is no email on file."};
+      const r=isDemo?{ok:true}:await Resend.sendFormLink({ toEmail:b.email, toName:b.name, agentName, address:(oh&&oh.address)||addr, url, kind });
+      if(!r.ok) return {ok:false,why:sendWhy(r.error)};
+      if(!isDemo) spLog(b,formSentNote(kind,"email"),noRec); return true; }
+    return {ok:false,why:"Nothing to send."}; };
   const[propBuyers,setPropBuyers]=useState({});
   const[showQuickContract,setShowQuickContract]=useState(false);
   const[showAddListing,setShowAddListing]=useState(false);
@@ -12484,7 +12599,12 @@ export default function App(){
         setLoadErr(hadCache?"server":"server-empty");
         if(!hadCache){ setOpenHomes(cur=>(cur||[]).filter(o=>!o._demo)); setIsDemo(false); }
       } else if(!hadCache){
-        setOpenHomes(DEMO_OPENS);setBuyers(DEMO_BUYERS);setIsDemo(true);
+        // The server answered and there are simply no opens this week (Christmas, a quiet week). Show an
+        // empty list and say so. This used to switch the whole app into demo mode, and in demo mode every
+        // save and send is skipped on purpose, so real contacts and listings looked saved when nothing
+        // was (found 19 Dec 2026). The made-up demo opens are now for the local dev preview only.
+        if(_devPreview){ setOpenHomes(DEMO_OPENS);setBuyers(DEMO_BUYERS);setIsDemo(true); }
+        else { setOpenHomes(cur=>(cur||[]).filter(o=>!o._demo)); setIsDemo(false); }
       }
       setLoading(false);
       if(_devPreview){ setAllListings(DEMO_LISTINGS); }
@@ -12736,23 +12856,36 @@ export default function App(){
   // Edit a buyer's name / mobile / email and sync it back to their Attio person record.
   const updateDetails=useCallback(async(pid,id,d)=>{
     if(!pid)return;
-    const b=(buyers[pid]||[]).find(x=>x.id===id);
+    // The buyer may be on this open's list or only on the listing's list (an enquiry, or someone from
+    // another open). Until 19 Dec 2026 only the open's list was checked, so a change to anyone else
+    // looked saved and never reached the CRM.
+    const b=(buyers[pid]||[]).find(x=>x.id===id) || (propBuyers[pid]||[]).find(x=>x.id===id) || (active&&active.id===id?active:null);
     const patch=x=>({...x,name:d.name,mobile:d.mobile,email:d.email,initials:mkI(d.name||x.name)});
     const revert=x=>b?({...x,name:b.name,mobile:b.mobile,email:b.email,initials:b.initials}):x;
-    setBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(x=>x.id===id?patch(x):x);return u;});
-    setActive(p=>p?.id===id?patch(p):p);
-    if(!isDemo && b?.contactId && !String(b.contactId).startsWith("local")){
-      const r=await Attio.updatePerson({id:b.contactId, name:d.name, email:d.email, mobile:d.mobile}).catch(()=>null);
-      // The backend refuses a mobile/email that already belongs to another person —
-      // one contact per number/email, never a double-up. Undo and say who has it.
-      const c=r&&(r.conflict||(r.data&&r.data.conflict));
-      if(c){
-        setBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(x=>x.id===id?revert(x):x);return u;});
-        setActive(p=>p?.id===id?revert(p):p);
-        alert(`That ${c.attr} already belongs to ${c.name||"another contact"}. Each mobile and email can only be on one contact, so the change wasn't saved.`);
-      }
+    const setAll=fn=>{
+      setBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(x=>x.id===id?fn(x):x);return u;});
+      setPropBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(x=>x.id===id?fn(x):x);return u;});
+      setActive(p=>p?.id===id?fn(p):p);
+    };
+    setAll(patch);
+    if(isDemo) return;
+    if(!b||!b.contactId||String(b.contactId).startsWith("local")){
+      setAll(revert);
+      setSaveFail(`${(b&&b.name)||"This buyer"} is still saving, so the new details were not kept. Try again in a moment.`);
+      return;
     }
-  },[isDemo,buyers]);
+    const r=await Attio.updatePerson({id:b.contactId, name:d.name, email:d.email, mobile:d.mobile}).catch(()=>null);
+    // The backend refuses a mobile/email that already belongs to another person:
+    // one contact per number/email, never a double-up. Undo and say who has it.
+    const c=r&&(r.conflict||(r.data&&r.data.conflict));
+    if(c){
+      setAll(revert);
+      alert(`That ${c.attr} already belongs to ${c.name||"another contact"}. Each mobile and email can only be on one contact, so the change wasn't saved.`);
+    } else if(!r||!r.ok){
+      setAll(revert);
+      setSaveFail(`The new details for ${b.name||"this buyer"} did not reach the CRM, so the old ones are back. Check your connection, then make the change again.`);
+    }
+  },[isDemo,buyers,propBuyers,active]);
 
   // Reel link saved on the open screen, reflect it on the open in state + cache so
   // the very next registration SMS includes it (Attio write already done in ReelLink).
@@ -13207,7 +13340,10 @@ export default function App(){
 
       {!loading&&homeTab==="opens"&&<>
         {isDemo&&<div className="demo-banner">
-          <strong>Demo mode:</strong> Attio connected but no opens scheduled this week. Add open homes in Attio to see live data here.
+          <strong>Demo mode:</strong> made-up opens for the local preview. Nothing here is saved or sent.
+        </div>}
+        {!isDemo&&!loadErr&&visibleOpens.length===0&&<div className="demo-banner">
+          <strong>No opens this week.</strong> Nothing is scheduled yet. Opens show here within the hour once they are booked in Box+Dice. Listings, contacts and everything else work as usual.
         </div>}
 
         {/* ── OPEN HOMES: grouped by day (filtered by the single search bar above) ── */}
@@ -13469,14 +13605,12 @@ export default function App(){
         the edit context. View + call/text/email + notes + interest across every property. */}
     <DetailHost desktop={isDesktop} open={searchDetailOpen} onClose={()=>setSearchDetailOpen(false)} buyer={searchProfile}
       openHome={searchOpenHome} propId={searchOpenHome?.id} propIndex={propIndex} opens={visibleOpens}
-      onUpdateInterest={(pid,id,val)=>{ setSearchProfile(a=>a&&{...a,interest:val}); if(!isDemo&&id) Attio.updateInspection(id,{interest:val}).catch(()=>{}); }}
-      onAddNote={(pid,id,text)=>{ const agentFull=AGENT_FULL[agentName]||agentName||""; const note={id:"n"+Date.now(),text,ts:new Date().toISOString(),agent:agentFull}; setSearchProfile(a=>{ if(!a) return a; const notes=[...(a.notes||[]),note]; if(!isDemo&&a._attioInspectionId){ const enc=n=>(n.ts&&/^\d{4}-/.test(n.ts))?`${n.ts}\t${n.agent||""}\t${n.text}`:n.text; Attio.updateInspection(a._attioInspectionId,{notes:notes.map(enc).join("\n---\n")}).catch(()=>{}); } return {...a,notes}; }); }}
-      onEditNote={(pid,id,noteId,text)=>{ setSearchProfile(a=>a&&{...a,notes:(a.notes||[]).map(n=>n.id===noteId?{...n,text}:n)}); }}
+      onUpdateInterest={spInterest} onAddNote={spAddNote} onEditNote={spEditNote}
       onSetProfile={(pid,id,pr)=>{ setSearchProfile(a=>a&&{...a,aiProfile:pr}); }}
-      onUpdateDetails={(pid,id,d)=>{ setSearchProfile(a=>a&&{...a,name:d.name,mobile:d.mobile,email:d.email}); if(!isDemo&&searchProfile?.contactId) Attio.updatePerson({id:searchProfile.contactId,name:d.name,email:d.email,mobile:d.mobile}).catch(()=>{}); }}
-      onToggleDoNotContact={(cid,val)=>{ setSearchProfile(a=>a&&{...a,doNotContact:!!val}); if(!isDemo&&cid&&!String(cid).startsWith("local")) Attio.setDoNotContact(cid,!!val).catch(()=>{}); }}
-      onSendContract={()=>{}} onTextContract={()=>{}} onRequestContract={()=>{}} onOpenContact={openContact}
-      onSendLink={(kind,channel,b)=>{ if(!b?._attioInspectionId) return false; const url=formLinkUrl(kind,b._attioInspectionId,agentName); const first=(b.name||"").split(" ")[0]||"there"; const addr=streetLine(searchOpenHome?.address||searchProfile?._primAddr||"","")||"the property"; const logSearch=(text)=>{ const note={id:"n"+Date.now(),text,ts:new Date().toISOString(),agent:AGENT_FULL[agentName]||agentName||""}; setSearchProfile(a=>{ if(!a) return a; const notes=[...(a.notes||[]),note]; if(!isDemo&&a._attioInspectionId){ const enc=n=>(n.ts&&/^\d{4}-/.test(n.ts))?`${n.ts}\t${n.agent||""}\t${n.text}`:n.text; Attio.updateInspection(a._attioInspectionId,{notes:notes.map(enc).join("\n---\n")}).catch(()=>{}); } return {...a,notes}; }); }; if(channel==="text"){ if(!b.mobile) return false; const msg=formLinkMsg(kind,first,addr,url,smsSig(agentName)); MM.sendMessage({toPhone:b.mobile,agent:agentName,message:msg}).catch(()=>{}); logSearch(formSentNote(kind,"text")); return true; } if(channel==="email"){ if(!b.email) return false; Resend.sendFormLink({toEmail:b.email,toName:b.name,agentName,address:searchOpenHome?.address||addr,url,kind}).catch(()=>{}); logSearch(formSentNote(kind,"email")); return true; } return false; }}/>
+      onUpdateDetails={spUpdateDetails} onToggleDoNotContact={spToggleDnc}
+      onSendContract={(pid,b)=>spContract("email",b,searchOpenHome)} onTextContract={(pid,b)=>spContract("text",b,searchOpenHome)}
+      onRequestContract={(pid,b)=>spRequestContract(pid,b,searchOpenHome)} onOpenContact={openContact}
+      onSendLink={(kind,channel,b)=>spSendLink(kind,channel,b,searchOpenHome)}/>
     <SummarySheet open={showSum} onClose={()=>{setShowSum(false);setSumSel([]);setSumStart("open");}} openHome={openHome} buyers={pb} allBuyers={propAll} precomputed={openHome?vendorReport.current[openHome.id]:null} agentName={agentName} selIds={sumSel} initStats={sumStats} startMode={sumStart} tableSelect={isDesktop} mktStats={mktStats} vendorNames={propMetaGet(openHome?.propertyId)?.vendorNames||""}/>
     <OfferContractSheet open={showOfferContract} onClose={()=>setShowOfferContract(false)} buyer={offerContractBuyer} openHome={openHome} agentName={agentName}/>
     <MatchSheet open={showMatch} onClose={()=>setShowMatch(false)} openHome={openHome} excludeIds={propAll.map(b=>b.contactId).filter(Boolean)} agentName={agentName} propIndex={propIndex}/>
@@ -13543,6 +13677,6 @@ export default function App(){
       </>}
     </div></div>
     {/* ── A change the server did not take. Stays until dismissed. ── */}
-    {saveFail&&<div className="save-fail" role="alert"><div style={{flex:1,minWidth:0}}><b>Not saved.</b> {saveFail}</div><button onClick={()=>setSaveFail("")}>OK</button></div>}
+    {saveFail&&<div className="save-fail" role="alert"><div style={{flex:1,minWidth:0}}><b>{(/^\[([^\]]+)\]\s*/.exec(saveFail)||[])[1]||"Not saved."}</b> {saveFail.replace(/^\[[^\]]+\]\s*/,"")}</div><button onClick={()=>setSaveFail("")}>OK</button></div>}
   </div>;
 }
