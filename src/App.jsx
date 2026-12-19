@@ -8872,6 +8872,7 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
         {!svModel&&<div className="sv-empty" style={{padding:40,textAlign:"center"}}>{tdata===undefined?"Loading targets…":"Targets data isn't available right now. It refreshes each night from the Stocklist."}</div>}
         {svModel&&<>
           <SvBand cells={targetsBandCells}/>
+          {tdata&&tdata.tabMissing&&<div className="sv-note" style={{fontWeight:600}}>The Stocklist has no "Sold {_per.year} CY" tab yet, so {_per.year} sales are not counted here. Once the tab is added (same columns as Sold {_per.year-1} CY) the figures fill in within 20 minutes.</div>}
           <SvPanel title={"Team · "+_per.year}><MetricList rows={teamRows}/></SvPanel>
           <div className="svm-agentpanels">{agentPanels}</div>
           <div className="sv-note">Actuals refresh nightly from the Stocklist · Sold {_per.year} CY.</div>
@@ -9327,6 +9328,7 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
             {!svModel&&<div className="sv-panel" style={{padding:40,textAlign:"center",color:"var(--ink-muted)",fontSize:14}}>{tview===undefined?"Loading targets…":"Targets data isn't available right now. It refreshes each night from the Stocklist."}</div>}
             {svModel&&<>
               <SvBand cells={targetsBandCells}/>
+              {tview&&tview.tabMissing&&<div className="sv-note" style={{fontWeight:600}}>The Stocklist has no "Sold {_per.year} CY" tab yet, so {_per.year} sales are not counted here. Once the tab is added (same columns as Sold {_per.year-1} CY) the figures fill in within 20 minutes.</div>}
               {!_tgtTeam.netGci
                 ? <div className="sv-pace"><div className="say">Targets for <b>{_per.year}</b> are not set yet, so this page shows the actual figures on their own.</div></div>
                 : _per.done
