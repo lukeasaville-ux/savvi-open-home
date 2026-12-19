@@ -11,7 +11,7 @@ import "@fontsource-variable/inter";   // the chat's typeface, served from the a
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v220-year-switch";
+const BUILD = "v221-listing-gaps";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -1188,6 +1188,17 @@ const sendWhy = e => e === "timeout" ? "The server did not answer in time, so it
 // (Deliberately NOT treating "under offer" as dead, backup buyers on an under-offer
 // property are still live prospects; flip this if Luke wants them hidden too.)
 function isDeadListing(s){ return ["sold","settled","sold pending settlement","withdrawn","off-market","off market","leased","rented"].includes(String(s||"").toLowerCase().trim()); }
+// What a current listing is still missing (the "Missing details" view, audit Dec 2026). meta is the
+// property's record from the CRM index, or null while that is still loading, so "no owner linked" is
+// only ever said once we know who is linked. Sold, under offer and withdrawn listings have no gaps.
+const SV_NOT_ACTIVE=["sold","settled","sold pending settlement","withdrawn","off-market","under offer"];
+function svListingGaps(p, meta){
+  const g=[]; if(!p||p._demo||SV_NOT_ACTIVE.includes(String(p.statusText||"").toLowerCase())) return g;
+  if(!String(p.contractUrl||"").trim()) g.push({k:"contract",l:"No contract"});
+  if(!String(p.price||"").trim()) g.push({k:"price",l:"No price"});
+  if(meta&&!(meta.vendorIds||[]).length) g.push({k:"vendor",l:"No owner linked"});
+  return g;
+}
 
 // Compose a new email in Outlook (the app if installed, otherwise Outlook on the
 // web) instead of the OS default handler (Apple Mail). Never falls back to mailto:.
@@ -6000,6 +6011,12 @@ const SV_CSS = `
 .sv-gci-avg .mut{color:var(--ink-muted);}
 
 .sv-note{font-size:12px;color:var(--ink-muted);line-height:1.5;}
+.sv-gapbar{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--hairline);padding:11px 20px;}
+.sv-gapbar .say{font-size:13.5px;color:var(--ink);}
+.sv-gapbar button{margin-left:auto;background:none;border:1px solid var(--savvi-brown);color:var(--savvi-brown);font:inherit;font-size:12px;letter-spacing:.04em;padding:6px 12px;cursor:pointer;}
+.sv-gapbar button:hover{background:var(--savvi-brown);color:var(--savvi-butter);}
+.crm-gaps{margin-top:7px;display:flex;flex-wrap:wrap;align-items:center;gap:5px;}
+.crm-gaps .gap{font-size:10.5px;font-weight:800;color:#8A4B12;background:#FBEBD3;border-radius:100px;padding:2px 8px;}
 @media (max-width:1200px){ .sv-agents{grid-template-columns:1fr;} .sv-2col{grid-template-columns:1fr !important;align-items:start !important;} }
 .sv-2col{display:grid;grid-template-columns:minmax(0,1fr) 520px;gap:22px;align-items:stretch;}
 /* Today: the to-do list and action feed run full height to the bottom, each scrolling inside. */
@@ -8968,6 +8985,9 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
   },[exch]);
   const feed=useMemo(()=>crmBuildFeed(index,auctionByProp,isExchanged),[index,auctionByProp,isExchanged]);
   const todoSuggestions=useMemo(()=>crmBuildTodos(index,isExchanged),[index,isExchanged]);
+  // Current listings with something missing: { [propertyId]: [{k,l}] }, plus a count of each kind.
+  const gapsOf=useMemo(()=>{ const pm=index&&index.propMeta; const m={}; (allListings||[]).forEach(p=>{ const pid=p.propertyId||p.id; const g=svListingGaps(p,pm?(pm[pid]||null):null); if(pid&&g.length) m[pid]=g; }); return m; },[allListings,index]);
+  const gapCounts=useMemo(()=>{ const c={n:0,contract:0,price:0,vendor:0}; Object.values(gapsOf).forEach(g=>{ c.n++; g.forEach(x=>{ c[x.k]=(c[x.k]||0)+1; }); }); return c; },[gapsOf]);
   const contacts=index?index.contacts:null;
   const hotCount=(contacts||[]).filter(c=>c.liveInterest==="hot").length;
 
@@ -9141,13 +9161,13 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
       {tab==="opens"&&opens.filter(m).length===0&&<div className="crm-empty">No opens match.</div>}
       {tab==="listings"&&<>
         <div className="crm-filters" style={{border:"none",padding:"0 0 12px"}}>
-          {[["active","Active"],["sold","Sold"],["sold pending settlement","Pending settlement"],["under offer","Under offer"],["withdrawn","Withdrawn"],["off-market","Off market"],["all","All"]].map(([k,l])=>{
-            const n=k==="all"?(allListings||[]).length:k==="active"?(allListings||[]).filter(p=>!["sold","settled","sold pending settlement","withdrawn","off-market","under offer"].includes(String(p.statusText||"").toLowerCase())).length:(allListings||[]).filter(p=>String(p.statusText||"").toLowerCase()===k).length;
+          {[["active","Active"],["sold","Sold"],["sold pending settlement","Pending settlement"],["under offer","Under offer"],["withdrawn","Withdrawn"],["off-market","Off market"],["all","All"],["gaps","Missing details"]].map(([k,l])=>{
+            const n=k==="gaps"?gapCounts.n:k==="all"?(allListings||[]).length:k==="active"?(allListings||[]).filter(p=>!["sold","settled","sold pending settlement","withdrawn","off-market","under offer"].includes(String(p.statusText||"").toLowerCase())).length:(allListings||[]).filter(p=>String(p.statusText||"").toLowerCase()===k).length;
             return <button key={k} className={`fchip${lstatus===k?" on":""}`} onClick={()=>setLstatus(k)}>{l}<span className="n" style={{marginLeft:5,opacity:.7}}>{n}</span></button>;
           })}
         </div>
-        {(()=>{ const sel=(allListings||[]).filter(m).filter(p=>{ const st=String(p.statusText||"").toLowerCase(); return lstatus==="all"?true:lstatus==="active"?!["sold","settled","sold pending settlement","withdrawn","off-market","under offer"].includes(st):st===lstatus; });
-          return sel.length?<div className="crm-grid">{sel.map(p=>{ const sb=statusBadge(p.statusText); return card(listingOh(p), sb?<div style={{marginTop:6}}><span style={{fontSize:10.5,fontWeight:800,color:sb[1],background:sb[2],borderRadius:100,padding:"2px 8px"}}>{sb[0]}</span>{p.settlementDate?<span style={{fontSize:11,color:BROWN_L,marginLeft:8}}>Settles {fmtAuction(p.settlementDate)}</span>:null}</div>:null); })}</div>:<div className="crm-empty">No listings match.</div>;
+        {(()=>{ const sel=(allListings||[]).filter(m).filter(p=>{ const st=String(p.statusText||"").toLowerCase(); return lstatus==="gaps"?!!gapsOf[p.propertyId||p.id]:lstatus==="all"?true:lstatus==="active"?!["sold","settled","sold pending settlement","withdrawn","off-market","under offer"].includes(st):st===lstatus; });
+          return sel.length?<>{lstatus==="gaps"&&<div className="sv-note" style={{margin:"0 2px 12px",maxWidth:760}}>Current listings with something still to add. A contract arrives by itself within the hour once it is marked approved in Box+Dice, or open the listing and add the PDF. The price comes across from Box+Dice the same way.</div>}<div className="crm-grid">{sel.map(p=>{ const sb=statusBadge(p.statusText); const gp=gapsOf[p.propertyId||p.id]; return card(listingOh(p), (sb||gp)?<div className="crm-gaps">{sb?<span style={{fontSize:10.5,fontWeight:800,color:sb[1],background:sb[2],borderRadius:100,padding:"2px 8px"}}>{sb[0]}</span>:null}{sb&&p.settlementDate?<span style={{fontSize:11,color:BROWN_L,marginLeft:3}}>Settles {fmtAuction(p.settlementDate)}</span>:null}{gp?gp.map(x=><span key={x.k} className="gap">{x.l}</span>):null}</div>:null); })}</div></>:<div className="crm-empty">{lstatus==="gaps"?"Nothing is missing on the current listings.":"No listings match."}</div>;
         })()}
       </>}
     </div>;
@@ -9301,6 +9321,11 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
               </select>
             </div>
             <SvBand cells={todayBandCells}/>
+            {gapCounts.n>0&&<div className="sv-gapbar">
+              <span className="t-label">Listings missing details</span>
+              <span className="say">{[gapCounts.contract?gapCounts.contract+" with no contract":"",gapCounts.price?gapCounts.price+" with no price":"",gapCounts.vendor?gapCounts.vendor+" with no owner linked":""].filter(Boolean).join(" · ")}</span>
+              <button onClick={()=>{ setSel(null); setLstatus("gaps"); setTab("listings"); }}>Show {gapCounts.n===1?"the listing":"the "+gapCounts.n+" listings"}</button>
+            </div>}
             <div className="sv-2col">
               <SvTodo agent={agentName} index={index} indexing={indexing} suggestions={todoSuggestions} onOpenContact={onOpenContact}/>
               <SvPanel title="Action feed" badge={feedRows.length} scroll fill
