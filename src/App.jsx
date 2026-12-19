@@ -310,6 +310,21 @@ function _dcWipeAll() {
 const _DC_PPL = ["name", "phone_numbers", "email_addresses", "budget_min", "budget_max", "beds_min", "suburbs", "must_haves", "buyer_status", "last_activity_at", "do_not_contact"];
 const _DC_INSP = ["contact", "property", "open_home", "interest", "notes", "contract_sent", "contract_sent_time", "contract_opens", "resend_id", "sms_sent"];
 const _DC_VAL = ["value", "target_record_id", "first_name", "last_name", "phone_number", "email_address", "currency_value"];
+// True when Attio made this person by itself from the mailbox or calendar and nothing has been
+// written on the record since by the app, an import or a person. Those are conveyancers, suppliers
+// and newsletters, not CRM contacts. A lean device-copy record carries the answer as `auto`.
+function svAutoPerson(p) {
+  if (!p) return false;
+  if (p.auto != null) return !!p.auto;
+  const v = p.values || {}; const cb = v.created_by && v.created_by[0];
+  if (!cb || cb.referenced_actor_type !== "system") return false;
+  for (const k in v) {
+    if (k === "created_by" || k === "created_at" || k === "record_id") continue;
+    const a = v[k]; if (!Array.isArray(a)) continue;
+    for (let i = 0; i < a.length; i++) { const t = a[i] && a[i].created_by_actor && a[i].created_by_actor.type; if (t === "api-token" || t === "workspace-member") return false; }
+  }
+  return true;
+}
 function _dcLean(rec, keep) {
   const src = (rec && rec.values) || {}, v = {};
   for (let i = 0; i < keep.length; i++) {
@@ -333,7 +348,7 @@ function _dcSaveCrm(insp, ppl, propCache) {
   const gen = _writeGen, map = propCache.map;
   setTimeout(() => {
     if (gen !== _writeGen) { _dcSaveT = 0; return; }
-    let v; try { v = { insp: insp.map(r => _dcLean(r, _DC_INSP)), ppl: ppl.map(r => _dcLean(r, _DC_PPL)), props: _dcPropLean(map) }; } catch (e) { return; }
+    let v; try { v = { insp: insp.map(r => _dcLean(r, _DC_INSP)), ppl: ppl.map(r => { const o = _dcLean(r, _DC_PPL); if (svAutoPerson(r)) o.auto = 1; return o; }), props: _dcPropLean(map) }; } catch (e) { return; }
     _dcPut("crm", v);
   }, 1500);
 }
@@ -979,7 +994,7 @@ const Attio = {
     const rank = { hot: 3, watching: 2, cool: 1 };
     const people = {}; ppl.forEach(p => { const id = rid(p); if (id) people[id] = p; });
     const byC = {};
-    ppl.forEach(p => { const id = rid(p); if (!id) return; byC[id] = { id, contactId: id, name: pnm(p) || "Unknown", mobile: p?.values?.phone_numbers?.[0]?.phone_number || "", email: p?.values?.email_addresses?.[0]?.email_address || "", doNotContact: !!(p?.values?.do_not_contact?.[0]?.value), interest: "", liveInterest: "", insps: [], notes: [], contractSent: false, lastActivity: 0, contractOpens: [] }; });
+    ppl.forEach(p => { const id = rid(p); if (!id) return; byC[id] = { id, contactId: id, auto: svAutoPerson(p), name: pnm(p) || "Unknown", mobile: p?.values?.phone_numbers?.[0]?.phone_number || "", email: p?.values?.email_addresses?.[0]?.email_address || "", doNotContact: !!(p?.values?.do_not_contact?.[0]?.value), interest: "", liveInterest: "", insps: [], notes: [], contractSent: false, lastActivity: 0, contractOpens: [] }; });
     insp.forEach(i => {
       const cid = rref(i, "contact"); const c = cid && byC[cid]; if (!c) return;
       const notes = normBuyer({ id: rid(i), notes: rval(i, "notes") || "" }).notes || [];
@@ -998,6 +1013,7 @@ const Attio = {
     // Owners: every person linked as vendor on a property, with what they own and its state.
     const owners = {};
     Object.entries(propMeta).forEach(([ref, m]) => { (m.vendorIds || []).forEach(pid => { const c = byC[pid]; if (!c) return; const o = owners[pid] || (owners[pid] = { ...c, props: [] }); o.props.push({ ref, address: m.address, suburb: m.suburb, statusText: m.statusText || "listed", settlementDate: m.settlementDate, soldPrice: m.soldPrice, campaignStart: m.campaignStart, auctionDate: m.auctionDate, pastOwners: (m.listingNotes.match(/Past owners?: ([^\n]+)/) || [])[1] || "", coOwners: (m.listingNotes.match(/Co-owners?: ([^\n]+)/) || [])[1] || "" }); }); });
+    Object.values(byC).forEach(c => { c.mailboxOnly = !!(c.auto && !c.insps.length && !owners[c.contactId]); });
     return { contacts: Object.values(byC), owners: Object.values(owners), propMeta, at: Date.now() };
   },
   async getContactProfile(contactId, propRef) {
@@ -8746,7 +8762,7 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
   });
   const teamRows=svModel?svMetricRows(svModel.team,_tgtTeam,true):[];
 
-  const cRows=useMemo(()=>{ let r=contacts||[]; const q=cq.trim().toLowerCase();
+  const cRows=useMemo(()=>{ const q=cq.trim().toLowerCase(); let r=(contacts||[]).filter(c=>q||!c.mailboxOnly);
     if(cf==="hot") r=r.filter(c=>c.liveInterest==="hot"); else if(cf==="watching") r=r.filter(c=>c.liveInterest==="watching"); else if(cf==="cool") r=r.filter(c=>c.liveInterest==="cool");
     if(q) r=r.filter(c=>(((c.name||"")+" "+(c.mobile||"")+" "+(c.email||"")+" "+(c.insps||[]).map(i=>(i.address||"")+" "+(i.suburb||"")).join(" ")).toLowerCase().includes(q)));
     return r.slice().sort((a,b)=>(new Date(b.lastActivity||0))-(new Date(a.lastActivity||0)));
@@ -8773,7 +8789,7 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
   // "32 on the market", desktop "20 active", same data, one counted under-offer, one did not).
   const _uoCount=liveListings.filter(p=>String(p.statusText||"").toLowerCase()==="under offer").length;
   const _onMarket=liveListings.length-_uoCount;
-  const subt={today:new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"}),contacts:contacts?`${contacts.length} people · ${hotCount} hot`:"loading…",listings:`${_onMarket} on the market${_uoCount>0?` · ${_uoCount} under offer`:""}`,more:"Everything else",targets:"Pace against the "+_per.year+" plan"};
+  const subt={today:new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"}),contacts:contacts?`${contacts.filter(c=>!c.mailboxOnly).length} people · ${hotCount} hot`:"loading…",listings:`${_onMarket} on the market${_uoCount>0?` · ${_uoCount} under offer`:""}`,more:"Everything else",targets:"Pace against the "+_per.year+" plan"};
   // ︎ forces text (monochrome) presentation: ✍ ✎ ⚒ otherwise render as colour emoji.
   const moreItems=[
     {ic:"◉︎",l:"Contacts",s:"Browse every buyer",on:()=>setMtab("contacts")},
@@ -9174,8 +9190,8 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
   };
 
   // ── Contacts table ──
-  const cfilters=[["all","Everyone"],["hot","Hot"],["watching","Watching"],["cool","Cool"],["contract","Contract sent"],["enquired","Enquired"],["nomobile","No mobile"]];
-  const cRows=useMemo(()=>{ if(!contacts) return []; const q=cq.trim().toLowerCase(); const pk=phoneKey(cq); let r=contacts.filter(c=>cf==="all"||(cf==="contract"?c.contractSent:cf==="enquired"?c.insps.some(i=>i.isEnquiry):cf==="nomobile"?!c.mobile:c.liveInterest===cf)); if(q) r=r.filter(c=>(c.name||"").toLowerCase().includes(q)||(c.email||"").toLowerCase().includes(q)||(pk.length>=3&&phoneKey(c.mobile||"").includes(pk))||c.insps.some(i=>(i.address||"").toLowerCase().includes(q))); const ir={hot:3,watching:2,cool:1}; const key=c=>csort.k==="name"?(c.name||"").toLowerCase():csort.k==="interest"?(ir[c.interest]||0):csort.k==="heat"?buyerHeat(c).score:csort.k==="props"?c.insps.length:(c.lastActivity||0); return r.sort((a,b)=>{ const x=key(a),y=key(b); return (x<y?-1:x>y?1:0)*csort.d; }); },[contacts,cq,cf,csort]);
+  const cfilters=[["all","Everyone"],["hot","Hot"],["watching","Watching"],["cool","Cool"],["contract","Contract sent"],["enquired","Enquired"],["nomobile","No mobile"],["mailbox","From the mailbox"]];
+  const cRows=useMemo(()=>{ if(!contacts) return []; const q=cq.trim().toLowerCase(); const pk=phoneKey(cq); let r=contacts.filter(c=>cf==="mailbox"?c.mailboxOnly:((!c.mailboxOnly||(q&&cf==="all"))&&(cf==="all"||(cf==="contract"?c.contractSent:cf==="enquired"?c.insps.some(i=>i.isEnquiry):cf==="nomobile"?!c.mobile:c.liveInterest===cf)))); if(q) r=r.filter(c=>(c.name||"").toLowerCase().includes(q)||(c.email||"").toLowerCase().includes(q)||(pk.length>=3&&phoneKey(c.mobile||"").includes(pk))||c.insps.some(i=>(i.address||"").toLowerCase().includes(q))); const ir={hot:3,watching:2,cool:1}; const key=c=>csort.k==="name"?(c.name||"").toLowerCase():csort.k==="interest"?(ir[c.interest]||0):csort.k==="heat"?buyerHeat(c).score:csort.k==="props"?c.insps.length:(c.lastActivity||0); return r.sort((a,b)=>{ const x=key(a),y=key(b); return (x<y?-1:x>y?1:0)*csort.d; }); },[contacts,cq,cf,csort]);
   const csortBy=(k)=>setCsort(s=>s.k===k?{k,d:-s.d}:{k,d:k==="name"?1:-1});
   const cselected=cRows.filter(c=>csel[c.contactId]);
   const dupes=useMemo(()=>{ if(!contacts) return []; const byKey={}; contacts.forEach(c=>{ const keys=[]; const pk=phoneKey(c.mobile||""); if(pk.length>=8) keys.push("m:"+pk.slice(-9)); if(c.email) keys.push("e:"+c.email.toLowerCase().trim()); keys.forEach(k=>(byKey[k]=byKey[k]||[]).push(c)); }); const groups=[]; const seen=new Set(); Object.values(byKey).forEach(g=>{ if(g.length<2) return; const ids=g.map(c=>c.contactId).sort().join("|"); if(seen.has(ids)) return; seen.add(ids); groups.push(g); }); return groups; },[contacts]);
@@ -9276,9 +9292,9 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
   const _paceToDate = (_tgtTeam.netGci||0) * _per.elapsedPct/100;
   const _paceDollar = (svModel?svModel.team.netGci:0) - _paceToDate;
 
-  const TABS=[{k:"today",l:"Today",ic:"☀︎",ct:feed.length||null},{k:"assistant",l:"Ask "+ASST_NAME,ic:<AsstGlyph size={16}/>},{k:"opens",l:"Opens",ic:"⌂",ct:opens.length},{k:"listings",l:"Listings",ic:"▤",ct:activeCount},{k:"contacts",l:"Contacts",ic:"◉",ct:contacts?contacts.length:null},{k:"chasing",l:"Chase",ic:"◱"},{k:"targets",l:"Targets",ic:"◪",ct:teamPct!=null?Math.round(teamPct)+"%":null},{k:"match",l:"Buyer match",ic:"◎"}];
+  const TABS=[{k:"today",l:"Today",ic:"☀︎",ct:feed.length||null},{k:"assistant",l:"Ask "+ASST_NAME,ic:<AsstGlyph size={16}/>},{k:"opens",l:"Opens",ic:"⌂",ct:opens.length},{k:"listings",l:"Listings",ic:"▤",ct:activeCount},{k:"contacts",l:"Contacts",ic:"◉",ct:contacts?contacts.filter(c=>!c.mailboxOnly).length:null},{k:"chasing",l:"Chase",ic:"◱"},{k:"targets",l:"Targets",ic:"◪",ct:teamPct!=null?Math.round(teamPct)+"%":null},{k:"match",l:"Buyer match",ic:"◎"}];
   const title={today:"Today",assistant:"Ask "+ASST_NAME,targets:"Targets",opens:"Open homes",listings:"Listings",contacts:"Contacts",owners:"Owners",match:"Buyer match"}[tab];
-  const subtitle={today:new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"}),assistant:"Ask anything, or tell it what you need done",targets:"Pace against the "+_per.year+" plan",opens:`${opens.length} this week`,listings:`${activeCount} active`,contacts:contacts?`${contacts.length} people · ${hotCount} hot`:"loading…",owners:index?`${index.owners.length} people who own property with Savvi`:"loading…",match:"Describe a property, find the buyers"}[tab];
+  const subtitle={today:new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"}),assistant:"Ask anything, or tell it what you need done",targets:"Pace against the "+_per.year+" plan",opens:`${opens.length} this week`,listings:`${activeCount} active`,contacts:contacts?`${contacts.filter(c=>!c.mailboxOnly).length} people · ${hotCount} hot`:"loading…",owners:index?`${index.owners.length} people who own property with Savvi`:"loading…",match:"Describe a property, find the buyers"}[tab];
   const _q=dq.trim().toLowerCase(); const _m=o=>!_q||((o.address||"")+" "+(o.suburb||"")).toLowerCase().includes(_q);
 
   return <div className="crm">
@@ -9410,6 +9426,7 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
               {cfilters.map(([k,l])=><button key={k} className={`fchip${cf===k?" on":""}`} onClick={()=>{ setCf(k); setChl(-1); }}>{l}</button>)}
               <input value={cq} onChange={e=>{ setCq(e.target.value); setChl(-1); }} placeholder="Search name, mobile, email or property…"/>
             </div>
+            {cf==="mailbox"&&<div className="sv-note" style={{padding:"10px 14px",borderBottom:`1px solid ${SAND}`}}>People Attio added by itself from the mailbox or the calendar, such as conveyancers, suppliers and newsletters. Nobody has added anything to these records, so they are kept out of the other lists. Searching by name still finds them.</div>}
             {showDupes&&dupes.length>0&&<div style={{padding:"10px 14px",borderBottom:`1px solid ${SAND}`,background:CREAM}}>
               <div style={{fontSize:12,fontWeight:800,color:BROWN,marginBottom:6}}>Possible duplicates (same mobile or email)</div>
               {dupes.map((g,i)=><div key={i} style={{display:"flex",flexWrap:"wrap",gap:6,alignItems:"center",fontSize:12.5,padding:"4px 0"}}>{g.map(c=><button key={c.contactId} className="crm-btn" style={{padding:"5px 10px"}} onClick={()=>onOpenContact(c.contactId,c.insps[0]?.propertyRef||null)}>{c.name} <span className="mut">· {c.mobile||c.email}</span></button>)}</div>)}
