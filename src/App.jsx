@@ -10207,6 +10207,7 @@ function ScheduleSheet({ open, onClose, agentName }){
   const toggleItem=(sec,i)=>setSched(s=>({...s,[sec]:s[sec].map((it,j)=>j===i?{...it,on:it.on===false}:it)}));
   const removeItem=(sec,i)=>setSched(s=>({...s,[sec]:s[sec].filter((_,j)=>j!==i)}));
   const addItem=(sec)=>setSched(s=>({...s,[sec]:[...s[sec],{k:"c"+Date.now(),name:"",amt:0,on:true}]}));
+  const [domEdit,setDomEdit]=useState(false);   /* keeps the Domain price box open while it is being typed in */
   const setDomainAmt=(v)=>setSched(s=>({...s,internet:s.internet.map(it=>it.k==="domain"?{...it,amt:Number(String(v).replace(/[^0-9]/g,""))||0,needs:false}:it)}));
   const domItem = sched && (sched.internet||[]).find(it=>it.k==="domain");
   const domainNeeds = !schedOff(campaign) && domItem && (domItem.needs || !(Number(domItem.amt)>0)) && domItem.on!==false;
@@ -10258,9 +10259,9 @@ function ScheduleSheet({ open, onClose, agentName }){
             {schedOff(campaign) ? (
               <div style={{margin:"0 16px 12px",background:LINEN,borderRadius:10,padding:"12px 14px",fontSize:12.5,color:BROWN_M,lineHeight:1.5}}>Off-market, no advertising. There is nothing to schedule.</div>
             ) : sched ? (<>
-              {domainNeeds && <div style={{margin:"0 16px 10px",background:"#FDECEA",color:"#C0392B",borderRadius:10,padding:"10px 13px",fontSize:12.5,lineHeight:1.4}}>
+              {(domainNeeds||domEdit) && <div style={{margin:"0 16px 10px",background:"#FDECEA",color:"#C0392B",borderRadius:10,padding:"10px 13px",fontSize:12.5,lineHeight:1.4}}>
                 {band==="b3"?"This property is over $2.25m. ":""}Domain Platinum Edge is not priced yet. Phone Domain for the correct figure and enter it to continue.
-                <input className="fi" type="text" inputMode="numeric" placeholder="Domain Platinum Edge  $" value={domItem&&domItem.amt?domItem.amt:""} onChange={e=>setDomainAmt(e.target.value)} style={{marginTop:8}}/>
+                <input className="fi" type="text" inputMode="numeric" placeholder="Domain Platinum Edge  $" value={domItem&&domItem.amt?domItem.amt:""} onChange={e=>setDomainAmt(e.target.value)} onFocus={()=>setDomEdit(true)} onBlur={()=>setDomEdit(false)} style={{marginTop:8}}/>
               </div>}
               <div style={{margin:"0 16px 12px",border:`1px solid ${SAND_D}`,borderRadius:12,overflow:"hidden"}}>
                 {SECS.map(([sec,title])=>{
@@ -11106,6 +11107,7 @@ function AuthoritySheet({ open, onClose, agentName }){
   const toggleItem=(sec,i)=>setSched(s=>({...s,[sec]:s[sec].map((it,j)=>j===i?{...it,on:it.on===false}:it)}));
   const removeItem=(sec,i)=>setSched(s=>({...s,[sec]:s[sec].filter((_,j)=>j!==i)}));
   const addItem=(sec)=>setSched(s=>({...s,[sec]:[...s[sec],{k:"c"+Date.now(),name:"",amt:0,on:true}]}));
+  const [domEdit,setDomEdit]=useState(false);   /* keeps the Domain price box open while it is being typed in */
   const setDomainAmt=(v)=>setSched(s=>({...s,internet:s.internet.map(it=>it.k==="domain"?{...it,amt:Number(String(v).replace(/[^0-9]/g,""))||0,needs:false}:it)}));
   const domItem = sched && (sched.internet||[]).find(it=>it.k==="domain");
   const domainNeeds = !schedOff(campaign) && domItem && (domItem.needs || !(Number(domItem.amt)>0)) && domItem.on!==false;
@@ -11187,9 +11189,9 @@ function AuthoritySheet({ open, onClose, agentName }){
             {schedOff(campaign) ? (
               <div style={{margin:"0 16px 12px",background:LINEN,borderRadius:10,padding:"12px 14px",fontSize:12.5,color:BROWN_M,lineHeight:1.5}}>Off market, no advertising. The authority's marketing expenses show NIL ($0).</div>
             ) : sched ? (<>
-              {domainNeeds && <div style={{margin:"0 16px 10px",background:"#FDECEA",color:"#C0392B",borderRadius:10,padding:"10px 13px",fontSize:12.5,lineHeight:1.4}}>
+              {(domainNeeds||domEdit) && <div style={{margin:"0 16px 10px",background:"#FDECEA",color:"#C0392B",borderRadius:10,padding:"10px 13px",fontSize:12.5,lineHeight:1.4}}>
                 {band==="b3"?"This property is over $2.25m. ":""}Domain Platinum Edge isn't priced yet, phone Domain for the correct figure and enter it to continue.
-                <input className="fi" type="text" inputMode="numeric" placeholder="Domain Platinum Edge  $" value={domItem&&domItem.amt?domItem.amt:""} onChange={e=>setDomainAmt(e.target.value)} style={{marginTop:8}}/>
+                <input className="fi" type="text" inputMode="numeric" placeholder="Domain Platinum Edge  $" value={domItem&&domItem.amt?domItem.amt:""} onChange={e=>setDomainAmt(e.target.value)} onFocus={()=>setDomEdit(true)} onBlur={()=>setDomEdit(false)} style={{marginTop:8}}/>
               </div>}
               <div style={{margin:"0 16px 12px",border:`1px solid ${SAND_D}`,borderRadius:12,overflow:"hidden"}}>
                 {[["internet","Internet & Digital"],["boards","Boards & Brochures"],["photos","Photos, Plans & Copy"],["misc","Miscellaneous"]].map(([sec,title])=>{
