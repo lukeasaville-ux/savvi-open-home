@@ -4862,8 +4862,9 @@ function QuickContractSheet({ open, prop, agentName, onClose, onSent, onContract
   const [done,    setDone]    = useState(false);
   const [err,     setErr]     = useState("");
   const [logged,  setLogged]  = useState(true);   // false when the email went but the CRM record could not be made
+  const madeRef = useRef(null);                   // records made by an earlier try in this sheet, so a retry after a failed email does not add the buyer twice
 
-  useEffect(()=>{ if(open){ setName("");setEmail("");setMobile("");setSending(false);setDone(false);setErr("");setLogged(true); } },[open]);
+  useEffect(()=>{ if(open){ setName("");setEmail("");setMobile("");setSending(false);setDone(false);setErr("");setLogged(true); madeRef.current=null; } },[open]);
 
   const send = async () => {
     if (!name.trim() || !email.trim()) { setErr("Name and email are required to send a contract."); return; }
@@ -4874,12 +4875,18 @@ function QuickContractSheet({ open, prop, agentName, onClose, onSent, onContract
     try {
       // Create person + inspection in Attio
       let contactId = null, inspectionId = null;
-      const pr = await Attio.createPerson({ name, email, mobile });
-      if (pr.ok) contactId = pr.id;
-      if (contactId) {
+      const _key = email.trim().toLowerCase() + "|" + (prop?.propertyId || "");
+      const _prev = madeRef.current && madeRef.current.key === _key ? madeRef.current : null;
+      if (_prev) { contactId = _prev.contactId; inspectionId = _prev.inspectionId; }
+      if (!contactId) {
+        const pr = await Attio.createPerson({ name, email, mobile });
+        if (pr.ok) contactId = pr.id;
+      }
+      if (contactId && !inspectionId) {
         const ir = await Attio.createInspection({ contactId, propertyId: prop?.propertyId, openHomeId: null, interest: "", agent: agentName });
         if (ir.ok) inspectionId = ir.id;
       }
+      madeRef.current = { key: _key, contactId, inspectionId };
       // Send contract email
       const result = await Resend.sendContract({
         toEmail: email, toName: name,
