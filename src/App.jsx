@@ -6350,12 +6350,21 @@ function SvTodo({agent,index,indexing,suggestions,onOpenContact}){
   // Optimistic add: keep the typed item on screen and swap in the server id when it returns, instead of
   // re-reading getTodos (which, being eventually consistent, can come back WITHOUT the just-added item
   // and make it vanish). Drop the item only if the write failed.
-  const add=()=>{ const t=txt.trim(); if(!t) return; setTxt(""); const _tmp="tmp"+Date.now(); setItems(xs=>[...xs,{id:_tmp,text:t,kind:"manual",done:false,createdAt:Date.now()}]); call("addTodo",{text:t,kind:"manual"}).then(r=>{ if(r&&r.ok&&r.id) setItems(xs=>xs.map(x=>x.id===_tmp?{...x,id:r.id}:x)); else setItems(xs=>xs.filter(x=>x.id!==_tmp)); }).catch(()=>setItems(xs=>xs.filter(x=>x.id!==_tmp))); };
+  // A to-do change the server did not take is never silent: the list is put back and a line says so.
+  // (call() answers {ok:false} rather than throwing, so a .catch alone never saw a failed save.)
+  const [todoErr,setTodoErr]=useState("");
+  const add=()=>{ const t=txt.trim(); if(!t) return; setTxt(""); setTodoErr(""); const _tmp="tmp"+Date.now(); setItems(xs=>[...xs,{id:_tmp,text:t,kind:"manual",done:false,createdAt:Date.now()}]);
+    const _fail=()=>{ setItems(xs=>xs.filter(x=>x.id!==_tmp)); setTxt(cur=>cur?cur:t); setTodoErr("That line was not saved, so it is back in the box. Check your connection, then press Add again."); };
+    call("addTodo",{text:t,kind:"manual"}).then(r=>{ if(r&&r.ok&&r.id) setItems(xs=>xs.map(x=>x.id===_tmp?{...x,id:r.id}:x)); else _fail(); }).catch(_fail); };
   // Optimistic tick only. Do NOT re-read getTodos here: the store is eventually consistent (n8n
   // staticData flushes to the DB after the execution ends), so an immediate reread returns the
   // pre-toggle list and clobbers the tick, making the item reappear. Revert locally only on failure.
-  const toggle=id=>{ setItems(xs=>xs.map(x=>x.id===id?{...x,done:!x.done,doneAt:!x.done?Date.now():null}:x)); call("toggleTodo",{id}).catch(()=>setItems(xs=>xs.map(x=>x.id===id?{...x,done:!x.done,doneAt:!x.done?Date.now():null}:x))); };
-  const del=id=>{ setItems(xs=>xs.filter(x=>x.id!==id)); call("removeTodo",{id}).catch(()=>{}); };
+  const toggle=id=>{ const _flip=()=>setItems(xs=>xs.map(x=>x.id===id?{...x,done:!x.done,doneAt:!x.done?Date.now():null}:x)); _flip(); setTodoErr("");
+    const _fail=()=>{ _flip(); setTodoErr("That tick was not saved, so it has been put back. Check your connection and try again."); };
+    call("toggleTodo",{id}).then(r=>{ if(!(r&&r.ok)) _fail(); }).catch(_fail); };
+  const del=id=>{ const _gone=items.find(x=>x.id===id)||null; setItems(xs=>xs.filter(x=>x.id!==id)); setTodoErr("");
+    const _fail=()=>{ if(_gone) setItems(xs=>xs.some(x=>x.id===id)?xs:[...xs,_gone]); setTodoErr("That line was not removed, so it is back in the list. Check your connection and try again."); };
+    call("removeTodo",{id}).then(r=>{ if(!(r&&r.ok)) _fail(); }).catch(_fail); };
   const toggleS=id=>{ const n=new Set(done); n.has(id)?n.delete(id):n.add(id); setDone(n); _doneSave(agent,n); };
   const tel=m=>"tel:"+(toE164AU(m)||m), sms=m=>"sms:"+(toE164AU(m)||m);
   const _today=melbToday();   // Melbourne date: the UTC date ran a day behind until 11am, hiding what was due today
@@ -6427,6 +6436,7 @@ function SvTodo({agent,index,indexing,suggestions,onOpenContact}){
       <input value={txt} onChange={e=>setTxt(e.target.value)} onKeyDown={e=>{ if(e.key==="Enter") add(); }} placeholder="Add a follow-up…"/>
       <button onClick={add} disabled={!txt.trim()}>Add</button>
     </div>
+    {todoErr&&<div className="sv-note" role="alert" style={{color:"#B3421F",padding:"2px 2px 8px"}}><b>Not saved.</b> {todoErr}</div>}
     {empty&&<div className="sv-empty">Nothing outstanding. Add a line above, or follow-ups will land here as buyers act.</div>}
     <div className="sv-todo-list">
       {openI.map(itemRow)}
