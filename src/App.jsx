@@ -11,7 +11,7 @@ import "@fontsource-variable/inter";   // the chat's typeface, served from the a
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v223-saving-window";
+const BUILD = "v224-honest-reports";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -2648,7 +2648,7 @@ function AiAssistantSheet({ open, onClose, openHome, onRegister }){
                   </div>
                 </>
                 : <>
-                  <div style={{fontSize:12,fontWeight:800,letterSpacing:.5,textTransform:"uppercase",color:x.status==="done"?"#3E8E5A":BLUE_D,marginBottom:6}}>{x.status==="done"?"✓ Enquiry handled":"Buyer from screenshot"}</div>
+                  <div style={{fontSize:12,fontWeight:800,letterSpacing:.5,textTransform:"uppercase",color:x.status==="done"?((x.done||[]).some(d=>d.startsWith("⚠️"))?"#B7770D":"#3E8E5A"):BLUE_D,marginBottom:6}}>{x.status==="done"?((x.done||[]).some(d=>d.startsWith("⚠️"))?"⚠ Handled, with something to fix":"✓ Enquiry handled"):"Buyer from screenshot"}</div>
                   <div style={{fontSize:14,fontWeight:800,color:ESPRESSO}}>{x.buyer.name||"—"}</div>
                   {(x.buyer.mobile||x.buyer.email)&&<div style={{fontSize:12.5,color:BROWN_L,marginTop:1}}>{[x.buyer.mobile,x.buyer.email].filter(Boolean).join(" · ")}</div>}
                   {x.buyer.question&&<div style={{marginTop:8,fontSize:12.5,color:ESPRESSO}}><b>They asked:</b> {x.buyer.question}</div>}
@@ -2657,7 +2657,7 @@ function AiAssistantSheet({ open, onClose, openHome, onRegister }){
                     <div style={{marginTop:10,display:"flex",flexDirection:"column",gap:5}}>
                       {(x.done||[]).map((d,k)=><div key={k} style={{fontSize:12.5,fontWeight:600,color:d.startsWith("⚠️")?"#B7770D":ESPRESSO}}>{d.startsWith("⚠️")?d:`✓ ${d}`}</div>)}
                     </div>
-                    {x.reply&&<div style={{marginTop:10,background:LINEN,border:`1px solid ${SAND_D}`,borderRadius:9,padding:"9px 11px",fontSize:12.5,color:ESPRESSO,whiteSpace:"pre-wrap"}}><b style={{color:BROWN_L}}>Reply sent:</b> {x.reply}</div>}
+                    {x.reply&&<div style={{marginTop:10,background:LINEN,border:`1px solid ${SAND_D}`,borderRadius:9,padding:"9px 11px",fontSize:12.5,color:ESPRESSO,whiteSpace:"pre-wrap"}}><b style={{color:BROWN_L}}>{(x.done||[]).some(d=>/^(Texted|Emailed) the reply/.test(d))?"Reply sent:":"Reply NOT sent:"}</b> {x.reply}</div>}
                   </>}
                 </>}
             </div>)}
@@ -12976,7 +12976,7 @@ export default function App(){
       const u={contractSent:true,contractSentTime:t};
       saved=await Attio.updateInspection(b._attioInspectionId,u);
       if(!saved) saved=await Attio.updateInspection(b._attioInspectionId,u);
-      addNote(pid,b.id,`Text sent: "${ctrMsg}"`);
+      addNote(pid,b.id,`Text sent: "${ctrMsg}"`,{keepOnFail:true,failMsg:`[Sent, but not recorded.] The contract text went to ${b.name||"this buyer"}, but the note recording it did not reach the CRM. Add a note by hand so it is not sent twice.`});
     }
     setCtrErr(saved?"":"It went, but the CRM did not record it. Add a note on this buyer so it is not sent twice.");
     setCtrState("ok");
@@ -12997,28 +12997,30 @@ export default function App(){
       const msg=formLinkMsg(kind,first,addr,url,smsSig(agentName));
       const r=isDemo?{ok:true}:await MM.sendMessage({ toPhone:b.mobile, agent:agentName, message:msg });
       if(!r.ok) return {ok:false,why:sendWhy(r.error)};
-      if(!isDemo) addNote(pid,b.id,formSentNote(kind,"text"));
+      if(!isDemo) addNote(pid,b.id,formSentNote(kind,"text"),{keepOnFail:true,failMsg:`[Sent, but not recorded.] The link was texted to ${b.name||"this buyer"}, but the note recording it did not reach the CRM. Add a note by hand so it is not sent twice.`});
       return true;
     }
     if(channel==="email"){
       if(!b.email) return {ok:false,why:"There is no email on file."};
       const r=isDemo?{ok:true}:await Resend.sendFormLink({ toEmail:b.email, toName:b.name, agentName, address:openHome?.address||addr, url, kind });
       if(!r.ok) return {ok:false,why:sendWhy(r.error)};
-      if(!isDemo) addNote(pid,b.id,formSentNote(kind,"email"));
+      if(!isDemo) addNote(pid,b.id,formSentNote(kind,"email"),{keepOnFail:true,failMsg:`[Sent, but not recorded.] The link was emailed to ${b.name||"this buyer"}, but the note recording it did not reach the CRM. Add a note by hand so it is not sent twice.`});
       return true;
     }
     return {ok:false,why:"Nothing to send."};
   },[agentName,openHome,isDemo]);
 
-  const addNote=useCallback((pid,id,text)=>{
+  const addNote=useCallback((pid,id,text,opt)=>{
     if(!pid)return;
+    const failMsg=opt&&opt.failMsg, keepOnFail=!!(opt&&opt.keepOnFail);
     const agentFull=AGENT_FULL[agentName]||agentName||"";
     // A buyer registered a moment ago may still be saving, with no visit record to write to yet. Their
     // note is kept on screen, flagged, and sent by the registration itself as soon as the record exists
     // (see reconcileBuyer). Until 19 Dec 2026 it was shown, never sent, and wiped when the save landed.
     const row0=(buyersRef.current[pid]||[]).find(b=>b.id===id)||(propBuyersRef.current[pid]||[]).find(b=>b.id===id);
     const noRecord=!isDemo&&!!row0&&!row0._attioInspectionId;
-    if(noRecord&&(row0._error||!row0._pending)){ setSaveFail(`${row0.name||"This buyer"} was not saved, so this note was not kept: "${String(text).slice(0,200)}". Add them again, then add the note.`); return; }
+    if(!isDemo&&!row0){ setSaveFail(`This note was not kept: "${String(text).slice(0,200)}". Close this record, open it again, then add the note.`); return Promise.resolve(false); }
+    if(noRecord&&(row0._error||!row0._pending)){ setSaveFail(`${row0.name||"This buyer"} was not saved, so this note was not kept: "${String(text).slice(0,200)}". Add them again, then add the note.`); return Promise.resolve(false); }
     const note={id:"n"+Date.now(),text,ts:new Date().toISOString(),agent:agentFull,...(noRecord?{_unsent:true}:{})};
     setBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(b=>b.id===id?{...b,notes:[...(b.notes||[]),note]}:b);return u;});
     setPropBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(b=>b.id===id?{...b,notes:[...(b.notes||[]),note]}:b);return u;});
@@ -13030,7 +13032,19 @@ export default function App(){
       const row=(buyers[pid]||[]).find(b=>b.id===id) || (propBuyers[pid]||[]).find(b=>b.id===id);
       if(row&&row._attioInspectionId){
         const combined=[...(row.notes||[]),note].map(enc).join("\n---\n");
-        Attio.updateInspection(row._attioInspectionId,{notes:combined}).then(ok=>{ if(!ok) setSaveFail(`Your note on ${row.name||"this buyer"} did not reach the CRM. Check your connection, then add it again.`); });
+        return Attio.updateInspection(row._attioInspectionId,{notes:combined}).then(ok=>{ if(ok) return true;
+          // Not saved. Take the note back off the screen (and out of the recent-edit guard, which would put it
+          // back on the next refresh) so nobody trusts it, and quote it so it can be typed again. A note that
+          // records something already sent stays on screen (keepOnFail): that part did happen.
+          if(!keepOnFail){
+            const drop=b=>b.id===id?{...b,notes:(b.notes||[]).filter(n=>n.id!==note.id)}:b;
+            setBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(drop);return u;});
+            setPropBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(drop);return u;});
+            setActive(p=>p?.id===id?{...p,notes:(p.notes||[]).filter(n=>n.id!==note.id)}:p);
+            for(const k of [id,row.contactId]){ const e=k&&recentEdits.current[k]; if(e&&e.addedNotes) e.addedNotes=e.addedNotes.filter(n=>!(n.ts===note.ts&&n.text===note.text)); }
+          }
+          setSaveFail(failMsg||`Your note on ${row.name||"this buyer"} did not reach the CRM: "${String(text).slice(0,200)}". Check your connection, then add it again.`);
+          return false; });
       }
     }
   },[isDemo,buyers,propBuyers,agentName]);
@@ -13105,12 +13119,16 @@ export default function App(){
   // (a note the auto-send workflow watches for) and text a quick acknowledgement.
   const requestContract=useCallback((pid,buyer)=>{
     if(!pid||!buyer)return;
-    addNote(pid,buyer.id,"Contract requested, will send the contract of sale as soon as it's uploaded to this listing.");
-    if(!isDemo&&buyer.mobile){
+    // The note is what the automatic send looks for. If it does not save, nothing would ever go out, so
+    // the buyer is only told the contract is coming once the note is safely on their record.
+    Promise.resolve(addNote(pid,buyer.id,"Contract requested, will send the contract of sale as soon as it's uploaded to this listing.",{failMsg:`The contract request for ${buyer.name||"this buyer"} did not reach the CRM, so nothing has been sent to them and nothing will go out by itself. Check your connection, then tap Request again.`})).then(async saved=>{
+      if(saved===false||isDemo||!buyer.mobile) return;
+      if(saved!==true){ setSaveFail(`[Text not sent.] ${buyer.name||"This buyer"} is still saving, so the text telling them the contract is coming was not sent. The request itself is kept and goes on their record with the registration. Text them yourself if they are waiting to hear.`); return; }
       const first=(buyer.name||"").split(" ")[0]||"there";
       const sig=smsSig(agentName);
-      MM.sendMessage({ toPhone:buyer.mobile, agent:agentName, message:`Hi ${first},\n\nThanks, I'll send the contract of sale for ${openHome?.address||"the property"} through to you as soon as it's ready.\n\nThanks,\n${sig}` }).catch(()=>{});
-    }
+      const r=await MM.sendMessage({ toPhone:buyer.mobile, agent:agentName, message:`Hi ${first},\n\nThanks, I'll send the contract of sale for ${openHome?.address||"the property"} through to you as soon as it's ready.\n\nThanks,\n${sig}` }).catch(()=>({ok:false}));
+      if(!r||!r.ok) setSaveFail(`[Text not sent.] The contract request is saved on ${buyer.name||"this buyer"}'s record and the contract will go out once it is uploaded, but the text telling them did not go. Text them yourself if they are waiting to hear.`);
+    });
   },[isDemo,agentName,openHome,addNote]);
 
   const handleSave=b=>{
@@ -13152,36 +13170,54 @@ export default function App(){
       const addNote=x=>x.id===rowId?{...x,notes:[...(x.notes||[]),noteObj]}:x;
       setPropBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(addNote);return u;});
       setBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(addNote);return u;});
-      if(!isDemo&&inspectionId) Attio.updateInspection(inspectionId,{notes:[...(existing.notes||[]),noteObj].map(enc).join("\n---\n")}).catch(()=>{});
-      done.push(`${first} was already registered here, added their enquiry note`);
+      let noteSaved=true;
+      if(!isDemo) noteSaved=inspectionId?await Attio.updateInspection(inspectionId,{notes:[...(existing.notes||[]),noteObj].map(enc).join("\n---\n")}).catch(()=>false):false;
+      done.push(noteSaved?`${first} was already registered here, added their enquiry note`:`⚠️ ${first} is already registered here, but their enquiry note did not save. Add it by hand.`);
     } else {
+      let noteSaved=true;
       if(!isDemo){
         let found=enq.mobile?await Attio.findPersonByPhone(enq.mobile).catch(()=>null):null;
         if(found){ contactId=Attio.id(found); rName=rName||found.name||""; rEmail=rEmail||found.email||""; matchedExisting=true; }
         else { const r=await Attio.createPerson({name:enq.name,email:enq.email,mobile:enq.mobile}).catch(()=>({ok:false})); if(r.ok) contactId=r.id; }
         // An enquiry is NOT an open attendee → openHomeId stays null (property-level).
         if(contactId){ const r=await Attio.createInspection({contactId,propertyId:openHome?.propertyId,openHomeId:null,interest:"",agent:agentName}).catch(()=>({ok:false})); if(r.ok) inspectionId=r.id; }
-        if(inspectionId) Attio.updateInspection(inspectionId,{notes:noteLine}).catch(()=>{});
+        if(inspectionId) noteSaved=await Attio.updateInspection(inspectionId,{notes:noteLine}).catch(()=>false);
       }
+      const unsaved=!isDemo&&!inspectionId;   /* nothing reached the CRM: say so, never "logged" */
       rowId=inspectionId||("local"+Date.now());
       // Build with the note included so it flags as an enquiry (isEnquiry) right away.
       const row=normBuyer({ id:rowId, contactId, _attioInspectionId:inspectionId, name:rName||"Enquiry", mobile:enq.mobile||"", email:rEmail||"", interest:"", notes:noteLine });
       // Enquiries live at property level (Enquiries filter), NOT counted "at this open".
+      if(unsaved){ row._error=true; row._attioInspectionId=null; }
       setPropBuyers(p=>({...p,[pid]:[row,...(p[pid]||[])]}));
       invalidateBuyerCache();
-      done.push(rName?(matchedExisting?`Matched to ${rName.split(" ")[0]} in the CRM, logged their enquiry`:`Logged ${rName.split(" ")[0]}'s enquiry on this listing`):"Registered as an enquiry on this listing");
+      if(unsaved) done.push(`⚠️ ${rName?rName.split(" ")[0]+"'s enquiry":"This enquiry"} could not be saved to the CRM. Add them by hand.`);
+      else {
+        done.push(rName?(matchedExisting?`Matched to ${rName.split(" ")[0]} in the CRM, logged their enquiry`:`Logged ${rName.split(" ")[0]}'s enquiry on this listing`):"Registered as an enquiry on this listing");
+        if(!noteSaved) done.push("⚠️ Their enquiry note did not save. Add it by hand.");
+      }
     }
 
     // Auto-reply text
     if(enq.mobile&&enq.reply&&!isDemo){
-      MM.sendMessage({ toPhone:enq.mobile, message:enq.reply, agent:agentName }).catch(()=>{});
-      done.push(`Texted the reply to ${enq.mobile}`);
+      const rr=await MM.sendMessage({ toPhone:enq.mobile, message:enq.reply, agent:agentName }).catch(()=>({ok:false}));
+      done.push(rr&&rr.ok?`Texted the reply to ${enq.mobile}`:`⚠️ Reply NOT texted to ${enq.mobile}. ${sendWhy(rr&&rr.error)}`);
     }
     // Send the contract if they asked. Default to EMAIL when we have an email; TEXT only
     // if they asked to be texted in their message, or if there's no email on file.
     if(enq.wantsContract){
       if(!openHome?.contractUrl){
-        done.push("⚠️ No contract on file for this listing yet, send it once it's uploaded");
+        /* The review card says the contract goes out by itself once it is uploaded. That only happens when the
+           "Contract requested" note is on the buyer's record (the automatic send looks for it), so write it here. */
+        const reqText="Contract requested, will send the contract of sale as soon as it's uploaded to this listing.";
+        const reqObj={ id:"n"+(Date.now()+1), text:reqText, ts:new Date().toISOString(), agent:agentFull };
+        const reqSaved=(!isDemo&&inspectionId)?await Attio.updateInspection(inspectionId,{notes:`${reqObj.ts}\t${agentFull}\t${reqText}`}).catch(()=>false):false;
+        if(reqSaved){
+          const addReq=x=>x.id===rowId?{...x,notes:[...(x.notes||[]),reqObj]}:x;
+          setPropBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(addReq);return u;});
+          setBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(addReq);return u;});
+          done.push("No contract on this listing yet. Their request is saved, so it sends by itself once the contract is uploaded");
+        } else done.push(isDemo?"No contract on file for this listing yet (demo mode)":"⚠️ No contract on this listing yet, and their request could not be saved. Send it yourself once it is uploaded.");
       } else if(isDemo){
         done.push("Contract ready to send (demo mode)");
       } else {
@@ -13220,8 +13256,9 @@ export default function App(){
     let genInspId=null;
     if(contactId){
       const brief="[Buyer brief] Budget "+(g.budgetLow||"?")+" - "+(g.budgetHigh||"?")+". Areas: "+((g.suburbs||[]).join(", ")||"?")+". "+(g.beds||"?")+" bed. "+(g.requirements||"")+(g.questions?(" | Asked: "+g.questions):"");
-      try{ const ins=await Attio.createInspection({contactId,interest:"watching",agent:agentName}); if(ins&&ins.ok&&ins.id){ genInspId=ins.id; Attio.updateInspection(ins.id,{notes:fmtDateTime()+"\t"+(agentName||"Savvi")+"\t"+brief}).catch(()=>{}); } }catch(e){}
-      done.push(genInspId?("Saved "+(g.name||"the buyer")+" with their brief"):("⚠️ Saved "+(g.name||"the buyer")+" as a contact, but their brief did not save. Add it as a note."));
+      let briefSaved=false;
+      try{ const ins=await Attio.createInspection({contactId,interest:"watching",agent:agentName}); if(ins&&ins.ok&&ins.id){ genInspId=ins.id; briefSaved=await Attio.updateInspection(ins.id,{notes:fmtDateTime()+"\t"+(agentName||"Savvi")+"\t"+brief}).catch(()=>false); } }catch(e){}
+      done.push(briefSaved?("Saved "+(g.name||"the buyer")+" with their brief"):("⚠️ Saved "+(g.name||"the buyer")+" as a contact, but their brief did not save. Add it as a note."));
     } else { done.push("⚠️ Couldn't save the buyer, add a name and a mobile or email"); }
     const reply=(g.reply||"").trim();
     if(reply){
