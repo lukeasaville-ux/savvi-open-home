@@ -3687,7 +3687,7 @@ function parseOffer(buyer){
   const conditions = ci>=0 ? body.slice(ci).replace(/^·\s*conditions\s*:\s*/i,"").trim() : "";
   const f={};
   head.split("·").forEach(p=>{ const m=p.trim().match(/^([A-Za-z&]+)\s*:?\s*([\s\S]*)$/); if(m) f[m[1].toLowerCase()]=m[2].trim(); });
-  const money=v=>{ if(!v) return null; const k=/k\b/i.test(v); const n=parseFloat(v.replace(/[^0-9.]/g,"")); if(isNaN(n)) return null; return Math.round(k&&n<10000?n*1000:n); };
+  const money=v=>{ if(!v) return null; const k=/k\b/i.test(v), mil=/\d\s*m(?:il|illion)?\b/i.test(v); const n=parseFloat(v.replace(/[^0-9.]/g,"")); if(isNaN(n)) return null; return Math.round(mil&&n<1000?n*1e6:k&&n<10000?n*1000:n<10?n*1e6:n<10000?n*1000:n); };
   const price=money(f.price);
   const dm=(f.deposit||"").match(/([\d.]+)/); const depPct=dm?parseFloat(dm[1]):null;
   const depAmt=(price&&depPct)?Math.round(price*depPct/100):null;
@@ -7131,7 +7131,7 @@ function chdParseExpect(str){ const t=String(str||"").toLowerCase().replace(/tak
   const parts=t.split(/–|—|-|to/).filter(Boolean); if(!parts.length||parts.length>2) return false;
   const m=parts.map(x=>x.match(/^(\d+(?:\.\d+)?)(k|m)?$/)); if(m.some(x=>!x)) return false;
   const unit=m[m.length-1][2]||"";
-  const vals=m.map(x=>{ let v=parseFloat(x[1]); const u=x[2]||""; if(u==="m") v*=1e6; else if(u==="k") v*=1e3; else if(unit==="m"&&v<100) v*=1e6; else if(v<10000) v*=1e3; return Math.round(v); });
+  const vals=m.map(x=>{ let v=parseFloat(x[1]); const u=x[2]||""; if(u==="m") v*=1e6; else if(u==="k") v*=1e3; else if(unit==="m"&&v<100) v*=1e6; else if(v<10) v*=1e6; else if(v<10000) v*=1e3; return Math.round(v); });
   if(vals.some(v=>!(v>0))) return false;
   return [Math.min.apply(null,vals)*100,Math.max.apply(null,vals)*100]; }
 const chdPlusDays=n=>{ const d=new Date(); d.setHours(12,0,0,0); d.setDate(d.getDate()+n); return chdInputDate(d); };
