@@ -1208,6 +1208,19 @@ function isDeadListing(s){ return ["sold","settled","sold pending settlement","w
 // property's record from the CRM index, or null while that is still loading, so "no owner linked" is
 // only ever said once we know who is linked. Sold, under offer and withdrawn listings have no gaps.
 const SV_NOT_ACTIVE=["sold","settled","sold pending settlement","withdrawn","off-market","under offer"];
+// Buyers to tidy up, from the CRM index. noInt: added in the last week (not as an enquiry) on a
+// listing that is still for sale and has no interest level on that record. notHot: opened the contract
+// in the last week on such a listing and is not marked hot there. Each maps contact -> that property.
+function svTidyBuyers(contacts, now){
+  const wk=7*864e5, noInt=new Map(), notHot=new Map(); now=now||Date.now();
+  (contacts||[]).forEach(c=>{ (c.insps||[]).forEach(i=>{
+    if(SV_NOT_ACTIVE.includes(String(i.statusText||"").toLowerCase())) return;
+    const age=i.createdAt?now-new Date(i.createdAt).getTime():NaN;
+    if(!i.isEnquiry&&!i.interest&&age>=0&&age<wk&&!noInt.has(c.contactId)) noInt.set(c.contactId,i.propertyRef||null);
+    if(i.interest!=="hot"&&!notHot.has(c.contactId)&&contractClicks(i.contractOpens,i.resendId).some(t=>{ const a=now-new Date(t).getTime(); return a>=0&&a<wk; })) notHot.set(c.contactId,i.propertyRef||null);
+  }); });
+  return { noInt, notHot };
+}
 function svListingGaps(p, meta){
   const g=[]; if(!p||p._demo||SV_NOT_ACTIVE.includes(String(p.statusText||"").toLowerCase())) return g;
   if(!String(p.contractUrl||"").trim()) g.push({k:"contract",l:"No contract"});
@@ -6028,8 +6041,7 @@ const SV_CSS = `
 
 .sv-note{font-size:12px;color:var(--ink-muted);line-height:1.5;}
 .sv-gapbar{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--hairline);padding:11px 20px;}
-.sv-gapbar .say{font-size:13.5px;color:var(--ink);}
-.sv-gapbar button{margin-left:auto;background:none;border:1px solid var(--savvi-brown);color:var(--savvi-brown);font:inherit;font-size:12px;letter-spacing:.04em;padding:6px 12px;cursor:pointer;}
+.sv-gapbar button{background:none;border:1px solid var(--savvi-brown);color:var(--savvi-brown);font:inherit;font-size:12px;letter-spacing:.04em;padding:6px 12px;cursor:pointer;}
 .sv-gapbar button:hover{background:var(--savvi-brown);color:var(--savvi-butter);}
 .crm-gaps{margin-top:7px;display:flex;flex-wrap:wrap;align-items:center;gap:5px;}
 .crm-gaps .gap{font-size:10.5px;font-weight:800;color:#8A4B12;background:#FBEBD3;border-radius:100px;padding:2px 8px;}
@@ -9003,6 +9015,7 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
   const todoSuggestions=useMemo(()=>crmBuildTodos(index,isExchanged),[index,isExchanged]);
   // Current listings with something missing: { [propertyId]: [{k,l}] }, plus a count of each kind.
   const gapsOf=useMemo(()=>{ const pm=index&&index.propMeta; const m={}; (allListings||[]).forEach(p=>{ const pid=p.propertyId||p.id; const g=svListingGaps(p,pm?(pm[pid]||null):null); if(pid&&g.length) m[pid]=g; }); return m; },[allListings,index]);
+  const tidy=useMemo(()=>svTidyBuyers(index?index.contacts:null),[index]);
   const gapCounts=useMemo(()=>{ const c={n:0,contract:0,price:0,vendor:0}; Object.values(gapsOf).forEach(g=>{ c.n++; g.forEach(x=>{ c[x.k]=(c[x.k]||0)+1; }); }); return c; },[gapsOf]);
   const contacts=index?index.contacts:null;
   const hotCount=(contacts||[]).filter(c=>c.liveInterest==="hot").length;
@@ -9190,8 +9203,8 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
   };
 
   // ── Contacts table ──
-  const cfilters=[["all","Everyone"],["hot","Hot"],["watching","Watching"],["cool","Cool"],["contract","Contract sent"],["enquired","Enquired"],["nomobile","No mobile"],["mailbox","From the mailbox"]];
-  const cRows=useMemo(()=>{ if(!contacts) return []; const q=cq.trim().toLowerCase(); const pk=phoneKey(cq); let r=contacts.filter(c=>cf==="mailbox"?c.mailboxOnly:((!c.mailboxOnly||(q&&cf==="all"))&&(cf==="all"||(cf==="contract"?c.contractSent:cf==="enquired"?c.insps.some(i=>i.isEnquiry):cf==="nomobile"?!c.mobile:c.liveInterest===cf)))); if(q) r=r.filter(c=>(c.name||"").toLowerCase().includes(q)||(c.email||"").toLowerCase().includes(q)||(pk.length>=3&&phoneKey(c.mobile||"").includes(pk))||c.insps.some(i=>(i.address||"").toLowerCase().includes(q))); const ir={hot:3,watching:2,cool:1}; const key=c=>csort.k==="name"?(c.name||"").toLowerCase():csort.k==="interest"?(ir[c.interest]||0):csort.k==="heat"?buyerHeat(c).score:csort.k==="props"?c.insps.length:(c.lastActivity||0); return r.sort((a,b)=>{ const x=key(a),y=key(b); return (x<y?-1:x>y?1:0)*csort.d; }); },[contacts,cq,cf,csort]);
+  const cfilters=[["all","Everyone"],["hot","Hot"],["watching","Watching"],["cool","Cool"],["contract","Contract sent"],["enquired","Enquired"],["nomobile","No mobile"],["nointerest","No interest level yet"],["nothot","Opened contract, not hot"],["mailbox","From the mailbox"]];
+  const cRows=useMemo(()=>{ if(!contacts) return []; const q=cq.trim().toLowerCase(); const pk=phoneKey(cq); let r=contacts.filter(c=>cf==="mailbox"?c.mailboxOnly:((!c.mailboxOnly||(q&&cf==="all"))&&(cf==="all"||(cf==="nointerest"?tidy.noInt.has(c.contactId):cf==="nothot"?tidy.notHot.has(c.contactId):cf==="contract"?c.contractSent:cf==="enquired"?c.insps.some(i=>i.isEnquiry):cf==="nomobile"?!c.mobile:c.liveInterest===cf)))); if(q) r=r.filter(c=>(c.name||"").toLowerCase().includes(q)||(c.email||"").toLowerCase().includes(q)||(pk.length>=3&&phoneKey(c.mobile||"").includes(pk))||c.insps.some(i=>(i.address||"").toLowerCase().includes(q))); const ir={hot:3,watching:2,cool:1}; const key=c=>csort.k==="name"?(c.name||"").toLowerCase():csort.k==="interest"?(ir[c.interest]||0):csort.k==="heat"?buyerHeat(c).score:csort.k==="props"?c.insps.length:(c.lastActivity||0); return r.sort((a,b)=>{ const x=key(a),y=key(b); return (x<y?-1:x>y?1:0)*csort.d; }); },[contacts,cq,cf,csort,tidy]);
   const csortBy=(k)=>setCsort(s=>s.k===k?{k,d:-s.d}:{k,d:k==="name"?1:-1});
   const cselected=cRows.filter(c=>csel[c.contactId]);
   const dupes=useMemo(()=>{ if(!contacts) return []; const byKey={}; contacts.forEach(c=>{ const keys=[]; const pk=phoneKey(c.mobile||""); if(pk.length>=8) keys.push("m:"+pk.slice(-9)); if(c.email) keys.push("e:"+c.email.toLowerCase().trim()); keys.forEach(k=>(byKey[k]=byKey[k]||[]).push(c)); }); const groups=[]; const seen=new Set(); Object.values(byKey).forEach(g=>{ if(g.length<2) return; const ids=g.map(c=>c.contactId).sort().join("|"); if(seen.has(ids)) return; seen.add(ids); groups.push(g); }); return groups; },[contacts]);
@@ -9337,10 +9350,11 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
               </select>
             </div>
             <SvBand cells={todayBandCells}/>
-            {gapCounts.n>0&&<div className="sv-gapbar">
-              <span className="t-label">Listings missing details</span>
-              <span className="say">{[gapCounts.contract?gapCounts.contract+" with no contract":"",gapCounts.price?gapCounts.price+" with no price":"",gapCounts.vendor?gapCounts.vendor+" with no owner linked":""].filter(Boolean).join(" · ")}</span>
-              <button onClick={()=>{ setSel(null); setLstatus("gaps"); setTab("listings"); }}>Show {gapCounts.n===1?"the listing":"the "+gapCounts.n+" listings"}</button>
+            {(gapCounts.n>0||tidy.noInt.size>0||tidy.notHot.size>0)&&<div className="sv-gapbar">
+              <span className="t-label">To tidy up</span>
+              {gapCounts.n>0&&<button title={[gapCounts.contract?gapCounts.contract+" with no contract":"",gapCounts.price?gapCounts.price+" with no price":"",gapCounts.vendor?gapCounts.vendor+" with no owner linked":""].filter(Boolean).join(", ")} onClick={()=>{ setSel(null); setLstatus("gaps"); setTab("listings"); }}>{gapCounts.n} {gapCounts.n===1?"listing":"listings"} missing details</button>}
+              {tidy.noInt.size>0&&<button onClick={()=>{ setSel(null); setCq(""); setCf("nointerest"); setChl(-1); setTab("contacts"); }}>{tidy.noInt.size} {tidy.noInt.size===1?"buyer":"buyers"} from this week with no interest level</button>}
+              {tidy.notHot.size>0&&<button onClick={()=>{ setSel(null); setCq(""); setCf("nothot"); setChl(-1); setTab("contacts"); }}>{tidy.notHot.size} opened the contract, not marked hot</button>}
             </div>}
             <div className="sv-2col">
               <SvTodo agent={agentName} index={index} indexing={indexing} suggestions={todoSuggestions} onOpenContact={onOpenContact}/>
@@ -9426,6 +9440,8 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
               {cfilters.map(([k,l])=><button key={k} className={`fchip${cf===k?" on":""}`} onClick={()=>{ setCf(k); setChl(-1); }}>{l}</button>)}
               <input value={cq} onChange={e=>{ setCq(e.target.value); setChl(-1); }} placeholder="Search name, mobile, email or property…"/>
             </div>
+            {cf==="nointerest"&&<div className="sv-note" style={{padding:"10px 14px",borderBottom:`1px solid ${SAND}`}}>Buyers added to a listing in the last 7 days who have no interest level yet. Open each one and set hot, watching or cool.</div>}
+            {cf==="nothot"&&<div className="sv-note" style={{padding:"10px 14px",borderBottom:`1px solid ${SAND}`}}>Buyers who opened the contract in the last 7 days and are not marked hot on that listing. Open each one and decide.</div>}
             {cf==="mailbox"&&<div className="sv-note" style={{padding:"10px 14px",borderBottom:`1px solid ${SAND}`}}>People Attio added by itself from the mailbox or the calendar, such as conveyancers, suppliers and newsletters. Nobody has added anything to these records, so they are kept out of the other lists. Searching by name still finds them.</div>}
             {showDupes&&dupes.length>0&&<div style={{padding:"10px 14px",borderBottom:`1px solid ${SAND}`,background:CREAM}}>
               <div style={{fontSize:12,fontWeight:800,color:BROWN,marginBottom:6}}>Possible duplicates (same mobile or email)</div>
@@ -9443,7 +9459,7 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
                   <th onClick={()=>csortBy("props")}>Properties{csort.k==="props"&&<span className="ar">{csort.d>0?"▲":"▼"}</span>}</th>
                   <th onClick={()=>csortBy("last")}>Last activity{csort.k==="last"&&<span className="ar">{csort.d>0?"▲":"▼"}</span>}</th>
                 </tr></thead>
-                <tbody>{cRows.slice(0,400).map((c,i)=><tr key={c.contactId} className={`r${chl===i?" hl":""}`} onClick={()=>onOpenContact(c.contactId,c.insps[0]?.propertyRef||null)}>
+                <tbody>{cRows.slice(0,400).map((c,i)=><tr key={c.contactId} className={`r${chl===i?" hl":""}`} onClick={()=>onOpenContact(c.contactId,(cf==="nointerest"&&tidy.noInt.get(c.contactId))||(cf==="nothot"&&tidy.notHot.get(c.contactId))||c.insps[0]?.propertyRef||null)}>
                   <td onClick={e=>{ e.stopPropagation(); if(!c.mobile) return; setCsel(s=>({...s,[c.contactId]:!s[c.contactId]})); }}><span className={`crm-ck${csel[c.contactId]?" on":""}`} style={{opacity:c.mobile?1:.3}}>{csel[c.contactId]?"✓":""}</span></td>
                   <td><div style={{display:"flex",alignItems:"center",gap:10}}><div className="av" style={{background:crmColor(c.name),width:28,height:28,fontSize:11}}>{crmInitials(c.name)}</div><div><div className="nm">{c.name}{searchLoadingId===c.contactId?<span className="mut"> · opening…</span>:null}</div><div className="mut">{c.email||""}</div></div></div></td>
                   <td className="num">{c.mobile||<span className="mut">—</span>}</td>
