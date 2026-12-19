@@ -12455,8 +12455,10 @@ export default function App(){
         // Backend unreachable (down / execution limit). Keep showing cached opens
         // if we have them, but surface a clear, retryable banner so a dead-looking
         // app is never mistaken for "no buyers".
-        setLoadErr("server");
-        if(!hadCache){ setOpenHomes(DEMO_OPENS);setBuyers(DEMO_BUYERS);setIsDemo(true); }
+        // With nothing saved on this device there is nothing real to show: show an empty list and say so.
+        // (This used to load the made-up demo opens under a banner that called them "your last saved data".)
+        setLoadErr(hadCache?"server":"server-empty");
+        if(!hadCache){ setOpenHomes(cur=>(cur||[]).filter(o=>!o._demo)); setIsDemo(false); }
       } else if(!hadCache){
         setOpenHomes(DEMO_OPENS);setBuyers(DEMO_BUYERS);setIsDemo(true);
       }
@@ -13170,8 +13172,8 @@ export default function App(){
 
       {searchOpen&&<ContactSearch onOpen={openContact} q={listingQ} setQ={setListingQ}/>}
 
-      {!loading&&loadErr==="server"&&<div className="demo-banner" onClick={()=>{setLoadErr("");setReloadNonce(n=>n+1);}} style={{cursor:"pointer",background:"#FDECEA",borderColor:"#F1B0A8",color:"#B23B2E"}}>
-        <strong>Can't reach the server.</strong> Showing your last saved data, some info may be out of date. <strong>Tap to retry</strong> (if it keeps failing, check n8n).
+      {!loading&&(loadErr==="server"||loadErr==="server-empty")&&<div className="demo-banner" onClick={()=>{setLoadErr("");setReloadNonce(n=>n+1);}} style={{cursor:"pointer",background:"#FDECEA",borderColor:"#F1B0A8",color:"#B23B2E"}}>
+        <strong>Can't reach the server.</strong> {loadErr==="server"?"Showing your last saved data, some info may be out of date.":"Nothing is saved on this device yet, so there are no opens to show."} <strong>Tap to retry</strong> (if it keeps failing, check n8n).
       </div>}
 
       {loading&&<div className="state-box">
