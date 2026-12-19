@@ -6346,7 +6346,7 @@ function SvTodo({agent,index,indexing,suggestions,onOpenContact}){
       const cid=pg.cid;
       if(cf.note.trim()&&!pg.note){ const n=await call("addPersonNote",{contactId:cid,text:cf.note.trim(),title:"Conversation summary"}); if(!(n&&n.ok)) return bad("The person is in the CRM, but the note was not saved. Press Add to CRM again to finish."); pg.note=true; }
       if(cf.date&&!pg.fu){ const f=await call("addTodo",{kind:"followup",name:cf.name.trim(),mobile:cf.mobile.trim(),sub:cf.note.trim()?("Follow up · "+cf.note.trim().slice(0,120)):("Follow up with "+cf.name.trim()),contactId:cid,forDate:cf.date}); if(!(f&&f.ok)) return bad("The person is in the CRM, but the follow-up was not saved. Press Add to CRM again to finish."); pg.fu=true; }
-      await call("removeTodo",{id:x.id});
+      const rm=await call("removeTodo",{id:x.id}); if(!(rm&&rm.ok)) return bad("Everything is saved in the CRM, but this lead could not be cleared from the list. Press Add to CRM again to clear it.");
       setItems(xs=>xs.filter(it=>it.id!==x.id));   // optimistic remove; no reread (eventually consistent store would re-show it)
       delete crmProg.current[x.id]; setCrmId(null); setCSaving(false);
     }catch(e){ bad("This was not saved. Check your connection, then press Add to CRM again."); } };
