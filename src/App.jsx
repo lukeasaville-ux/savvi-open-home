@@ -11,7 +11,7 @@ import "@fontsource-variable/inter";   // the chat's typeface, served from the a
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v218-read-sharing";
+const BUILD = "v219-device-copy";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -72,6 +72,10 @@ function persistSession(token, who) {
   _storeSet("savvi_tok", token || null);
   if (who) _storeSet("savvi_who", who);
   else if (!token) _storeSet("savvi_who", null);
+  // The device copy's key belongs to one sign-in: drop it whenever the session changes, and ask
+  // for the new one straight away after a sign-in (see DEVICE COPY below).
+  _dcForget();
+  if (token) _dcStart();
 }
 
 // Set by the app so an expired/invalid session (e.g. after the backend restarts)
@@ -192,6 +196,168 @@ async function call(action, params = {}) {
 }
 if (typeof window !== "undefined") window.__savviReads = READ_STATS;
 
+/* ════════════════════════════════════════════
+   DEVICE COPY (19 Dec 2026). A limited copy of the CRM lists is kept on the signed-in device so
+   Today, Contacts and Listings paint at once, then refresh from the server. The rules:
+   • Encrypted (AES-GCM) with a key the SERVER hands to a signed-in session (getDeviceKey). The key
+     is held in memory only, never in storage, so once the sign-in ends the copy cannot be read
+     until that person signs in on this device again. Another person or device gets another key.
+   • Only what the lists are built from: the lean people and inspection fields and a trimmed
+     listing map (no access notes, no sale details), plus two small Today reads.
+   • Wiped by the Log out button. Anything older than 30 days is dropped.
+   • If the server has no getDeviceKey, or it fails, the feature is simply off: nothing is kept
+     and nothing is read, and the app loads exactly as it did before.
+   The copy only ever PAINTS. Every time-checked reader still goes to the server (the in-memory
+   caches are filled with t:0), and bulk sends check the server's do-not-contact list themselves.
+   ════════════════════════════════════════════ */
+const _DC_DB = "savvi-device", _DC_STORE = "kv", _DC_VER = 1, _DC_MAX_AGE = 30 * 86400000;
+let _dcKey = null, _dcWho = "", _dcKeyP = null, _dcSaveT = 0;
+let _dcBoot = null;   // { ix, gen }: the copy's index for this page load, good until fresh records land or anything is saved
+const DC_STATS = { on: false, puts: 0, hits: 0, misses: 0 };   // for checking in the console
+function _dcIdb() {
+  return new Promise((res, rej) => {
+    try {
+      const rq = indexedDB.open(_DC_DB, 1);
+      rq.onupgradeneeded = () => { try { rq.result.createObjectStore(_DC_STORE); } catch (e) {} };
+      rq.onsuccess = () => res(rq.result);
+      rq.onerror = () => rej(rq.error || new Error("idb"));
+      rq.onblocked = () => rej(new Error("idb_blocked"));
+    } catch (e) { rej(e); }
+  });
+}
+function _dcTx(mode, fn) {
+  return _dcIdb().then(db => new Promise((res, rej) => {
+    let out;
+    try {
+      const tx = db.transaction(_DC_STORE, mode);
+      tx.oncomplete = () => { try { db.close(); } catch (e) {} res(out); };
+      tx.onerror = tx.onabort = () => { try { db.close(); } catch (e) {} rej(tx.error || new Error("idb_tx")); };
+      const rq = fn(tx.objectStore(_DC_STORE));
+      if (rq) rq.onsuccess = () => { out = rq.result; };
+    } catch (e) { try { db.close(); } catch (e2) {} rej(e); }
+  }));
+}
+const _dcAad = (who, name) => new TextEncoder().encode(who + "|" + name);
+// Ask the server for this sign-in's key. Resolves true when the copy can be used.
+function _dcStart() {
+  if (_dcKeyP) return _dcKeyP;
+  const tok = SESSION_TOKEN;
+  if (!tok || typeof indexedDB === "undefined" || !(typeof crypto !== "undefined" && crypto.subtle)) return Promise.resolve(false);   // not remembered: a later sign-in must be able to start it
+  const mine = _dcKeyP = (async () => {
+    try {
+      const j = await _callRaw("getDeviceKey", { deviceId: DEVICE_ID });
+      if (SESSION_TOKEN !== tok || _dcKeyP !== mine) return false;      // signed out or changed while waiting
+      if (!j || j.ok !== true || typeof j.key !== "string" || !j.who) return false;
+      const raw = Uint8Array.from(atob(j.key.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+      if (raw.length !== 32) return false;
+      const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+      if (SESSION_TOKEN !== tok || _dcKeyP !== mine) return false;
+      _dcKey = key; _dcWho = String(j.who); DC_STATS.on = true;
+      _dcPrune();
+      return true;
+    } catch (e) { return false; }
+  })();
+  return _dcKeyP;
+}
+function _dcForget() {
+  _dcKey = null; _dcWho = ""; _dcKeyP = null; _dcSaveT = 0; _dcBoot = null; DC_STATS.on = false;
+  // The records held in memory go with the sign-in they were read under (from the copy or fresh).
+  _buyerRecCache = null; _propMetaCache = null;
+}
+async function _dcPut(name, value) {
+  try {
+    if (!(await _dcStart()) || !_dcKey) return false;
+    const key = _dcKey, who = _dcWho;
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: _dcAad(who, name) }, key, new TextEncoder().encode(JSON.stringify(value)));
+    if (_dcKey !== key) return false;                                   // signed out while encrypting
+    await _dcTx("readwrite", s => { s.put({ v: _DC_VER, at: Date.now(), iv, ct }, who + "|" + name); });
+    DC_STATS.puts++;
+    return true;
+  } catch (e) { return false; }
+}
+// → { at, value } or null. A wrong key, a damaged or an old record all read as "no copy".
+async function _dcGet(name) {
+  try {
+    if (!(await _dcStart()) || !_dcKey) return null;
+    const key = _dcKey, who = _dcWho;
+    const rec = await _dcTx("readonly", s => s.get(who + "|" + name));
+    if (!rec || rec.v !== _DC_VER || !rec.ct || !rec.iv || !(rec.at > 0) || Date.now() - rec.at > _DC_MAX_AGE) { DC_STATS.misses++; return null; }
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: rec.iv, additionalData: _dcAad(who, name) }, key, rec.ct);
+    if (_dcKey !== key) return null;
+    const value = JSON.parse(new TextDecoder().decode(pt));
+    DC_STATS.hits++;
+    return { at: rec.at, value };
+  } catch (e) { DC_STATS.misses++; return null; }
+}
+// Drop anything older than 30 days, whoever it belongs to (the saved time is not secret).
+function _dcPrune() {
+  _dcTx("readwrite", s => { const rq = s.openCursor(); rq.onsuccess = () => { const c = rq.result; if (!c) return; const r = c.value; if (!r || !(r.at > 0) || Date.now() - r.at > _DC_MAX_AGE || r.v !== _DC_VER) c.delete(); c.continue(); }; }).catch(() => {});
+}
+// The Log out button: nothing of the CRM stays on this device. That is the encrypted copy and
+// the older plain caches (this week's opens, listings, to-dos, each open's buyer list).
+function _dcWipeAll() {
+  _dcForget();
+  try { indexedDB.deleteDatabase(_DC_DB); } catch (e) {}
+  try {
+    const drop = [];
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && (k === "savvi_opens" || k === "savvi_listings" || k.indexOf("savvi_buyers_") === 0 || k.indexOf("savvi_todo_") === 0)) drop.push(k); }
+    drop.forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+  } catch (e) {}
+}
+// What the copy keeps of each record: the same lean field list the lists read, and of each value
+// only the parts the app reads (no Attio bookkeeping).
+const _DC_PPL = ["name", "phone_numbers", "email_addresses", "budget_min", "budget_max", "beds_min", "suburbs", "must_haves", "buyer_status", "last_activity_at", "do_not_contact"];
+const _DC_INSP = ["contact", "property", "open_home", "interest", "notes", "contract_sent", "contract_sent_time", "contract_opens", "resend_id", "sms_sent"];
+const _DC_VAL = ["value", "target_record_id", "first_name", "last_name", "phone_number", "email_address", "currency_value"];
+function _dcLean(rec, keep) {
+  const src = (rec && rec.values) || {}, v = {};
+  for (let i = 0; i < keep.length; i++) {
+    const a = src[keep[i]]; if (!Array.isArray(a) || !a.length) continue;
+    v[keep[i]] = a.map(x => { const o = {}; if (x && typeof x === "object") { for (let k = 0; k < _DC_VAL.length; k++) if (x[_DC_VAL[k]] != null) o[_DC_VAL[k]] = x[_DC_VAL[k]]; if (x.option && x.option.title != null) o.option = { title: x.option.title }; } return o; });
+  }
+  return { id: { record_id: (rec && rec.id && rec.id.record_id) || null }, created_at: (rec && rec.created_at) || null, values: v };
+}
+function _dcPropLean(map) {
+  const o = {};
+  for (const id in (map || {})) { const m = map[id] || {}; o[id] = { ...m, accessNotes: "", saleDetails: null, listingNotes: (String(m.listingNotes || "").match(/[^\n]*(?:Past owners?|Co-owners?): [^\n]+/g) || []).join("\n") }; }
+  return o;
+}
+// Save the lists after a fresh read from the server. At most once a minute, a moment after the
+// screen has painted, and never data that was read before a save that has happened since.
+function _dcSaveCrm(insp, ppl, propCache) {
+  if (!_dcKey || !Array.isArray(insp) || !Array.isArray(ppl) || !ppl.length) return;
+  if (!propCache || !(propCache.t > 0) || !propCache.map || !Object.keys(propCache.map).length) return;
+  if (Date.now() - _dcSaveT < 60000) return;
+  _dcSaveT = Date.now();
+  const gen = _writeGen, map = propCache.map;
+  setTimeout(() => {
+    if (gen !== _writeGen) { _dcSaveT = 0; return; }
+    let v; try { v = { insp: insp.map(r => _dcLean(r, _DC_INSP)), ppl: ppl.map(r => _dcLean(r, _DC_PPL)), props: _dcPropLean(map) }; } catch (e) { return; }
+    _dcPut("crm", v);
+  }, 1500);
+}
+// A small read painted from the copy at once, then replaced by the server's answer.
+// apply(value, fromCopy, ok): the copy only lands if the server has not answered yet.
+function useDeviceKept(name, action, apply, skip) {
+  useEffect(() => {
+    if (skip) return;
+    let on = true, fresh = false;
+    _dcGet(name).then(c => { if (on && !fresh && c && c.value != null) apply(c.value, true, true); }).catch(() => {});
+    (async () => {
+      let j = null; try { j = await call(action); } catch (e) {}
+      fresh = true; if (!on) return;
+      const ok = !!(j && j.ok);
+      apply(ok ? (j.data == null ? null : j.data) : null, false, ok);
+      if (ok && j.data != null) _dcPut(name, j.data);
+    })();
+    return () => { on = false; };
+  }, []);
+}
+if (typeof window !== "undefined") window.__savviDevice = DC_STATS;
+// A stored session at start-up: ask for the key before anything else queues behind the four slots.
+if (SESSION_TOKEN && _tokLiveLocally(SESSION_TOKEN)) _dcStart();
+
 async function login(pin) {
   const j = await call("login", { pin, deviceId: DEVICE_ID });
   if (j?.ok && j.token) { persistSession(j.token, j.who); return { who: j.who }; }
@@ -219,7 +385,10 @@ async function verifyCode(challengeId, code, remember) {
              : "network";
   return { error: kind, left: j && j.left };
 }
-function logout() { persistSession(null); }
+// Log out. wipe=true is the Log out button: nothing of the CRM stays on the device. Without it (an
+// expired session dropping to the PIN screen) only the key is forgotten, so the copy is unreadable
+// until the same person signs in here again.
+function logout(wipe) { persistSession(null); if (wipe) _dcWipeAll(); }
 
 const melbToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "Australia/Melbourne" });
 // Current hour (0–23) in Melbourne, so greetings/dates follow AEST/AEDT regardless of device time.
@@ -331,6 +500,8 @@ async function loadPropMeta() {
   const map = {};
   try {
     const j = await call("listRecords", { objectSlug: "properties" });
+    // A failed read keeps whatever map we already hold instead of caching an empty one.
+    if (!j || j.ok === false || !Array.isArray(j.data)) return (_propMetaCache && _propMetaCache.map) || map;
     (j?.data || []).forEach(p => {
       const id = p?.id?.record_id; if (!id) return;
       const v = f => p?.values?.[f]?.[0]?.value;
@@ -699,7 +870,7 @@ const Attio = {
     // FAIL CLOSED: this pool feeds bulk texting. If the exclusion list (do-not-contact people +
     // recent purchasers) cannot be loaded, stop here rather than carry on as if nobody were excluded.
     let _excl = new Set();
-    { const ex = await call("getMarketingExclusions"); if (ex?.ok && Array.isArray(ex.ids)) _excl = new Set(ex.ids.map(String)); else throw new Error("exclusions"); }
+    { const ex = await call("getMarketingExclusions"); if (ex?.ok && Array.isArray(ex.ids) && ex.dncOk !== false) _excl = new Set(ex.ids.map(String)); else throw new Error("exclusions"); }
     const byC = {};
     inspData.forEach(insp => {
       const cid = rref(insp, "contact"); if (!cid) return;
@@ -770,8 +941,36 @@ const Attio = {
   // roll-ups (best interest, last activity). Reuses the shared raw-record cache.
   async getCrmIndex() {
     await this.getAllContacts();
-    const insp = _buyerRecCache?.insp || [], ppl = _buyerRecCache?.ppl || [];
+    // A failed read leaves the record cache old or empty. Say so (null) rather than build an index
+    // that looks freshly synced: the caller keeps whatever it is already showing.
+    if (!_buyerRecCache || !(_buyerRecCache.t > 0) || Date.now() - _buyerRecCache.t > 60000) return null;
+    const insp = _buyerRecCache.insp || [], ppl = _buyerRecCache.ppl || [];
     const propMeta = await loadPropMeta();
+    _dcSaveCrm(insp, ppl, _propMetaCache);
+    return this._buildCrmIndex(insp, ppl, propMeta);
+  },
+  // The index straight from the device copy, for the first paint. Null when there is no copy, the
+  // key is not available, or fresh records have already arrived. It also fills the in-memory
+  // caches with t:0, so the instant-paint readers can use them while every time-checked reader
+  // still goes to the server.
+  async getCrmIndexFromCopy() {
+    // One read of the copy per page load. After that the same index is handed back only while
+    // nothing has been saved and no fresh records have landed, so a save is never painted over.
+    if (_dcBoot) return (_dcBoot.ix && _dcBoot.gen === _writeGen && _buyerRecCache && _buyerRecCache.t === 0) ? _dcBoot.ix : null;
+    const mine = _dcBoot = { ix: null, gen: -1 };
+    const startGen = _writeGen;
+    const c = await _dcGet("crm"); const v = c && c.value;
+    if (_dcBoot !== mine) return null;                                   // the sign-in changed while reading
+    if (!v || !Array.isArray(v.ppl) || !v.ppl.length || !Array.isArray(v.insp) || !v.props || typeof v.props !== "object") return null;
+    if (_buyerRecCache || startGen !== _writeGen) return null;           // fresh records are here, or something was saved meanwhile
+    _buyerRecCache = { t: 0, insp: v.insp, ppl: v.ppl };
+    if (!_propMetaCache) _propMetaCache = { t: 0, map: v.props };
+    const ix = this._buildCrmIndex(v.insp, v.ppl, v.props);
+    ix.at = c.at; ix.fromCopy = true;
+    mine.ix = ix; mine.gen = _writeGen;
+    return ix;
+  },
+  _buildCrmIndex(insp, ppl, propMeta) {
     const rid = r => r?.id?.record_id ?? null;
     const rref = (r, f) => r?.values?.[f]?.[0]?.target_record_id ?? null;
     const rval = (r, f) => r?.values?.[f]?.[0]?.value ?? null;
@@ -4751,11 +4950,43 @@ const BM_EXAMPLES = [
 // inspection link ({link} token). Link modes preselect the interested buyers
 // (hot + watching), skip anyone who has already submitted the form, and log the
 // exact text on each buyer (so the card shows "Sent" under the row).
+// The server's do-not-contact list, read fresh each time a bulk sheet opens. The flag that travels
+// with each buyer can be a little old (lists paint from the device copy first, and the lean contact
+// read did not carry the flag at all before 19 Dec 2026), so a bulk send never relies on it alone.
+//   undefined = still checking (sending is held)      Set  = the confirmed list
+//   null      = an older backend that cannot say (fall back to the flags, as before)
+//   "fail"    = could not check (sending is held until it can)
+function useFreshDnc(open){
+  const [st,setSt]=useState(undefined);
+  const [tries,setTries]=useState(0);
+  useEffect(()=>{
+    if(!open){ setSt(undefined); return; }
+    let on=true; setSt(undefined);
+    (async()=>{
+      let ex=null; try{ ex=await call("getMarketingExclusions"); }catch(e){}
+      if(!on) return;
+      if(ex&&ex.ok&&Array.isArray(ex.dncIds)&&ex.dncOk!==false) setSt(new Set(ex.dncIds.map(String)));
+      else if(ex&&ex.ok&&!("dncIds" in ex)&&!("dncOk" in ex)) setSt(null);
+      else setSt("fail");
+    })();
+    return ()=>{on=false;};
+  },[open,tries]);
+  return [st,()=>setTries(n=>n+1)];
+}
+const _dncHit=(b,srv)=>!!(b&&(b.doNotContact||(srv instanceof Set&&b.contactId&&srv.has(String(b.contactId)))));
+function DncHoldNote({ st, onRetry }){
+  if(st!==undefined&&st!=="fail") return null;
+  return <div style={{fontSize:12.5,color:st==="fail"?"#C0392B":BROWN_L,marginBottom:8,textAlign:"center",lineHeight:1.45}}>{st==="fail"?<>Could not check the do-not-contact list, so sending is held. <button onClick={onRetry} style={{background:"none",border:"none",padding:0,color:"inherit",fontWeight:800,cursor:"pointer",fontSize:12.5,fontFamily:"inherit",textDecoration:"underline"}}>Try again</button></>:"Checking the do-not-contact list…"}</div>;
+}
+
 function BulkTextSheet({ open, onClose, buyers:_buyersRaw, agentName, label, address, suburb, isAuction, onLogNote, templates=true }){
   // Do-not-contact: this is a BULK path, so flagged people are excluded from the pool entirely
   // (1:1 sends from a buyer's card are untouched). Count is surfaced so the agent sees who's held back.
-  const dncExcluded=(_buyersRaw||[]).filter(b=>b&&b.doNotContact);
-  const buyers=(_buyersRaw||[]).filter(b=>!(b&&b.doNotContact));
+  // The pool is checked against the server's own list as well as each buyer's flag (useFreshDnc).
+  const [dncSrv,dncRetry]=useFreshDnc(open);
+  const dncHold=dncSrv===undefined||dncSrv==="fail";
+  const dncExcluded=(_buyersRaw||[]).filter(b=>_dncHit(b,dncSrv));
+  const buyers=(_buyersRaw||[]).filter(b=>b&&!_dncHit(b,dncSrv));
   const [mode,setMode]=useState("custom");
   const [msg,setMsg]=useState("");
   const [sel,setSel]=useState({});
@@ -4796,9 +5027,9 @@ function BulkTextSheet({ open, onClose, buyers:_buyersRaw, agentName, label, add
   const insertToken=(tok)=>{ const el=msgRef.current; if(!el){setMsg(m=>m+tok);return;} const a=el.selectionStart??msg.length,b=el.selectionEnd??msg.length; setMsg(msg.slice(0,a)+tok+msg.slice(b)); setTimeout(()=>{el.focus();el.selectionStart=el.selectionEnd=a+tok.length;},0); };
   const render=(tmpl,b)=>personalize(tmpl,b).replace(/\{\s*link\s*\}/gi, isLink?formLinkUrl(mode,b._attioInspectionId,agentName):"");
   const missingLink=isLink&&!/\{\s*link\s*\}/i.test(msg);
-  const blocked=sending||!selected.length||!msg.trim()||missingLink;
+  const blocked=sending||!selected.length||!msg.trim()||missingLink||dncHold;
   const send=async()=>{ if(blocked)return; setSending(true); setDone(null); let ok=0,fail=0; setProgress({done:0,total:selected.length});
-    for(let i=0;i<selected.length;i++){ const b=selected[i]; const sent=render(msg,b); try{ const r=await MM.sendMessage({toPhone:b.mobile,message:sent,agent:agentName}); if(r&&r.ok){ok++; onLogNote&&onLogNote(b,sent,mode);} else fail++; }catch{fail++;} setProgress({done:i+1,total:selected.length}); }
+    for(let i=0;i<selected.length;i++){ const b=selected[i]; if(_dncHit(b,dncSrv)){ setProgress({done:i+1,total:selected.length}); continue; } const sent=render(msg,b); try{ const r=await MM.sendMessage({toPhone:b.mobile,message:sent,agent:agentName}); if(r&&r.ok){ok++; onLogNote&&onLogNote(b,sent,mode);} else fail++; }catch{fail++;} setProgress({done:i+1,total:selected.length}); }
     setSending(false); setDone({ok,fail}); setProgress(null); };
   if(!open) return null;
   const pb=selected[0]||sendable[0]||{name:"there",_attioInspectionId:"xxxxxxxxxxxxx"};
@@ -4856,6 +5087,7 @@ function BulkTextSheet({ open, onClose, buyers:_buyersRaw, agentName, label, add
         </div>
         <div style={{padding:"8px 16px calc(12px + env(safe-area-inset-bottom,0px))",borderTop:`1px solid ${SAND_D}`}}>
           {progress&&<div style={{fontSize:12.5,color:BROWN_L,marginBottom:8,textAlign:"center"}}>Sending… {progress.done}/{progress.total}</div>}
+          <DncHoldNote st={dncSrv} onRetry={dncRetry}/>
           <button onClick={()=>{ if(blocked)return; if(confirm){setConfirm(false);send();} else setConfirm(true); }} disabled={blocked} style={{width:"100%",padding:"15px",borderRadius:12,border:"none",background:blocked?SAND_D:(confirm?"#C0392B":BLUE_D),color:"#fff",fontSize:15,fontWeight:800,cursor:blocked?"default":"pointer"}}>{sending?"Sending…":confirm?`Tap again to send to ${selected.length} buyer${selected.length===1?"":"s"}`:`Send ${what?what+" to ":"to "}${selected.length} buyer${selected.length===1?"":"s"}`}</button>
           {confirm&&!sending&&<button onClick={()=>setConfirm(false)} style={{width:"100%",marginTop:8,padding:"10px",borderRadius:10,border:"none",background:"transparent",color:BROWN_L,fontSize:13,fontWeight:700,cursor:"pointer"}}>Cancel</button>}
         </div>
@@ -4871,8 +5103,11 @@ function BulkTextSheet({ open, onClose, buyers:_buyersRaw, agentName, label, add
    ════════════════════════════════════════════ */
 function EmailBuyersSheet({ open, onClose, buyers:_buyersRaw, agentName, label, address, suburb, onLogNote }){
   // Do-not-contact: bulk path, so flagged people are excluded from the pool (1:1 card sends are untouched).
-  const dncExcluded=(_buyersRaw||[]).filter(b=>b&&b.doNotContact);
-  const buyers=(_buyersRaw||[]).filter(b=>!(b&&b.doNotContact));
+  // Checked against the server's own list as well as each buyer's flag (useFreshDnc).
+  const [dncSrv,dncRetry]=useFreshDnc(open);
+  const dncHold=dncSrv===undefined||dncSrv==="fail";
+  const dncExcluded=(_buyersRaw||[]).filter(b=>_dncHit(b,dncSrv));
+  const buyers=(_buyersRaw||[]).filter(b=>b&&!_dncHit(b,dncSrv));
   const sig=smsSig(agentName);
   const first=sig.split(" ")[0];
   const shortAddr=streetLine(address,suburb)||String(address||"the property").split(",")[0];
@@ -4955,7 +5190,8 @@ function EmailBuyersSheet({ open, onClose, buyers:_buyersRaw, agentName, label, 
         </div>
         <div style={{padding:"8px 16px calc(12px + env(safe-area-inset-bottom,0px))",borderTop:`1px solid ${SAND_D}`}}>
           {openedCount>0&&<div style={{fontSize:12.5,color:BROWN_L,marginBottom:8,textAlign:"center"}}>{openedCount} of {selected.length} opened in Outlook</div>}
-          <button disabled={!subject.trim()||!body.trim()||!nextBuyer} onClick={()=>nextBuyer&&openFor(nextBuyer)} style={{width:"100%",padding:"15px",borderRadius:12,border:"none",background:(!subject.trim()||!body.trim()||!nextBuyer)?SAND_D:BLUE_D,color:"#fff",fontSize:15,fontWeight:800,cursor:nextBuyer?"pointer":"default"}}>{nextBuyer?`${openedCount>0?"Next":"Open"} ${fn(nextBuyer)}’s email in Outlook →`:"All opened"}</button>
+          <DncHoldNote st={dncSrv} onRetry={dncRetry}/>
+          <button disabled={!subject.trim()||!body.trim()||!nextBuyer||dncHold} onClick={()=>nextBuyer&&!dncHold&&openFor(nextBuyer)} style={{width:"100%",padding:"15px",borderRadius:12,border:"none",background:(!subject.trim()||!body.trim()||!nextBuyer||dncHold)?SAND_D:BLUE_D,color:"#fff",fontSize:15,fontWeight:800,cursor:(nextBuyer&&!dncHold)?"pointer":"default"}}>{nextBuyer?`${openedCount>0?"Next":"Open"} ${fn(nextBuyer)}’s email in Outlook →`:"All opened"}</button>
           <div style={{fontSize:11.5,color:BROWN_L,marginTop:8,textAlign:"center",lineHeight:1.4}}>Opens one personalised draft at a time. Send it in Outlook, then come back and open the next.</div>
         </div></>}
     </div>
@@ -5040,16 +5276,22 @@ function BuyerMatch({ propIndex, agentName, initialQuery = "", autoRun = false, 
 
   const send = async () => {
     if (sending || !selected.length || !msg.trim()) return;
-    setSending(true); setDone(null);
-    let ok = 0, fail = 0; const total = selected.length;
+    setSending(true); setDone(null); setErr("");
+    // The match may have been run a while ago, so read the exclusion list again at the moment of
+    // sending. FAIL CLOSED: if it cannot be read, nothing is sent.
+    let excl = null;
+    try { const ex = await call("getMarketingExclusions"); if (ex?.ok && Array.isArray(ex.ids) && ex.dncOk !== false) excl = new Set(ex.ids.map(String)); } catch (e) {}
+    if (!excl) { setSending(false); setErr("The do-not-contact list could not be checked, so nothing was sent. Try again in a moment."); return; }
+    let ok = 0, fail = 0, held = 0; const total = selected.length;
     setProgress({ done: 0, total });
     for (let i = 0; i < selected.length; i++) {
       const b = selected[i];
+      if (excl.has(String(b.contactId || b.id))) { held++; setProgress({ done: i + 1, total }); continue; }
       try { const r = await MM.sendMessage({ toPhone: b.mobile, message: personalize(msg, b), agent: agentName }); if (r.ok) ok++; else fail++; }
       catch { fail++; }
       setProgress({ done: i + 1, total });
     }
-    setSending(false); setDone({ ok, fail }); setProgress(null);
+    setSending(false); setDone({ ok, fail, held }); setProgress(null);
   };
 
   const previewBuyer = selected[0] || (matches || [])[0] || { name: "Sarah Chen" };
@@ -5118,7 +5360,7 @@ function BuyerMatch({ propIndex, agentName, initialQuery = "", autoRun = false, 
           <div className="bm-prev">{preview}</div>
 
           {done && <div style={{ marginTop:12, background:GRN_BG, border:"1px solid #A9DFBF", borderRadius:11, padding:"11px 13px", fontSize:13, color:GRN, fontWeight:600 }}>
-            ✅ Sent to {done.ok} buyer{done.ok!==1?"s":""}{done.fail?` · ${done.fail} failed`:""}.
+            ✅ Sent to {done.ok} buyer{done.ok!==1?"s":""}{done.fail?` · ${done.fail} failed`:""}{done.held?` · ${done.held} held back (now excluded from marketing texts)`:""}.
           </div>}
 
           {!done
@@ -8422,10 +8664,15 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
   const [asstSeen,setAsstSeen]=useState(mtab==="assistant");               // the chat mounts on first visit, then stays (a reply can finish in the background)
   useEffect(()=>{ if(mtab==="assistant") setAsstSeen(true); },[mtab]);
 
-  useEffect(()=>{ if(demoData) return; if(import.meta.env.DEV && (window.location.hash||"").startsWith("#mob")){ setTdata(DEMO_TARGETS); return; } let on=true; (async()=>{ try{ const j=await call("getTargets"); if(on) setTdata(j&&j.ok?(j.data||null):null); }catch(e){ if(on) setTdata(null); } })(); return ()=>{on=false;}; },[]);
-  useEffect(()=>{ if(demoData) return; let on=true; (async()=>{ try{ const j=await call("getExchangedContracts"); if(on&&j&&j.ok&&Array.isArray(j.data)) setExch(j.data); }catch(e){} })(); return ()=>{on=false;}; },[]);
+  const _devMob=import.meta.env.DEV && (window.location.hash||"").startsWith("#mob");
+  useEffect(()=>{ if(!demoData&&_devMob) setTdata(DEMO_TARGETS); },[]);
+  // Targets and exchanged contracts paint from the device copy at once, then take the server's answer.
+  useDeviceKept("targets","getTargets",(v,fromCopy,ok)=>{ if(fromCopy) setTdata(t=>t===undefined?v:t); else if(ok) setTdata(v||null); else setTdata(t=>t===undefined?null:t); },!!demoData||_devMob);
+  useDeviceKept("exch","getExchangedContracts",(v)=>{ if(Array.isArray(v)) setExch(v); },!!demoData);
   const loadIndex=useCallback(async(force)=>{ if(demoData||indexing) return; if(!force&&index&&Date.now()-indexAt<60*1000) return; setIndexing(true); try{ const ix=await Attio.getCrmIndex(); if(ix){ setIndex(ix); setIndexAt(Date.now()); } }catch(e){} setIndexing(false); },[index,indexAt,indexing,demoData]);
   useEffect(()=>{ loadIndex(false); },[]);
+  /* First paint from the device copy while the fresh read above is on its way. It only lands if nothing fresher is showing. */
+  useEffect(()=>{ if(demoData) return; let on=true; Attio.getCrmIndexFromCopy().then(ix=>{ if(on&&ix){ setIndex(cur=>cur||ix); setIndexAt(a=>a||ix.at); } }).catch(()=>{}); return ()=>{on=false;}; },[]);
   useVisiblePoll(()=>loadIndex(true),90000,[loadIndex]);
   useEffect(()=>{ const vis=()=>{ if(document.visibilityState==="visible") loadIndex(true); }; document.addEventListener("visibilitychange",vis); window.addEventListener("focus",vis); return ()=>{ document.removeEventListener("visibilitychange",vis); window.removeEventListener("focus",vis); }; },[loadIndex]);
 
@@ -8675,14 +8922,17 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
   const [gciBasis,setGciBasis]=useState("written");
   // Today-band scope (Team / per agent). Same default as the chart: Luke sees the team, others see themselves.
   const [todayScope,setTodayScope]=useState(()=> (agentName && agentName!=="Luke" && SV_AGENT_CODE[agentName]) ? SV_AGENT_CODE[agentName] : "team");
-  useEffect(()=>{ let on=true; (async()=>{ try{ const j=await call("getTargets"); if(on) setTdata(j&&j.ok?(j.data||null):null); }catch(e){ if(on) setTdata(null); } })(); return ()=>{on=false;}; },[]);
+  // Targets paint from the device copy at once, then take the server's answer.
+  useDeviceKept("targets","getTargets",(v,fromCopy,ok)=>{ if(fromCopy) setTdata(t=>t===undefined?v:t); else if(ok) setTdata(v||null); else setTdata(t=>t===undefined?null:t); });
   // Properties whose Contract of Sale is executed in the app (DocuSeal) = exchanged; the feed
   // shows "Contracts exchanged" and drops the stale offer/contract chatter for them.
   const [exch,setExch]=useState([]);
-  useEffect(()=>{ let on=true; (async()=>{ try{ const j=await call("getExchangedContracts"); if(on&&j&&j.ok&&Array.isArray(j.data)) setExch(j.data); }catch(e){} })(); return ()=>{on=false;}; },[]);
+  useDeviceKept("exch","getExchangedContracts",(v)=>{ if(Array.isArray(v)) setExch(v); });
 
   const loadIndex=useCallback(async(force)=>{ if(indexing) return; if(!force&&index&&Date.now()-indexAt<60*1000) return; setIndexing(true); try{ const ix=await Attio.getCrmIndex(); if(ix) { setIndex(ix); setIndexAt(Date.now()); } }catch(e){} setIndexing(false); },[index,indexAt,indexing]);
   useEffect(()=>{ loadIndex(false); },[]);
+  /* First paint from the device copy while the fresh read above is on its way. It only lands if nothing fresher is showing. */
+  useEffect(()=>{ let on=true; Attio.getCrmIndexFromCopy().then(ix=>{ if(on&&ix){ setIndex(cur=>cur||ix); setIndexAt(a=>a||ix.at); } }).catch(()=>{}); return ()=>{on=false;}; },[]);
   // Rolling live feed: re-read the whole CRM every 90s (the 60s record cache throttles the
   // actual network hit) so contract opens surface within a minute or two of happening.
   useVisiblePoll(()=>{ loadIndex(true); if(sel&&crm.refreshBuyers) crm.refreshBuyers(); },90000,[sel,loadIndex,crm.refreshBuyers]);
@@ -12790,11 +13040,11 @@ export default function App(){
     {!isDesktop&&mcrmMounted&&<style>{SV_CSS}</style>}
     {!isDesktop&&mcrmMounted&&<style>{SV_CRM_SKIN}</style>}
 
-    {isDesktop&&<DesktopCRM agentName={agentName} opens={visibleOpens} openDays={openDays} opensByDay={opensByDay} opensStale={opensStale} allListings={allListings} listingsOnly={listingsOnly} propIndex={propIndex} onOpenContact={openContact} onLogout={()=>{logout();setAgentName("");}} searchLoadingId={searchLoadingId} crm={crm}/>}
+    {isDesktop&&<DesktopCRM agentName={agentName} opens={visibleOpens} openDays={openDays} opensByDay={opensByDay} opensStale={opensStale} allListings={allListings} listingsOnly={listingsOnly} propIndex={propIndex} onOpenContact={openContact} onLogout={()=>{logout(true);setAgentName("");}} searchLoadingId={searchLoadingId} crm={crm}/>}
 
     {/* Mobile CRM shell (Today/To-do/Contacts/More/Targets), hidden while Opens (the field flow) is active */}
     {!isDesktop&&mcrmMounted&&<div className="svm-host" style={{display:(mtab==="opens"||(mtab==="listings"&&screen==="open"))?"none":"block"}}>
-      <MobileShell agentName={agentName} opens={visibleOpens} allListings={allListings} propIndex={propIndex} onOpenContact={openContact} onLogout={()=>{logout();setAgentName("");}} crm={crm} mtab={mtab} setMtab={setMtab} searchLoadingId={searchLoadingId}/>
+      <MobileShell agentName={agentName} opens={visibleOpens} allListings={allListings} propIndex={propIndex} onOpenContact={openContact} onLogout={()=>{logout(true);setAgentName("");}} crm={crm} mtab={mtab} setMtab={setMtab} searchLoadingId={searchLoadingId}/>
     </div>}
     {!isDesktop&&<MobileTabBar mtab={mtab} setMtab={(k)=>{ setScreen("home"); setMtab(k); }}/>}
 
