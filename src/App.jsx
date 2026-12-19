@@ -1192,6 +1192,8 @@ function toE164AU(raw) {
 // short or mistyped numbers are refused HERE, before anything is sent, so the app can say so.
 const smsNumberOk = raw => { const d = toE164AU(raw); return /^\+614\d{8}$/.test(d) || /^\+(?!61)\d{8,15}$/.test(d); };
 const emailOk = e => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e || "").trim());
+// Names for a "these did not go through" line: the first six, then how many more.
+function svNameList(names){ const a=(names||[]).filter(Boolean); if(!a.length) return "see the list"; return a.slice(0,6).join(", ")+(a.length>6?` and ${a.length-6} more`:""); }
 // Why a send failed, in plain words. A timeout is ambiguous: the server may still have sent it.
 const sendWhy = e => e === "timeout" ? "The server did not answer in time, so it may or may not have gone. Check before sending again."
   : e === "bad_mobile" ? "That mobile number does not look right. Fix it on the buyer and try again."
@@ -5078,9 +5080,9 @@ function BulkTextSheet({ open, onClose, buyers:_buyersRaw, agentName, label, add
   const render=(tmpl,b)=>personalize(tmpl,b).replace(/\{\s*link\s*\}/gi, isLink?formLinkUrl(mode,b._attioInspectionId,agentName):"");
   const missingLink=isLink&&!/\{\s*link\s*\}/i.test(msg);
   const blocked=sending||!selected.length||!msg.trim()||missingLink||dncHold;
-  const send=async()=>{ if(blocked)return; setSending(true); setDone(null); let ok=0,fail=0; setProgress({done:0,total:selected.length});
-    for(let i=0;i<selected.length;i++){ const b=selected[i]; if(_dncHit(b,dncSrv)){ setProgress({done:i+1,total:selected.length}); continue; } const sent=render(msg,b); try{ const r=await MM.sendMessage({toPhone:b.mobile,message:sent,agent:agentName}); if(r&&r.ok){ok++; onLogNote&&onLogNote(b,sent,mode);} else fail++; }catch{fail++;} setProgress({done:i+1,total:selected.length}); }
-    setSending(false); setDone({ok,fail}); setProgress(null); };
+  const send=async()=>{ if(blocked)return; setSending(true); setDone(null); let ok=0,fail=0,held=0; const failed=[]; setProgress({done:0,total:selected.length});
+    for(let i=0;i<selected.length;i++){ const b=selected[i]; if(_dncHit(b,dncSrv)){ held++; setProgress({done:i+1,total:selected.length}); continue; } const sent=render(msg,b); const _miss=()=>{ fail++; failed.push(b.name||b.mobile||"a buyer"); }; try{ const r=await MM.sendMessage({toPhone:b.mobile,message:sent,agent:agentName}); if(r&&r.ok){ok++; onLogNote&&onLogNote(b,sent,mode);} else _miss(); }catch{ _miss(); } setProgress({done:i+1,total:selected.length}); }
+    setSending(false); setDone({ok,fail,held,failed}); setProgress(null); };
   if(!open) return null;
   const pb=selected[0]||sendable[0]||{name:"there",_attioInspectionId:"xxxxxxxxxxxxx"};
   const preview=render(msg||"Hi {first_name}, …", pb);
@@ -5102,7 +5104,7 @@ function BulkTextSheet({ open, onClose, buyers:_buyersRaw, agentName, label, add
             <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke={done.fail?"#C0392B":GRN} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
           </div>
           <div style={{fontSize:20,fontWeight:800,color:ESPRESSO,fontFamily:"var(--font-display)"}}>Sent to {done.ok} buyer{done.ok!==1?"s":""}</div>
-          <div style={{fontSize:13,color:BROWN_L,marginTop:6,lineHeight:1.5,maxWidth:300}}>{done.fail?`${done.fail} didn't go through. Check their mobile and try those again.`:`Your message is on its way${what?` with the ${what}`:""}, and it's logged on each buyer's card.`}</div>
+          <div style={{fontSize:13,color:BROWN_L,marginTop:6,lineHeight:1.5,maxWidth:300}}>{done.fail?`${done.fail} didn't go through: ${svNameList(done.failed)}. Check their mobile and try those again.`:`Your message is on its way${what?` with the ${what}`:""}, and it's logged on each buyer's card.`}{done.held?` ${done.held} held back (marked do not contact).`:""}</div>
           <button className="btn-dark" style={{marginTop:22,width:"100%",maxWidth:260}} onClick={onClose}>Done</button>
         </div>
       : <>
@@ -5332,16 +5334,17 @@ function BuyerMatch({ propIndex, agentName, initialQuery = "", autoRun = false, 
     let excl = null;
     try { const ex = await call("getMarketingExclusions"); if (ex?.ok && Array.isArray(ex.ids) && ex.dncOk !== false) excl = new Set(ex.ids.map(String)); } catch (e) {}
     if (!excl) { setSending(false); setErr("The do-not-contact list could not be checked, so nothing was sent. Try again in a moment."); return; }
-    let ok = 0, fail = 0, held = 0; const total = selected.length;
+    let ok = 0, fail = 0, held = 0; const failed = []; const total = selected.length;
     setProgress({ done: 0, total });
     for (let i = 0; i < selected.length; i++) {
       const b = selected[i];
       if (excl.has(String(b.contactId || b.id))) { held++; setProgress({ done: i + 1, total }); continue; }
-      try { const r = await MM.sendMessage({ toPhone: b.mobile, message: personalize(msg, b), agent: agentName }); if (r.ok) ok++; else fail++; }
-      catch { fail++; }
+      const _miss = () => { fail++; failed.push(b.name || b.mobile || "a buyer"); };
+      try { const r = await MM.sendMessage({ toPhone: b.mobile, message: personalize(msg, b), agent: agentName }); if (r && r.ok) ok++; else _miss(); }
+      catch { _miss(); }
       setProgress({ done: i + 1, total });
     }
-    setSending(false); setDone({ ok, fail, held }); setProgress(null);
+    setSending(false); setDone({ ok, fail, held, failed }); setProgress(null);
   };
 
   const previewBuyer = selected[0] || (matches || [])[0] || { name: "Sarah Chen" };
@@ -5410,7 +5413,7 @@ function BuyerMatch({ propIndex, agentName, initialQuery = "", autoRun = false, 
           <div className="bm-prev">{preview}</div>
 
           {done && <div style={{ marginTop:12, background:GRN_BG, border:"1px solid #A9DFBF", borderRadius:11, padding:"11px 13px", fontSize:13, color:GRN, fontWeight:600 }}>
-            ✅ Sent to {done.ok} buyer{done.ok!==1?"s":""}{done.fail?` · ${done.fail} failed`:""}{done.held?` · ${done.held} held back (now excluded from marketing texts)`:""}.
+            ✅ Sent to {done.ok} buyer{done.ok!==1?"s":""}{done.fail?` · ${done.fail} did not go through (${svNameList(done.failed)})`:""}{done.held?` · ${done.held} held back (now excluded from marketing texts)`:""}.
           </div>}
 
           {!done
