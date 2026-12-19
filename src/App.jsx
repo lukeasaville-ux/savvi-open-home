@@ -11,7 +11,7 @@ import "@fontsource-variable/inter";   // the chat's typeface, served from the a
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v222-contact-record";
+const BUILD = "v223-saving-window";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -2313,12 +2313,19 @@ function AddSheet({open,onClose,openHome,onSave,onReconcile,agentName,propContac
         // the fact that they had an inspection and the date and time").
         const inspText=`Attended inspection ${openWhen(openHome)||""}${openWhen(openHome)?", ":""}${streetLine(openHome?.address,openHome?.suburb)||"the property"}`;
         const inspNote=`${enqTs}\t${agentFull}\t${inspText}`;
-        onReconcile&&onReconcile(pid,tempId,{id:inspectionId,contactId,_attioInspectionId:inspectionId,_pending:false,...(isEnq?{}:{notes:[{id:"n0",ts:enqTs,agent:agentFull,text:inspText}]})});
+        // The agent may have added a note or set an interest level while this was saving: reconcile hands
+        // those back (already kept on screen) and they go in with the first save below.
+        const extra=(onReconcile&&onReconcile(pid,tempId,{id:inspectionId,contactId,_attioInspectionId:inspectionId,_pending:false,...(isEnq?{}:{notes:[{id:"n0",ts:enqTs,agent:agentFull,text:inspText}]})}))||{};
+        const lateLines=Array.isArray(extra.lines)?extra.lines:[];
+        const late=lateLines.length>0||!!extra.interest;
+        const firstSave=first=>Attio.updateInspection(inspectionId,{notes:[first,...lateLines].join("\n---\n"),...(extra.interest?{interest:extra.interest}:{})})
+          .then(ok=>{ if(!ok&&late&&extra.fail) extra.fail(); return ok; }).catch(()=>{ if(late&&extra.fail) extra.fail(); return false; });
         if(isEnq){
-          Attio.updateInspection(inspectionId,{notes:`${enqTs}\t${agentFull}\t${enqNote}`}).catch(()=>{});
+          firstSave(`${enqTs}\t${agentFull}\t${enqNote}`);
           return; // no welcome SMS for an enquiry, they haven't been through the property
         }
-        Attio.updateInspection(inspectionId,{notes:inspNote}).catch(()=>{});
+        const saving=firstSave(inspNote);
+        if(late) await saving;   /* the agent's own words are in this save: let it land before the welcome text writes its note */
         // Welcome SMS, first inspection of this property only.
         const alreadyInspected=(propContactIds||[]).includes(contactId);
         if(mob && !alreadyInspected){
@@ -12820,7 +12827,17 @@ export default function App(){
   // All mutations take explicit propId, no stale closure risk
   const updateInterest=useCallback((pid,id,val)=>{
     if(!pid)return;
-    const _was=((buyersRef.current[pid]||[]).find(b=>b.id===id)||(propBuyersRef.current[pid]||[]).find(b=>b.id===id)||{}).interest;
+    const _row=(buyersRef.current[pid]||[]).find(b=>b.id===id)||(propBuyersRef.current[pid]||[]).find(b=>b.id===id)||{};
+    const _was=_row.interest;
+    /* Still saving (registered a moment ago): keep the level on screen; the registration sends it once the visit record exists. */
+    const _waiting=!isDemo&&!_row._attioInspectionId&&!!_row._pending&&!_row._error;
+    if(_waiting){
+      const later=b=>b.id===id?{...b,interest:val,_interestLater:true}:b;
+      setBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(later);return u;});
+      setPropBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(later);return u;});
+      setActive(p=>p?.id===id?{...p,interest:val}:p);
+      return;
+    }
     setBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(b=>b.id===id?{...b,interest:val}:b);return u;});
     // Also update propBuyers, the listing's buyer list reads from this, so without it the
     // interest change didn't show on the property until a full reload (Luke's live-update bug).
@@ -12996,7 +13013,13 @@ export default function App(){
   const addNote=useCallback((pid,id,text)=>{
     if(!pid)return;
     const agentFull=AGENT_FULL[agentName]||agentName||"";
-    const note={id:"n"+Date.now(),text,ts:new Date().toISOString(),agent:agentFull};
+    // A buyer registered a moment ago may still be saving, with no visit record to write to yet. Their
+    // note is kept on screen, flagged, and sent by the registration itself as soon as the record exists
+    // (see reconcileBuyer). Until 19 Dec 2026 it was shown, never sent, and wiped when the save landed.
+    const row0=(buyersRef.current[pid]||[]).find(b=>b.id===id)||(propBuyersRef.current[pid]||[]).find(b=>b.id===id);
+    const noRecord=!isDemo&&!!row0&&!row0._attioInspectionId;
+    if(noRecord&&(row0._error||!row0._pending)){ setSaveFail(`${row0.name||"This buyer"} was not saved, so this note was not kept: "${String(text).slice(0,200)}". Add them again, then add the note.`); return; }
+    const note={id:"n"+Date.now(),text,ts:new Date().toISOString(),agent:agentFull,...(noRecord?{_unsent:true}:{})};
     setBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(b=>b.id===id?{...b,notes:[...(b.notes||[]),note]}:b);return u;});
     setPropBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(b=>b.id===id?{...b,notes:[...(b.notes||[]),note]}:b);return u;});
     setActive(p=>p?.id===id?{...p,notes:[...(p.notes||[]),note]}:p);
@@ -13198,7 +13221,7 @@ export default function App(){
     if(contactId){
       const brief="[Buyer brief] Budget "+(g.budgetLow||"?")+" - "+(g.budgetHigh||"?")+". Areas: "+((g.suburbs||[]).join(", ")||"?")+". "+(g.beds||"?")+" bed. "+(g.requirements||"")+(g.questions?(" | Asked: "+g.questions):"");
       try{ const ins=await Attio.createInspection({contactId,interest:"watching",agent:agentName}); if(ins&&ins.ok&&ins.id){ genInspId=ins.id; Attio.updateInspection(ins.id,{notes:fmtDateTime()+"\t"+(agentName||"Savvi")+"\t"+brief}).catch(()=>{}); } }catch(e){}
-      done.push("Saved "+(g.name||"the buyer")+" with their brief");
+      done.push(genInspId?("Saved "+(g.name||"the buyer")+" with their brief"):("⚠️ Saved "+(g.name||"the buyer")+" as a contact, but their brief did not save. Add it as a note."));
     } else { done.push("⚠️ Couldn't save the buyer, add a name and a mobile or email"); }
     const reply=(g.reply||"").trim();
     if(reply){
@@ -13216,11 +13239,32 @@ export default function App(){
   // Patch an optimistically-added buyer once its Attio write finishes (real ids), or
   // flag it if the write failed, keyed by the temp id used at registration.
   const reconcileBuyer=useCallback((pid,tempId,patch)=>{
-    if(!pid)return;
-    setBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(b=>b.id===tempId?{...b,...patch}:b);return u;});
-    setPropBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(b=>b.id===tempId?{...b,...patch}:b);return u;}); // enquiries live here
-    setActive(p=>p?.id===tempId?{...p,...patch}:p);
-    setLastAdded(la=>la&&la.id===tempId?{...la,...patch}:la);
+    if(!pid)return null;
+    // Whatever the agent did to this buyer while the registration was still saving (a note, an interest
+    // level) has been waiting for the visit record. Keep it on screen and hand it back to the
+    // registration, which writes it with its own first save.
+    const row=(buyersRef.current[pid]||[]).find(b=>b.id===tempId)||(propBuyersRef.current[pid]||[]).find(b=>b.id===tempId);
+    const saved=!!(patch&&patch._attioInspectionId);
+    const waiting=row?(row.notes||[]).filter(n=>n&&n._unsent):[];
+    const said=waiting.map(n=>n.text).join(" / ").slice(0,200);
+    const who=(row&&row.name)||"this buyer";
+    if(!saved){
+      if(patch&&patch._error&&waiting.length) setSaveFail(`${who} was not saved, so the note you added was not kept either: "${said}". Add them again, then add the note.`);
+    }
+    const laterInterest=(saved&&row&&row._interestLater&&row.interest)?row.interest:"";
+    let p2=patch;
+    if(saved&&row&&(waiting.length||row._interestLater)){
+      const clean=waiting.map(n=>{ const c={...n}; delete c._unsent; return c; });
+      p2={...patch,_interestLater:false,notes:[...(patch.notes||(row.notes||[]).filter(n=>!(n&&n._unsent))),...clean]};
+    }
+    setBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(b=>b.id===tempId?{...b,...p2}:b);return u;});
+    setPropBuyers(p=>{const u={...p};u[pid]=(u[pid]||[]).map(b=>b.id===tempId?{...b,...p2}:b);return u;}); // enquiries live here
+    setActive(p=>p?.id===tempId?{...p,...p2}:p);
+    setLastAdded(la=>la&&la.id===tempId?{...la,...p2}:la);
+    if(!saved) return null;
+    const enc=n=>(n.ts&&/^\d{4}-/.test(n.ts))?`${n.ts}\t${n.agent||""}\t${n.text}`:n.text;
+    return { lines:waiting.map(enc), interest:laterInterest,
+      fail:()=>setSaveFail(waiting.length?`A note you added to ${who} while they were still saving did not reach the CRM: "${said}". Add it again.`:`The interest level you set for ${who} while they were still saving did not reach the CRM. Set it again.`) };
   },[]);
 
   // (Declared before the PinScreen early return: hooks must run on every render.)
