@@ -6421,7 +6421,7 @@ function SvTodo({agent,index,indexing,suggestions,onOpenContact}){
         <label>Follow-up<input type="date" value={cf.date} min={_today} onChange={e=>setCf({...cf,date:e.target.value})}/></label>
       </div>
       <label className="full">Note<textarea value={cf.note} onChange={e=>setCf({...cf,note:e.target.value})} placeholder="Summary of the conversation (saved on their record)"/></label>
-      {crmErr&&<div className="sv-note" role="alert" style={{color:"#B3421F",padding:"2px 0 8px"}}><b>Not saved.</b> {crmErr}</div>}
+      {crmErr&&<div className="sv-note" role="alert" style={{color:"#B3421F",padding:"2px 0 8px"}}><b>{/^Everything is saved/.test(crmErr)?"One more step.":"Not saved."}</b> {crmErr}</div>}
       <div className="row"><button className="pri" disabled={cSaving||!cf.name.trim()||!cf.mobile.trim()} onClick={()=>saveCrm(x)}>{cSaving?"Adding…":"Add to CRM"}</button><button className="sec" onClick={()=>setCrmId(null)}>Cancel</button></div>
     </div>}
     </Fragment>
