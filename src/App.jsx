@@ -2732,6 +2732,9 @@ function OpenListingInfo({ openHome, onContractUploaded }){
 const SOLDISH = ["sold","settled","sold pending settlement","under offer"];
 const isSoldish = oh => SOLDISH.includes(String(oh?.statusText||"").toLowerCase().trim());
 const isExchanged = oh => ["sold","settled","sold pending settlement"].includes(String(oh?.statusText||"").toLowerCase().trim());
+// The same check under a name the desktop screen can use: that component has its own isExchanged(address,
+// suburb), which hid this one, so a sold listing opened on Buyers and still offered "Matching buyers".
+const svSoldListing = isExchanged;
 
 // Always compose to a purchaser in Outlook web (Luke works out of Outlook, not the default mail app).
 const outlookHref=(email,subject)=>`https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(email||"")}${subject?`&subject=${encodeURIComponent(subject)}`:""}`;
@@ -8953,7 +8956,7 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
   const [cq,setCq]=useState(""); const [cf,setCf]=useState("all"); const [csort,setCsort]=useState({k:"last",d:-1}); const [csel,setCsel]=useState({}); const [chl,setChl]=useState(-1);
   const [cbulk,setCbulk]=useState(false); const [showDupes,setShowDupes]=useState(false); const [showInfo,setShowInfo]=useState(false);
   const [wsTab,setWsTab]=useState("buyers");  // within a listing: "sale" | "buyers". Sold listings open on Sale details.
-  useEffect(()=>{ setWsTab(isExchanged(sel)?"sale":"buyers"); },[sel&&sel.id,sel&&sel.statusText]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(()=>{ setWsTab(svSoldListing(sel)?"sale":"buyers"); },[sel&&sel.id,sel&&sel.statusText]); // eslint-disable-line react-hooks/exhaustive-deps
   const [oq,setOq]=useState(""); const [of,setOf]=useState("all");
   // Inbox: which Savvi mailbox, the recent messages, the one being read.
   const [mbox,setMbox]=useState(()=>{ const k=String(agentName||"luke").toLowerCase().split(" ")[0]; return ["luke","sam","madeline"].includes(k)?k:"luke"; });
@@ -9106,7 +9109,7 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
           <button className="crm-btn" disabled={!propAll.some(b=>b.email)} onClick={()=>emailBuyers(propReal)}>Email buyers</button>
           {oh.contractUrl?<button className="crm-btn" onClick={()=>crm.openQuickContract(oh)}>Send contract</button>:<ContractUpload compact label="Add contract PDF" propertyId={oh.propertyId} onUploaded={crm.applyContractUrl}/>}
           <button className="crm-btn" onClick={()=>{ setReportMode(true); if(!tRows.some(b=>wsel[b.id])){ const s={}; tRows.forEach(b=>{s[b.id]=true;}); setWsel(s); } if(crm.refreshBuyers) crm.refreshBuyers(); }}>Vendor report</button>
-          {!isExchanged(oh)&&<button className="crm-btn" onClick={()=>crm.setShowMatch(true)}>Matching buyers</button>}
+          {!svSoldListing(oh)&&<button className="crm-btn" onClick={()=>crm.setShowMatch(true)}>Matching buyers</button>}
           <button className="crm-btn" onClick={()=>crm.setShowAssistant(true)}>AI assistant</button>
           <button className="crm-btn" onClick={()=>setShowInfo(v=>!v)}>Listing info {showInfo?"▴":"▾"}</button>
           <button className="crm-btn" style={{marginLeft:"auto"}} onClick={()=>crm.refreshBuyers()} disabled={loading}>↻ Refresh</button>
