@@ -11,7 +11,7 @@ import "@fontsource-variable/inter";   // the chat's typeface, served from the a
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v219-device-copy";
+const BUILD = "v220-year-switch";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -6596,24 +6596,32 @@ const svK = n => { n=Math.round(n||0);
 // sales target × Luke's stated average-price target (Luke 90×$700k, Sam 15×$550k). avgGci
 // target is team-level only (Luke's stretch figure, not netGci/sales); agents carry an
 // avg-price target instead.
-const SV_TARGETS = {
+// Targets by calendar year. A year with no entry here shows its actual figures with no target
+// (the 2027 team, Luke and Sam figures are still to come from Luke: add them as a 2027 entry).
+const SV_FIRST_YEAR = 2026;
+const SV_TARGETS_BY_YEAR = { 2026: {
   team: { netGci:1100000, sales:100, soldValue:70000000, listingsWon:110, avgGci:13000, avgPrice:700000 },
   luke: { netGci:950000,  sales:90,  soldValue:63000000, listingsWon:95,  avgGci:13500, avgPrice:700000 },
   sam:  { netGci:175000,  sales:15,  soldValue:8250000,  listingsWon:17,  avgGci:12000, avgPrice:550000 },
-};
+} };
+const SV_NO_TARGETS = { team:{}, luke:{}, sam:{} };
+const svTargetsFor = (y) => SV_TARGETS_BY_YEAR[y] || SV_NO_TARGETS;
+const svOf = (t, fmt) => (t!=null && t>0) ? "of "+(fmt?fmt(t):t)+" target" : "no target set yet";
+const svPctOf = (a, t) => (a!=null && t!=null && t>0) ? a/t*100 : null;
 // Logged-in agent name -> their Sold-2026 agent code, for the by-month chart default + scope.
 const SV_AGENT_CODE = { Luke:"LS", Sam:"SR" };
 
-// Period maths. Only the 2026 calendar year is wired to live data today.
-function svPeriod(key){
+// Period maths for a calendar year (the current one unless a year is given). A finished year
+// reads as 100% gone, a year that has not started as 0%.
+function svPeriod(key, year){
   const now=new Date(); let start,end,label;
   if(key==='FY'){ const y=now.getMonth()>=6?now.getFullYear():now.getFullYear()-1; start=new Date(y,6,1); end=new Date(y+1,6,1); label="Financial year "+String(y).slice(2)+"/"+String(y+1).slice(2); }
-  else { const y=now.getFullYear(); start=new Date(y,0,1); end=new Date(y+1,0,1); label="Calendar year "+y; }
-  const total=(end-start)/86400000, elapsed=(now-start)/86400000, monthLen=total/12;
-  const elapsedPct=Math.max(0,Math.min(100,(elapsed/total)*100));
-  return { start,end,total,elapsed, daysLeft:Math.max(0,Math.round(total-elapsed)), elapsedPct,
+  else { const y=year||now.getFullYear(); start=new Date(y,0,1); end=new Date(y+1,0,1); label="Calendar year "+y; }
+  const total=(end-start)/86400000, elapsed=Math.max(0,Math.min(total,(now-start)/86400000)), monthLen=total/12;
+  const elapsedPct=(elapsed/total)*100, done=now>=end;
+  return { start,end,total,elapsed, daysLeft:Math.max(0,Math.round(total-elapsed)), elapsedPct, done,
     monthsLeft:Math.max(0.1,(total-elapsed)/monthLen), monthsElapsed:Math.max(0.1,elapsed/monthLen),
-    label, yg:elapsedPct.toFixed(1)+"% of the year gone", year:start.getFullYear() };
+    label, yg:done?"Year complete":elapsedPct.toFixed(1)+"% of the year gone", year:start.getFullYear() };
 }
 
 // Shape the live getTargets snapshot into the team + per-agent model the Today/Targets
@@ -6891,7 +6899,7 @@ function GciPanel(){
       </div>
     </div>
     <div style={{display:"flex",gap:16,flexWrap:"wrap",marginTop:16}}>{fc.map((f,i)=>dealTable(f,i))}</div>
-    <div style={{fontSize:11,color:BROWN_L,marginTop:16,lineHeight:1.5}}>Source: Stocklist → Sold 2026 CY (sold price, fee, gross &amp; net commission, settlement date). Forecast months use the contracted settlement date on exchanged deals.{upd?" Refreshed "+new Date(upd).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})+".":""}</div>
+    <div style={{fontSize:11,color:BROWN_L,marginTop:16,lineHeight:1.5}}>Source: Stocklist → the Sold tabs (sold price, fee, gross &amp; net commission, settlement date). Forecast months use the contracted settlement date on exchanged deals.{upd?" Refreshed "+new Date(upd).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})+".":""}</div>
   </div>);
 }
 
@@ -8676,7 +8684,8 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
   useVisiblePoll(()=>loadIndex(true),90000,[loadIndex]);
   useEffect(()=>{ const vis=()=>{ if(document.visibilityState==="visible") loadIndex(true); }; document.addEventListener("visibilitychange",vis); window.addEventListener("focus",vis); return ()=>{ document.removeEventListener("visibilitychange",vis); window.removeEventListener("focus",vis); }; },[loadIndex]);
 
-  const _per=svPeriod("CY"); const _tgtTeam=SV_TARGETS.team;
+  const _curY=(tdata&&tdata.cy)||new Date().getFullYear();   /* the year the server says the figures are for */
+  const _per=svPeriod("CY",_curY); const _tg=svTargetsFor(_curY); const _tgtTeam=_tg.team;
   const svModel=useMemo(()=>buildSvModel(tdata,_per.elapsedPct),[tdata,_per.elapsedPct]);
   const activeCount=(allListings||[]).filter(p=>!isDeadListing(p.statusText)&&String(p.statusText||"").toLowerCase()!=="under offer").length;
 
@@ -8689,24 +8698,24 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
 
   const _tAgent=(todayScope!=="team"&&svModel)?svModel.agents.find(a=>a.code===todayScope):null;
   const _tM=svModel?(todayScope==="team"?svModel.team:(_tAgent||svModel.team)):null;
-  const _tTgt=(todayScope==="team"||!_tAgent)?_tgtTeam:(SV_TARGETS[String(_tAgent.name).toLowerCase()]||_tgtTeam);
+  const _tTgt=(todayScope==="team"||!_tAgent)?_tgtTeam:(_tg[String(_tAgent.name).toLowerCase()]||_tgtTeam);
   const _tIsTeam=todayScope==="team"||!_tAgent;
   const _tAvgPrice=_tM?(_tIsTeam?_tM.soldValue/Math.max(1,_tM.sales):(_tM.avgPrice||0)):0;
   const bandCells=(svModel&&_tM)?[
-    {label:"Net GCI",lead:true,value:svK(_tM.netGci),sub:"of "+svK(_tTgt.netGci)+" target",pct:_tM.netGci/_tTgt.netGci*100,elapsedPct:_per.elapsedPct},
-    {label:_tIsTeam?"Team sales":"Sales",value:svNum(_tM.sales),sub:"of "+_tTgt.sales+" target",pct:_tM.sales/_tTgt.sales*100,elapsedPct:_per.elapsedPct},
-    {label:"Avg price",value:svK(_tAvgPrice),sub:"of "+svK(_tTgt.avgPrice)+" target",pct:_tTgt.avgPrice?_tAvgPrice/_tTgt.avgPrice*100:null},
+    {label:"Net GCI",lead:true,value:svK(_tM.netGci),sub:svOf(_tTgt.netGci,svK),pct:svPctOf(_tM.netGci,_tTgt.netGci),elapsedPct:_per.elapsedPct},
+    {label:_tIsTeam?"Team sales":"Sales",value:svNum(_tM.sales),sub:svOf(_tTgt.sales),pct:svPctOf(_tM.sales,_tTgt.sales),elapsedPct:_per.elapsedPct},
+    {label:"Avg price",value:svK(_tAvgPrice),sub:svOf(_tTgt.avgPrice,svK),pct:_tTgt.avgPrice?_tAvgPrice/_tTgt.avgPrice*100:null},
     {label:"Active listings",value:(_tIsTeam?activeCount:(_tAgent&&_tAgent.activeListings!=null?_tAgent.activeListings:0)),sub:"on the market now"},
   ]:[{label:"Net GCI",lead:true,value:"—",sub:"loading…"},{label:_tIsTeam?"Team sales":"Sales",value:"—",sub:""},{label:"Avg price",value:"—",sub:""},{label:"Active listings",value:activeCount,sub:"on the market now"}];
 
   // Targets page: show the plain percentage of the way to each target (no pace tick, no
   // "pts ahead of pace" line). The headline band leads with the % so it reads at a glance.
-  const _teamPct=svModel?Math.round(svModel.team.netGci/_tgtTeam.netGci*100):0;
+  const _teamPct=(svModel&&_tgtTeam.netGci)?Math.round(svModel.team.netGci/_tgtTeam.netGci*100):null;
   const targetsBandCells=svModel?[
-    {label:"Net GCI",lead:true,value:svK(svModel.team.netGci),sub:_teamPct+"% of "+svK(_tgtTeam.netGci)+" target",pct:svModel.team.netGci/_tgtTeam.netGci*100},
-    {label:"Team sales",value:svNum(svModel.team.sales),sub:"of "+_tgtTeam.sales+" target",pct:svModel.team.sales/_tgtTeam.sales*100},
-    {label:"Avg price",value:svK(svModel.team.soldValue/Math.max(1,svModel.team.sales)),sub:"of "+svK(_tgtTeam.avgPrice)+" target",pct:(svModel.team.soldValue/Math.max(1,svModel.team.sales))/_tgtTeam.avgPrice*100},
-    {label:"Listings won",value:svNum(svModel.team.listingsWon),sub:"of "+_tgtTeam.listingsWon+" target",pct:svModel.team.listingsWon/_tgtTeam.listingsWon*100},
+    {label:"Net GCI",lead:true,value:svK(svModel.team.netGci),sub:_teamPct!=null?(_teamPct+"% of "+svK(_tgtTeam.netGci)+" target"):"no target set yet",pct:svPctOf(svModel.team.netGci,_tgtTeam.netGci)},
+    {label:"Team sales",value:svNum(svModel.team.sales),sub:svOf(_tgtTeam.sales),pct:svPctOf(svModel.team.sales,_tgtTeam.sales)},
+    {label:"Avg price",value:svK(svModel.team.soldValue/Math.max(1,svModel.team.sales)),sub:svOf(_tgtTeam.avgPrice,svK),pct:svPctOf(svModel.team.soldValue/Math.max(1,svModel.team.sales),_tgtTeam.avgPrice)},
+    {label:"Listings won",value:svNum(svModel.team.listingsWon),sub:svOf(_tgtTeam.listingsWon),pct:svPctOf(svModel.team.listingsWon,_tgtTeam.listingsWon)},
   ]:[];
   // Order the agent cards with whoever is logged in on top (Sam sees Sam first, Luke sees Luke first).
   const _meFirst=String(agentName||"").trim().split(/\s+/)[0].toLowerCase();
@@ -8714,7 +8723,7 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
     const xm=String(x.name||"").toLowerCase()===_meFirst?0:1, ym=String(y.name||"").toLowerCase()===_meFirst?0:1;
     return xm-ym;
   });
-  const agentPanels=_orderedAgents.map(a=>{ const t=SV_TARGETS[String(a.name||"").toLowerCase()]||{}; const full=AGENT_FULL[a.name]||a.name;
+  const agentPanels=_orderedAgents.map(a=>{ const t=_tg[String(a.name||"").toLowerCase()]||{}; const full=AGENT_FULL[a.name]||a.name;
     const _pct=t.netGci?Math.round(a.netGci/t.netGci*100):null;
     return <AgentPanel key={a.code||a.name} name={full} role={a.name==="Luke"?"Director":"Sales executive"} period={_per.year+" CY"} color={crmColor(a.name)} init={crmInitials(full)} heroVal={svK(a.netGci)} heroSub={_pct!=null?(_pct+"% of "+svK(t.netGci)+" target"):"net to the business"} pct={t.netGci?a.netGci/t.netGci*100:0} stats={[{l:"Listings",v:svNum(a.listingsWon)},{l:"Sales",v:svNum(a.sales)},{l:"Avg GCI",v:svK(a.avgGci)},{l:"Avg price",v:svK(a.avgPrice)},{l:"Off-market",v:(a.offMarketPct||0)+"%"}]}/>;
   });
@@ -8747,7 +8756,7 @@ function MobileShell({ agentName, opens, allListings, propIndex, onOpenContact, 
   // "32 on the market", desktop "20 active", same data, one counted under-offer, one did not).
   const _uoCount=liveListings.filter(p=>String(p.statusText||"").toLowerCase()==="under offer").length;
   const _onMarket=liveListings.length-_uoCount;
-  const subt={today:new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"}),contacts:contacts?`${contacts.length} people · ${hotCount} hot`:"loading…",listings:`${_onMarket} on the market${_uoCount>0?` · ${_uoCount} under offer`:""}`,more:"Everything else",targets:"Pace against the 2026 plan"};
+  const subt={today:new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"}),contacts:contacts?`${contacts.length} people · ${hotCount} hot`:"loading…",listings:`${_onMarket} on the market${_uoCount>0?` · ${_uoCount} under offer`:""}`,more:"Everything else",targets:"Pace against the "+_per.year+" plan"};
   // ︎ forces text (monochrome) presentation: ✍ ✎ ⚒ otherwise render as colour emoji.
   const moreItems=[
     {ic:"◉︎",l:"Contacts",s:"Browse every buyer",on:()=>setMtab("contacts")},
@@ -8914,7 +8923,8 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
   const replyLink=(m)=>`https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(m.from.email)}&subject=${encodeURIComponent(/^re:/i.test(m.subject)?m.subject:"Re: "+m.subject)}`;
   const [feedFilter,setFeedFilter]=useState("all");
   const [tdata,setTdata]=useState(undefined);   // getTargets snapshot (team + agents); undefined=loading, null=unavailable
-  const [tperiod,setTperiod]=useState("CY");     // Targets page period (only CY wired to live data)
+  const [tyear,setTyear]=useState(0);            // Targets page year (0 = the current year)
+  const [tOther,setTOther]=useState({});         // another year's figures, read when it is picked
   // Net-GCI-by-month chart scope: "team" or an agent code (LS/SR). Per Luke, the director
   // (Luke) defaults to Team; other sales agents default to their own column.
   const [gciScope,setGciScope]=useState(()=> (agentName && agentName!=="Luke" && SV_AGENT_CODE[agentName]) ? SV_AGENT_CODE[agentName] : "team");
@@ -9160,20 +9170,28 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
   const todayOpens=(openDays||[]).map(d=>({d,list:(opensByDay[d]||[])})).filter(x=>x.list.length);
 
   /* ── Savvi Today + Targets model (derived from the live getTargets snapshot) ── */
-  const _per=svPeriod(tperiod);
-  const _tgtTeam=SV_TARGETS.team;
-  const svModel=useMemo(()=>buildSvModel(tdata,_per.elapsedPct),[tdata,_per.elapsedPct]);
+  // Year switch: Today and the sidebar always show the current year (the year the server says
+  // its figures are for). The Targets page shows the year picked, so a finished year stays viewable.
+  const _curY=(tdata&&tdata.cy)||new Date().getFullYear();
+  const _selY=(tyear>=SV_FIRST_YEAR&&tyear<=_curY)?tyear:_curY;
+  useEffect(()=>{ if(_selY===_curY||tOther[_selY]!==undefined) return; let on=true; (async()=>{ let j=null; try{ j=await call("getTargets",{year:_selY}); }catch(e){} if(on) setTOther(o=>({...o,[_selY]:(j&&j.ok&&j.year===_selY)?(j.data||null):null})); })(); return ()=>{on=false;}; },[_selY,_curY]);
+  const tview=_selY===_curY?tdata:tOther[_selY];
+  const _per=svPeriod("CY",_selY); const _tg=svTargetsFor(_selY);
+  const _tgtTeam=_tg.team;
+  const svModel=useMemo(()=>buildSvModel(tview,_per.elapsedPct),[tview,_per.elapsedPct]);
+  const _perNow=svPeriod("CY",_curY); const _tgNow=svTargetsFor(_curY);
+  const svNow=useMemo(()=>buildSvModel(tdata,_perNow.elapsedPct),[tdata,_perNow.elapsedPct]);
 
-  const teamPct = svModel? svModel.team.netGci/_tgtTeam.netGci*100 : null;
+  const teamPct = svNow ? svPctOf(svNow.team.netGci,_tgNow.team.netGci) : null;
   // By-month chart: resolve the selected scope to its monthly array + monthly target line.
   const _gciAgent = (gciScope!=="team" && svModel) ? svModel.agents.find(a=>a.code===gciScope) : null;
   // Pick the series set for the chosen basis (with graceful fallback to the legacy settled series).
-  const _gciSeries = (()=>{ if(!tdata) return {team:null,byAgent:null};
+  const _gciSeries = (()=>{ if(!tview) return {team:null,byAgent:null};
     if(gciBasis==="settled"){
       // Merged view: settled (banked, solid) + forecast-to-settle (striped) stacked per month.
       // Past months show settled only; the current month shows both; future months forecast only.
-      const sT=tdata.settledMonthly||tdata.monthly||[], fT=tdata.forecastMonthly||[];
-      const sA=tdata.monthlyByAgent||null, fA=tdata.forecastMonthlyByAgent||null;
+      const sT=tview.settledMonthly||tview.monthly||[], fT=tview.forecastMonthly||[];
+      const sA=tview.monthlyByAgent||null, fA=tview.forecastMonthlyByAgent||null;
       const mergeArr=(s,f)=>SV_MONTHS.map((_,i)=>{
         const si=s&&s[i], fi=f&&f[i];
         const sv=si&&si.net!=null?si.net:0, fv=fi&&fi.net!=null?fi.net:0;
@@ -9184,10 +9202,10 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
       if(sA||fA){ byAgent={}; new Set([...Object.keys(sA||{}),...Object.keys(fA||{})]).forEach(c=>{ byAgent[c]=mergeArr(sA&&sA[c],fA&&fA[c]); }); }
       return {team:mergeArr(sT,fT), byAgent};
     }
-    return {team:tdata.writtenMonthly||tdata.monthly, byAgent:tdata.writtenMonthlyByAgent||tdata.monthlyByAgent}; })();
+    return {team:tview.writtenMonthly||tview.monthly, byAgent:tview.writtenMonthlyByAgent||tview.monthlyByAgent}; })();
   const _gciMonthly = gciScope==="team" ? _gciSeries.team : (_gciSeries.byAgent&&_gciSeries.byAgent[gciScope]);
   const _gciStacked = gciBasis==="settled";
-  const _gciTgtObj = gciScope==="team" ? _tgtTeam : (_gciAgent ? SV_TARGETS[String(_gciAgent.name).toLowerCase()] : null);
+  const _gciTgtObj = gciScope==="team" ? _tgtTeam : (_gciAgent ? _tg[String(_gciAgent.name).toLowerCase()] : null);
   const _gciTargetLine = (_gciTgtObj&&_gciTgtObj.netGci) ? _gciTgtObj.netGci/12 : 0;
   const _gciScopeName = gciScope==="team" ? "the team" : (_gciAgent ? _gciAgent.name : "this agent");
   // Avg GCI actual vs goal for the selected scope (follows the chart dropdown).
@@ -9197,29 +9215,29 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
   const _avgGciPct = _avgGciGoal ? Math.round(_avgGciActual/_avgGciGoal*100) : null;
   const _gciScopeLabel = gciScope==="team" ? "Team" : (_gciAgent ? _gciAgent.name : "");
   // Today band follows its own scope dropdown (Team / each agent).
-  const _tAgent = (todayScope!=="team" && svModel) ? svModel.agents.find(a=>a.code===todayScope) : null;
-  const _tM = svModel ? (todayScope==="team" ? svModel.team : (_tAgent||svModel.team)) : null;
-  const _tTgt = (todayScope==="team" || !_tAgent) ? _tgtTeam : (SV_TARGETS[String(_tAgent.name).toLowerCase()]||_tgtTeam);
+  const _tAgent = (todayScope!=="team" && svNow) ? svNow.agents.find(a=>a.code===todayScope) : null;
+  const _tM = svNow ? (todayScope==="team" ? svNow.team : (_tAgent||svNow.team)) : null;
+  const _tTgt = (todayScope==="team" || !_tAgent) ? _tgNow.team : (_tgNow[String(_tAgent.name).toLowerCase()]||_tgNow.team);
   const _tIsTeam = todayScope==="team" || !_tAgent;
   const _tScopeLabel = _tIsTeam ? "Team" : _tAgent.name;
   const _tAvgPrice = _tM ? (_tIsTeam ? _tM.soldValue/Math.max(1,_tM.sales) : (_tM.avgPrice||0)) : 0;
-  const todayBandCells = (svModel && _tM) ? [
-    { label:"Net GCI", lead:true, value:svK(_tM.netGci), sub:"of "+svK(_tTgt.netGci)+" target", pct:_tM.netGci/_tTgt.netGci*100, elapsedPct:_per.elapsedPct },
-    { label:_tIsTeam?"Team sales":"Sales", value:svNum(_tM.sales), sub:"of "+_tTgt.sales+" target", pct:_tM.sales/_tTgt.sales*100, elapsedPct:_per.elapsedPct },
-    { label:"Avg price", value:svK(_tAvgPrice), sub:"of "+svK(_tTgt.avgPrice)+" target", pct:_tTgt.avgPrice?_tAvgPrice/_tTgt.avgPrice*100:null },
+  const todayBandCells = (svNow && _tM) ? [
+    { label:"Net GCI", lead:true, value:svK(_tM.netGci), sub:svOf(_tTgt.netGci,svK), pct:svPctOf(_tM.netGci,_tTgt.netGci), elapsedPct:_perNow.elapsedPct },
+    { label:_tIsTeam?"Team sales":"Sales", value:svNum(_tM.sales), sub:svOf(_tTgt.sales), pct:svPctOf(_tM.sales,_tTgt.sales), elapsedPct:_perNow.elapsedPct },
+    { label:"Avg price", value:svK(_tAvgPrice), sub:svOf(_tTgt.avgPrice,svK), pct:_tTgt.avgPrice?_tAvgPrice/_tTgt.avgPrice*100:null },
     { label:"Active listings", value:(_tIsTeam?activeCount:(_tAgent&&_tAgent.activeListings!=null?_tAgent.activeListings:0)), sub:"on the market now" },
   ] : [
     { label:"Net GCI", lead:true, value:"—", sub:"loading…" }, { label:"Team sales", value:"—", sub:"" },
     { label:"Avg price", value:"—", sub:"" }, { label:"Active listings", value:activeCount, sub:"on the market now" },
   ];
   const targetsBandCells = svModel ? [
-    { label:"Net GCI", lead:true, value:svK(svModel.team.netGci), sub:"of "+svK(_tgtTeam.netGci)+" target", pct:svModel.team.netGci/_tgtTeam.netGci*100, elapsedPct:_per.elapsedPct },
-    { label:"Team sales", value:svNum(svModel.team.sales), sub:"of "+_tgtTeam.sales+" target", pct:svModel.team.sales/_tgtTeam.sales*100, elapsedPct:_per.elapsedPct },
-    { label:"Avg price", value:svK(svModel.team.soldValue/Math.max(1,svModel.team.sales)), sub:"of "+svK(_tgtTeam.avgPrice)+" target", pct:(svModel.team.soldValue/Math.max(1,svModel.team.sales))/_tgtTeam.avgPrice*100 },
-    { label:"Listings won", value:svNum(svModel.team.listingsWon), sub:"of "+_tgtTeam.listingsWon+" target", pct:svModel.team.listingsWon/_tgtTeam.listingsWon*100, elapsedPct:_per.elapsedPct },
+    { label:"Net GCI", lead:true, value:svK(svModel.team.netGci), sub:svOf(_tgtTeam.netGci,svK), pct:svPctOf(svModel.team.netGci,_tgtTeam.netGci), elapsedPct:_per.elapsedPct },
+    { label:"Team sales", value:svNum(svModel.team.sales), sub:svOf(_tgtTeam.sales), pct:svPctOf(svModel.team.sales,_tgtTeam.sales), elapsedPct:_per.elapsedPct },
+    { label:"Avg price", value:svK(svModel.team.soldValue/Math.max(1,svModel.team.sales)), sub:svOf(_tgtTeam.avgPrice,svK), pct:svPctOf(svModel.team.soldValue/Math.max(1,svModel.team.sales),_tgtTeam.avgPrice) },
+    { label:"Listings won", value:svNum(svModel.team.listingsWon), sub:svOf(_tgtTeam.listingsWon), pct:svPctOf(svModel.team.listingsWon,_tgtTeam.listingsWon), elapsedPct:_per.elapsedPct },
   ] : [];
   const agentPanels = (svModel? svModel.agents: []).map(a=>{
-    const t=SV_TARGETS[String(a.name||"").toLowerCase()]||{}; const full=AGENT_FULL[a.name]||a.name;
+    const t=_tg[String(a.name||"").toLowerCase()]||{}; const full=AGENT_FULL[a.name]||a.name;
     return <AgentPanel key={a.code||a.name} name={full} role={a.name==="Luke"?"Director":"Sales executive"} period={_per.year+" CY"}
       color={crmColor(a.name)} init={crmInitials(full)} heroVal={svK(a.netGci)}
       heroSub={t.netGci?("of "+svK(t.netGci)+" target"):"net to the business"} pct={t.netGci?a.netGci/t.netGci*100:0} elapsedPct={_per.elapsedPct}
@@ -9227,19 +9245,19 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
   });
   // Targets tables + pace strip
   const teamRows = svModel? svMetricRows(svModel.team,_tgtTeam):[];
-  const byAgentGroups = svModel? svModel.agents.map(a=>({ header:(AGENT_FULL[a.name]||a.name), rows:svMetricRows(a, SV_TARGETS[String(a.name).toLowerCase()]||null) })):[];
-  const _paceActualPct = svModel? svModel.team.netGci/_tgtTeam.netGci*100 : 0;
+  const byAgentGroups = svModel? svModel.agents.map(a=>({ header:(AGENT_FULL[a.name]||a.name), rows:svMetricRows(a, _tg[String(a.name).toLowerCase()]||null) })):[];
+  const _paceActualPct = (svModel&&_tgtTeam.netGci)? svModel.team.netGci/_tgtTeam.netGci*100 : 0;
   const _paceDelta = _paceActualPct - _per.elapsedPct;
-  const _remaining = Math.max(_tgtTeam.netGci - (svModel?svModel.team.netGci:0),0);
+  const _remaining = Math.max((_tgtTeam.netGci||0) - (svModel?svModel.team.netGci:0),0);
   const _needPerMo = _remaining/_per.monthsLeft;
   const _avgSoFar = (svModel?svModel.team.netGci:0)/_per.monthsElapsed;
   // Pace in plain dollars: where net GCI should sit by today vs where it actually is.
-  const _paceToDate = _tgtTeam.netGci * _per.elapsedPct/100;
+  const _paceToDate = (_tgtTeam.netGci||0) * _per.elapsedPct/100;
   const _paceDollar = (svModel?svModel.team.netGci:0) - _paceToDate;
 
   const TABS=[{k:"today",l:"Today",ic:"☀︎",ct:feed.length||null},{k:"assistant",l:"Ask "+ASST_NAME,ic:<AsstGlyph size={16}/>},{k:"opens",l:"Opens",ic:"⌂",ct:opens.length},{k:"listings",l:"Listings",ic:"▤",ct:activeCount},{k:"contacts",l:"Contacts",ic:"◉",ct:contacts?contacts.length:null},{k:"chasing",l:"Chase",ic:"◱"},{k:"targets",l:"Targets",ic:"◪",ct:teamPct!=null?Math.round(teamPct)+"%":null},{k:"match",l:"Buyer match",ic:"◎"}];
   const title={today:"Today",assistant:"Ask "+ASST_NAME,targets:"Targets",opens:"Open homes",listings:"Listings",contacts:"Contacts",owners:"Owners",match:"Buyer match"}[tab];
-  const subtitle={today:new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"}),assistant:"Ask anything, or tell it what you need done",targets:"Pace against the 2026 plan",opens:`${opens.length} this week`,listings:`${activeCount} active`,contacts:contacts?`${contacts.length} people · ${hotCount} hot`:"loading…",owners:index?`${index.owners.length} people who own property with Savvi`:"loading…",match:"Describe a property, find the buyers"}[tab];
+  const subtitle={today:new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"}),assistant:"Ask anything, or tell it what you need done",targets:"Pace against the "+_per.year+" plan",opens:`${opens.length} this week`,listings:`${activeCount} active`,contacts:contacts?`${contacts.length} people · ${hotCount} hot`:"loading…",owners:index?`${index.owners.length} people who own property with Savvi`:"loading…",match:"Describe a property, find the buyers"}[tab];
   const _q=dq.trim().toLowerCase(); const _m=o=>!_q||((o.address||"")+" "+(o.suburb||"")).toLowerCase().includes(_q);
 
   return <div className="crm">
@@ -9275,10 +9293,10 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
         <div className="crm-scroll" style={tab==="assistant"?{display:"none"}:undefined}>
           {tab==="today"&&<div className="sv-today">
             <div className="sv-scopebar">
-              <span className="t-label">{_tIsTeam?"Whole team":_tScopeLabel} · {_per.year} CY</span>
+              <span className="t-label">{_tIsTeam?"Whole team":_tScopeLabel} · {_perNow.year} CY</span>
               <select className="sv-scope" value={todayScope} onChange={e=>setTodayScope(e.target.value)}>
                 <option value="team">Team</option>
-                {(svModel?svModel.agents:[]).map(a=><option key={a.code} value={a.code}>{a.name}</option>)}
+                {(svNow?svNow.agents:[]).map(a=><option key={a.code} value={a.code}>{a.name}</option>)}
               </select>
             </div>
             <SvBand cells={todayBandCells}/>
@@ -9304,20 +9322,28 @@ function DesktopCRM({ agentName, opens, openDays, opensByDay, opensStale, allLis
             <div className="sv-head">
               <h2>{_per.label}</h2>
               <span className="yg">{_per.yg}</span>
-              <Segmented value={tperiod} onChange={setTperiod} options={[{k:"CY",l:new Date().getFullYear()+" CY"},{k:"FY",l:"FY 26/27",disabled:true},{k:"L90",l:"Last 90 days",disabled:true}]}/>
+              <Segmented value={"Y"+_selY} onChange={k=>{ if(/^Y\d{4}$/.test(k)) setTyear(parseInt(k.slice(1),10)); }} options={[...Array.from({length:Math.max(1,_curY-SV_FIRST_YEAR+1)},(_,i)=>({k:"Y"+(SV_FIRST_YEAR+i),l:(SV_FIRST_YEAR+i)+" CY"})),{k:"FY",l:"FY 26/27",disabled:true},{k:"L90",l:"Last 90 days",disabled:true}]}/>
             </div>
-            {!svModel&&<div className="sv-panel" style={{padding:40,textAlign:"center",color:"var(--ink-muted)",fontSize:14}}>{tdata===undefined?"Loading targets…":"Targets data isn't available right now. It refreshes each night from the Stocklist."}</div>}
+            {!svModel&&<div className="sv-panel" style={{padding:40,textAlign:"center",color:"var(--ink-muted)",fontSize:14}}>{tview===undefined?"Loading targets…":"Targets data isn't available right now. It refreshes each night from the Stocklist."}</div>}
             {svModel&&<>
               <SvBand cells={targetsBandCells}/>
-              <div className="sv-pace">
-                <div className="seg"><div className="t-label">Where you should be</div><div className="big">{_per.elapsedPct.toFixed(1)}%</div></div>
-                <div className="vr"/>
-                <div className="seg"><div className="t-label">Where you are</div><div className="big">{_paceActualPct.toFixed(1)}%</div></div>
-                <div className="vr"/>
-                <div className="say">{_paceDollar<0
-                  ? <>Net GCI is <b>{svK(Math.abs(_paceDollar))} behind</b> where it needs to be by today, with <b>{_per.daysLeft} days</b> left. Closing the gap needs <b>{svK(_needPerMo)}</b> a month, against a {svK(_tgtTeam.netGci/12)} monthly target.</>
-                  : <>Net GCI is <b>{svK(_paceDollar)} ahead</b> of where it needs to be by today, with <b>{_per.daysLeft} days</b> left. On track to clear the {svK(_tgtTeam.netGci)} goal.</>}</div>
-              </div>
+              {!_tgtTeam.netGci
+                ? <div className="sv-pace"><div className="say">Targets for <b>{_per.year}</b> are not set yet, so this page shows the actual figures on their own.</div></div>
+                : _per.done
+                ? <div className="sv-pace">
+                    <div className="seg"><div className="t-label">Year finished at</div><div className="big">{_paceActualPct.toFixed(1)}%</div></div>
+                    <div className="vr"/>
+                    <div className="say">Net GCI finished {_per.year} at <b>{svK(svModel.team.netGci)}</b> against the {svK(_tgtTeam.netGci)} goal{svModel.team.netGci>=_tgtTeam.netGci?<>, <b>{svK(svModel.team.netGci-_tgtTeam.netGci)} over</b>.</>:<>, <b>{svK(_tgtTeam.netGci-svModel.team.netGci)} short</b>.</>}</div>
+                  </div>
+                : <div className="sv-pace">
+                  <div className="seg"><div className="t-label">Where you should be</div><div className="big">{_per.elapsedPct.toFixed(1)}%</div></div>
+                  <div className="vr"/>
+                  <div className="seg"><div className="t-label">Where you are</div><div className="big">{_paceActualPct.toFixed(1)}%</div></div>
+                  <div className="vr"/>
+                  <div className="say">{_paceDollar<0
+                    ? <>Net GCI is <b>{svK(Math.abs(_paceDollar))} behind</b> where it needs to be by today, with <b>{_per.daysLeft} days</b> left. Closing the gap needs <b>{svK(_needPerMo)}</b> a month, against a {svK(_tgtTeam.netGci/12)} monthly target.</>
+                    : <>Net GCI is <b>{svK(_paceDollar)} ahead</b> of where it needs to be by today, with <b>{_per.daysLeft} days</b> left. On track to clear the {svK(_tgtTeam.netGci)} goal.</>}</div>
+                </div>}
               <SvPanel title={"Team · "+_per.year}><MetricTable groups={[{rows:teamRows}]}/></SvPanel>
               <SvPanel title="By agent"><MetricTable groups={byAgentGroups}/></SvPanel>
               <SvPanel title="Net GCI by month" actions={
