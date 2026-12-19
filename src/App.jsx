@@ -6330,21 +6330,23 @@ function SvTodo({agent,index,indexing,suggestions,onOpenContact}){
   const [cSaving,setCSaving]=useState(false);
   const refresh=()=>{ call("getTodos").then(r=>{ if(r&&r.ok&&Array.isArray(r.data)){ setItems(r.data); _todoSave(agent,r.data); } setLoaded(true); }).catch(()=>setLoaded(true)); };
   const _isName=s=>s&&!/^\+?[\d\s()-]+$/.test(s);  // a stored "name" that is really a phone number isn't a name
-  const startCrm=x=>{ setCrmId(x.id); setCf({ name:_isName(x.name)?x.name:"", mobile:x.mobile||"", email:x.email||"", note:x.summary||x.sub||"", date:"" }); };
+  const startCrm=x=>{ setCrmErr(""); setCrmId(x.id); setCf({ name:_isName(x.name)?x.name:"", mobile:x.mobile||"", email:x.email||"", note:x.summary||x.sub||"", date:"" }); };
   // Approve a texted/voicemail lead into Attio: create the person (deduped server-side), save the
   // conversation note on their record, optionally set a follow-up, then clear the raw to-do.
-  const saveCrm=async(x)=>{ if(!cf.name.trim()||!cf.mobile.trim()) return; setCSaving(true);
-    try{ const r=await call("createPerson",{name:cf.name.trim(),mobile:cf.mobile.trim(),email:cf.email.trim()||undefined});
-      const cid=r&&r.id;
-      if(cid){
-        if(cf.note.trim()) await call("addPersonNote",{contactId:cid,text:cf.note.trim(),title:"Conversation summary"});
-        if(cf.date) await call("addTodo",{kind:"followup",name:cf.name.trim(),mobile:cf.mobile.trim(),sub:cf.note.trim()?("Follow up · "+cf.note.trim().slice(0,120)):("Follow up with "+cf.name.trim()),contactId:cid,forDate:cf.date});
-        await call("removeTodo",{id:x.id});
-        setItems(xs=>xs.filter(it=>it.id!==x.id));   // optimistic remove; no reread (eventually consistent store would re-show it)
-        setCrmId(null);
-      }
-      setCSaving(false);
-    }catch(e){ setCSaving(false); } };
+  // Each step is checked, and the lead only leaves the list once the person, the note and the follow-up are all saved.
+  // crmProg remembers what an earlier try already saved, so pressing Add to CRM again does not write the note twice.
+  const [crmErr,setCrmErr]=useState(""); const crmProg=useRef({});
+  const saveCrm=async(x)=>{ if(!cf.name.trim()||!cf.mobile.trim()) return; setCSaving(true); setCrmErr("");
+    const pg=crmProg.current[x.id]||(crmProg.current[x.id]={}); const bad=m=>{ setCrmErr(m); setCSaving(false); };
+    try{
+      if(!pg.cid){ const r=await call("createPerson",{name:cf.name.trim(),mobile:cf.mobile.trim(),email:cf.email.trim()||undefined}); if(!(r&&r.id)) return bad("This person was not added to the CRM. Check your connection, then press Add to CRM again."); pg.cid=r.id; }
+      const cid=pg.cid;
+      if(cf.note.trim()&&!pg.note){ const n=await call("addPersonNote",{contactId:cid,text:cf.note.trim(),title:"Conversation summary"}); if(!(n&&n.ok)) return bad("The person is in the CRM, but the note was not saved. Press Add to CRM again to finish."); pg.note=true; }
+      if(cf.date&&!pg.fu){ const f=await call("addTodo",{kind:"followup",name:cf.name.trim(),mobile:cf.mobile.trim(),sub:cf.note.trim()?("Follow up · "+cf.note.trim().slice(0,120)):("Follow up with "+cf.name.trim()),contactId:cid,forDate:cf.date}); if(!(f&&f.ok)) return bad("The person is in the CRM, but the follow-up was not saved. Press Add to CRM again to finish."); pg.fu=true; }
+      await call("removeTodo",{id:x.id});
+      setItems(xs=>xs.filter(it=>it.id!==x.id));   // optimistic remove; no reread (eventually consistent store would re-show it)
+      delete crmProg.current[x.id]; setCrmId(null); setCSaving(false);
+    }catch(e){ bad("This was not saved. Check your connection, then press Add to CRM again."); } };
   useEffect(()=>{ setDone(_doneLoad(agent)); setItems(_todoLoad(agent)); setLoaded(_todoLoad(agent).length>0); refresh(); },[agent]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(()=>{ _todoSave(agent,items); },[items]); // keep the local cache in step with ticks / adds / removes // eslint-disable-line react-hooks/exhaustive-deps
   // Optimistic add: keep the typed item on screen and swap in the server id when it returns, instead of
@@ -6416,6 +6418,7 @@ function SvTodo({agent,index,indexing,suggestions,onOpenContact}){
         <label>Follow-up<input type="date" value={cf.date} min={_today} onChange={e=>setCf({...cf,date:e.target.value})}/></label>
       </div>
       <label className="full">Note<textarea value={cf.note} onChange={e=>setCf({...cf,note:e.target.value})} placeholder="Summary of the conversation (saved on their record)"/></label>
+      {crmErr&&<div className="sv-note" role="alert" style={{color:"#B3421F",padding:"2px 0 8px"}}><b>Not saved.</b> {crmErr}</div>}
       <div className="row"><button className="pri" disabled={cSaving||!cf.name.trim()||!cf.mobile.trim()} onClick={()=>saveCrm(x)}>{cSaving?"Adding…":"Add to CRM"}</button><button className="sec" onClick={()=>setCrmId(null)}>Cancel</button></div>
     </div>}
     </Fragment>
@@ -6464,6 +6467,7 @@ function DesktopRecord({open,onClose,buyer,openHome,propId,propIndex,opens,onUpd
   const [checkin,setCheckin]=useState(""); const [crossNotes,setCrossNotes]=useState(null);
   const [fuOpen,setFuOpen]=useState(false); const [fuDate,setFuDate]=useState(""); const [fuText,setFuText]=useState(""); const [fuSaving,setFuSaving]=useState(false); const [fuDone,setFuDone]=useState(false);
   const [fuList,setFuList]=useState([]); const [fuEditId,setFuEditId]=useState(null); const [fuEd,setFuEd]=useState({date:"",text:""});
+  const [fuErr,setFuErr]=useState("");   /* a follow-up change the server did not take: said on screen, never shown as saved */
   useEffect(()=>{ setNoteText(""); setNoteOpen(false); setEditing(false); setEditNoteId(null); setCallOpen(false); setManage(false); setXfer(false); setCheckin(""); setCrossNotes(null); setFuOpen(false); setFuText(""); setFuDate(""); setFuDone(false); setFuEditId(null); },[buyer?.id,open]);
   useEffect(()=>{ if(!open) return; const k=e=>{ if(e.key==="Escape") onClose(); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[open,onClose]);
   // Bio: generate once per buyer if missing (same helper as the phone card).
@@ -6484,17 +6488,23 @@ function DesktopRecord({open,onClose,buyer,openHome,propId,propIndex,opens,onUpd
   // Follow-up lands on the logged-in agent's Today to-do list on the due date (hidden until then),
   // turning "Overdue" if the day passes untouched; same per-agent to-do store (addTodo, forDate).
   const _fuSub=(t)=>t||("Follow up with "+(first||"this buyer")+(openHome?" · "+(streetLine(openHome.address,openHome.suburb)||""):""));
-  const saveFollowup=async()=>{ const date=fuDate||_tomorrowStr(); const t=fuText.trim(); setFuSaving(true);
-    try{ await call("addTodo",{ kind:"followup", name:buyer.name||"", mobile:buyer.mobile||"",
+  // call() answers {ok:false} rather than throwing, so every answer is checked: "Follow-up set" only shows once the server has it.
+  const saveFollowup=async()=>{ const date=fuDate||_tomorrowStr(); const t=fuText.trim(); setFuSaving(true); setFuErr("");
+    try{ const r=await call("addTodo",{ kind:"followup", name:buyer.name||"", mobile:buyer.mobile||"",
       sub:_fuSub(t), contactId:buyer.contactId||null, propertyRef:(openHome&&(openHome._listing||openHome.propertyId))||null, forDate:date });
+      if(!(r&&r.ok)) throw new Error("not_saved");
       loadFollowups(); setFuDone(true); setTimeout(()=>{ setFuOpen(false); setFuDone(false); setFuText(""); setFuDate(""); },1400);
-    }catch(e){} finally{ setFuSaving(false); } };
+    }catch(e){ setFuErr("That follow-up was not saved. Check your connection, then press Set follow-up again."); } finally{ setFuSaving(false); } };
   // Edit a follow-up = remove + re-add (no updateTodo action; a follow-up has no dedupeKey so this is clean).
   const startFuEdit=(f)=>{ setFuEditId(f.id); setFuEd({date:f.forDate||"",text:f.sub||""}); };
-  const saveFuEdit=async(f)=>{ const date=fuEd.date||f.forDate||_todayStr;
-    try{ await call("removeTodo",{id:f.id}); await call("addTodo",{ kind:"followup", name:buyer.name||"", mobile:buyer.mobile||"", sub:_fuSub(fuEd.text.trim()), contactId:buyer.contactId||null, propertyRef:f.propertyRef||null, forDate:date }); }catch(e){}
+  // The new one is saved first and the earlier one removed only after that, so a failed save can never lose the follow-up.
+  const saveFuEdit=async(f)=>{ const date=fuEd.date||f.forDate||_todayStr; setFuErr("");
+    let r=null; try{ r=await call("addTodo",{ kind:"followup", name:buyer.name||"", mobile:buyer.mobile||"", sub:_fuSub(fuEd.text.trim()), contactId:buyer.contactId||null, propertyRef:f.propertyRef||null, forDate:date }); }catch(e){}
+    if(!(r&&r.ok)){ setFuErr("That change was not saved, so the follow-up is as it was. Check your connection and try again."); return; }
+    let d=null; try{ d=await call("removeTodo",{id:f.id}); }catch(e){}
+    if(!(d&&d.ok)) setFuErr("The change was saved, but the earlier follow-up could not be removed. Remove it below when you are back online.");
     setFuEditId(null); loadFollowups(); };
-  const removeFu=async(id)=>{ try{ await call("removeTodo",{id}); }catch(e){} loadFollowups(); };
+  const removeFu=async(id)=>{ setFuErr(""); let r=null; try{ r=await call("removeTodo",{id}); }catch(e){} if(!(r&&r.ok)) setFuErr("That follow-up was not removed. Check your connection and try again."); loadFollowups(); };
   const _fmtFuDate=(d)=>{ try{ return new Date(d+"T00:00").toLocaleDateString("en-AU",{weekday:"short",day:"numeric",month:"short"}); }catch(e){ return d; } };
   const startEdit=()=>{ setEName(buyer.name||""); setEMobile(buyer.mobile||""); setEEmail(buyer.email||""); setEditing(true); };
   const saveDetails=async()=>{ setSavingEdit(true); try{ await onUpdateDetails(propId,buyer.id,{name:eName.trim(),mobile:eMobile.trim(),email:eEmail.trim()}); setEditing(false); }finally{ setSavingEdit(false); } };
@@ -6594,6 +6604,7 @@ function DesktopRecord({open,onClose,buyer,openHome,propId,propIndex,opens,onUpd
                     <input className="fi" value={fuText} onChange={e=>setFuText(e.target.value)} placeholder="What to follow up on (optional)" style={{marginBottom:9}}/>
                     <div style={{display:"flex",gap:8}}><button className="crm-btn p" disabled={fuSaving} onClick={saveFollowup}>{fuSaving?"Saving…":"Set follow-up"}</button><button className="crm-btn" onClick={()=>{ setFuOpen(false); setFuText(""); }}>Cancel</button></div>
                   </div>}
+            {fuErr&&<div className="sv-note" role="alert" style={{color:"#B3421F",padding:"6px 2px"}}><b>Not saved.</b> {fuErr}</div>}
             {fuList.length>0&&<div className="fu-list">
               <div className="fu-h">Follow-ups</div>
               {fuList.map(f=>{ const over=f.forDate&&f.forDate<_todayStr, today=f.forDate===_todayStr;
