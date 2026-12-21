@@ -11,7 +11,7 @@ import "@fontsource-variable/inter";   // the chat's typeface, served from the a
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v224-honest-reports";
+const BUILD = "v225-outlook-app";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -1245,6 +1245,26 @@ function openEmail(e, email, subject) {
   try { window.location.href = "ms-outlook://compose?to=" + to + subj; }
   catch (err) { clearTimeout(t); window.open(web, "_blank"); }
 }
+
+// Open one specific email in the Outlook app on a phone or tablet. An email task carries
+// Outlook's web address for the message (.../owa/?ItemID=...); this turns it into the app
+// link Microsoft's own apps use to open a message in Outlook mobile
+// (ms-outlook://emails/message/open?restID=...&account=...). Anything that is not such an
+// address gives "" and the caller keeps the web link.
+const PHONE_OS = typeof navigator !== "undefined" && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent || "") || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+function outlookAppLink(link, mailbox) {
+  try {
+    const u = new URL(String(link || ""));
+    if (u.protocol !== "https:" || !/^outlook\.(office365\.com|office\.com|live\.com|cloud\.microsoft)$/i.test(u.hostname)) return "";
+    const m = /[?&]ItemID=([^&#]+)/i.exec(u.search); if (!m) return "";
+    const id = decodeURIComponent(m[1]).replace(/ /g, "+").replace(/\//g, "-").replace(/\+/g, "_");
+    if (!/^[A-Za-z0-9_\-]{20,}={0,2}$/.test(id)) return "";
+    const acct = /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+$/.test(String(mailbox || "")) ? "&account=" + mailbox : "";
+    return "ms-outlook://emails/message/open?restID=" + id + acct;
+  } catch (e) { return ""; }
+}
+// Leave the page for an app link. (A test can swap window.__svNav in to see where it would go.)
+function appNav(url) { if (typeof window.__svNav === "function") return window.__svNav(url); window.location.href = url; }
 
 const MM = {
   async send({ toPhone, firstName, address, igUrl }) {
@@ -5978,6 +5998,8 @@ const SV_CSS = `
 .sv-tick:hover{border-color:var(--ink-muted);}
 .sv-tick.on{background:var(--savvi-brown);border-color:var(--savvi-brown);}
 .sv-todo-act{display:flex;gap:6px;}
+.sv-todo-web{padding:0 20px 11px 56px;font-size:12px;color:var(--ink-muted);}
+.sv-todo-web a{color:var(--ink);font-weight:600;text-decoration:underline;}
 .sv-cta{display:inline-flex;align-items:center;border:1px solid var(--hairline);background:#fff;color:var(--ink);font-size:11.5px;font-weight:600;letter-spacing:.02em;padding:5px 11px;text-decoration:none;cursor:pointer;}
 .sv-cta:hover{border-color:var(--savvi-brown);}
 .sv-cta.crmadd{border-color:var(--savvi-brown);color:var(--savvi-brown);font-weight:700;}
@@ -6338,6 +6360,21 @@ function SvTodo({agent,index,indexing,suggestions,onOpenContact}){
   const [crmId,setCrmId]=useState(null);   // which lead is being added to the CRM
   const [cf,setCf]=useState({name:"",mobile:"",email:"",note:"",date:""});
   const [cSaving,setCSaving]=useState(false);
+  const [webOffer,setWebOffer]=useState(null);   // the email task whose Outlook app link did not open
+  // An email task: on a phone or tablet go to the Outlook app; if the phone never leaves this page,
+  // offer the web version under the row (a real link, so it cannot be blocked). On a computer the
+  // web version opens as before.
+  const openMail=(e,x)=>{
+    const app=PHONE_OS?outlookAppLink(x.link,AGENT_EMAIL[AGENT_FULL[agent]||agent]):"";
+    if(!app){ if(!e){ try{window.open(x.link,"_blank","noopener");}catch(_){} } return; }
+    if(e) e.preventDefault();
+    setWebOffer(null);
+    const t0=Date.now(); let left=false;
+    const gone=()=>{ if(document.hidden) left=true; };
+    document.addEventListener("visibilitychange",gone); window.addEventListener("pagehide",gone);
+    setTimeout(()=>{ document.removeEventListener("visibilitychange",gone); window.removeEventListener("pagehide",gone); if(!left&&!document.hidden&&Date.now()-t0<4000) setWebOffer(x.id); },1800);
+    try{ appNav(app); }catch(_){ setWebOffer(x.id); }
+  };
   const refresh=()=>{ call("getTodos").then(r=>{ if(r&&r.ok&&Array.isArray(r.data)){ setItems(r.data); _todoSave(agent,r.data); } setLoaded(true); }).catch(()=>setLoaded(true)); };
   const _isName=s=>s&&!/^\+?[\d\s()-]+$/.test(s);  // a stored "name" that is really a phone number isn't a name
   const startCrm=x=>{ setCrmErr(""); setCrmId(x.id); setCf({ name:_isName(x.name)?x.name:"", mobile:x.mobile||"", email:x.email||"", note:x.summary||x.sub||"", date:"" }); };
@@ -6408,17 +6445,18 @@ function SvTodo({agent,index,indexing,suggestions,onOpenContact}){
     <Fragment key={x.id}>
     <div className={"sv-todo-row"+(x.done?" done":"")+(over?" over":"")}>
       <button className={"sv-tick"+(x.done?" on":"")} aria-label={x.done?"Undo":"Done"} onClick={()=>toggle(x.id)}>{x.done?"✓":""}</button>
-      <div className="sv-todo-main" style={x.link?{cursor:"pointer"}:undefined} onClick={()=>{ if(x.contactId&&onOpenContact){onOpenContact(x.contactId,x.propertyRef);} else if(x.link){ try{window.open(x.link,"_blank","noopener");}catch(e){} } }}>
+      <div className="sv-todo-main" style={x.link?{cursor:"pointer"}:undefined} onClick={()=>{ if(x.contactId&&onOpenContact){onOpenContact(x.contactId,x.propertyRef);} else if(x.link){ openMail(null,x); } }}>
         <div className="sv-todo-nm">{x.name||x.text}{x.name&&x.kind?<span className="sv-todo-kind">{TODO_KINDS[x.kind]||x.kind}</span>:null}{(()=>{const w=_todoWhen(x.at||x.createdAt);return w?<span className="sv-todo-when">{w}</span>:null;})()}{over?<span className="sv-todo-due over">Overdue</span>:dueT?<span className="sv-todo-due">Due today</span>:null}</div>
         {x.sub?<div className="sv-todo-sub">{x.sub}</div>:null}
       </div>
       {!x.done&&(x.mobile||x.link)?<div className="sv-todo-act">
         {x.mobile?<><a className="sv-cta" href={tel(x.mobile)}>Call</a><a className="sv-cta" href={sms(x.mobile)}>Text</a></>:null}
         {canCrm?<button className="sv-cta crmadd" onClick={()=>startCrm(x)}>+ CRM</button>:null}
-        {!x.mobile&&x.link?<a className="sv-cta" href={x.link} target="_blank" rel="noopener">Open</a>:null}
+        {!x.mobile&&x.link?<a className="sv-cta" href={x.link} target="_blank" rel="noopener" onClick={e=>openMail(e,x)}>Open</a>:null}
       </div>:null}
       <button className="sv-todo-x" aria-label="Remove" onClick={()=>del(x.id)}>×</button>
     </div>
+    {webOffer===x.id&&!x.done?<div className="sv-todo-web">Outlook did not open. <a href={x.link} target="_blank" rel="noopener" onClick={()=>setWebOffer(null)}>Open it on the web</a></div>:null}
     {crmId===x.id&&<div className="sv-crm-add">
       <div className="h">Add to CRM</div>
       <div className="g2">
