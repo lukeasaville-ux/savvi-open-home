@@ -11,7 +11,7 @@ import "@fontsource-variable/inter";   // the chat's typeface, served from the a
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v226-derek-proposal";
+const BUILD = "v227-derek-proposal";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -12152,7 +12152,7 @@ function ProposalSheet({ open, onClose, agentName, seed }){
     if(seed.commissionFixed){ setCommType("fixed"); setCommFixed(money(seed.commissionFixed)); }
     else { setCommType("percent"); setCommFixed(""); setCommPct(str(seed.commissionPct)||feeForPrice(seed.priceFrom||seed.priceSingle||seed.priceTo)); }
     setCampaign(SCHED_CAMPAIGNS.some(c=>c.id===seed.campaign&&!c.custom)?seed.campaign:"hidc");
-    setComps((Array.isArray(seed.comps)?seed.comps:[]).slice(0,8).map(c=>({ address:str(c&&c.address), beds:str(c&&c.beds), baths:str(c&&c.baths), car:str(c&&c.car), method:PP_COMP_METHODS.includes(c&&c.method)?c.method:"Private sale", month:str(c&&c.month), price:money(c&&c.price), closest:!!(c&&c.closest) })));
+    setComps((Array.isArray(seed.comps)?seed.comps:[]).slice(0,8).map(c=>({ address:str(c&&c.address), beds:str(c&&c.beds), baths:str(c&&c.baths), car:str(c&&c.car), method:PP_COMP_METHODS.includes(c&&c.method)?c.method:"", month:str(c&&c.month), price:money(c&&c.price), closest:!!(c&&c.closest) })));
     setPreview(false); setSeeded(true);
   },[seed]);
 
@@ -12269,7 +12269,7 @@ function ProposalSheet({ open, onClose, agentName, seed }){
                   <input className="fi" value={c.car} onChange={e=>setComp(i,"car",e.target.value)} placeholder="Car" inputMode="numeric"/>
                 </div>
                 <div style={{display:"grid",gridTemplateColumns:"1.3fr .8fr 1fr auto",gap:6,alignItems:"center"}}>
-                  <select className="fi" value={c.method} onChange={e=>setComp(i,"method",e.target.value)}>{PP_COMP_METHODS.map(x=><option key={x} value={x}>{x}</option>)}</select>
+                  <select className="fi" value={c.method} onChange={e=>setComp(i,"method",e.target.value)}>{!c.method&&<option value="">Method not set</option>}{PP_COMP_METHODS.map(x=><option key={x} value={x}>{x}</option>)}</select>
                   <input className="fi" value={c.month} onChange={e=>setComp(i,"month",e.target.value)} placeholder="Aug"/>
                   <MoneyInput value={c.price} onChange={val=>setComp(i,"price",val)} placeholder="Price"/>
                   <button onClick={()=>rmComp(i)} aria-label="Remove" style={{border:"none",background:SAND,color:BROWN,borderRadius:8,width:32,height:32,cursor:"pointer",fontSize:16,fontFamily:"inherit"}}>×</button>
