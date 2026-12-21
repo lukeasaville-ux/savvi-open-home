@@ -11,7 +11,7 @@ import "@fontsource-variable/inter";   // the chat's typeface, served from the a
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v225-outlook-app";
+const BUILD = "v226-derek-proposal";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -8180,6 +8180,11 @@ function AsstCard({ a, st, fromHistory, onRun, onCancel, onOpen }){
   const p=(st&&st.params)||a.params||{};
   const sms=a.type==="send_sms";
   const [msg,setMsg]=useState(sms?(p.message||""):(p.body||"")); const [subj,setSubj]=useState(p.subject||"");
+  if(a.mode==="link"&&a.type==="prepare_proposal") return <div className="sva-card">
+    <div className="sva-card-h">{_ASST_ICON.check}<span className="sva-tt">{a.title}</span></div>
+    {(a.lines||[]).length>0&&<div className="sva-card-b">{a.lines.join("\n")}</div>}
+    <div className="sva-card-btns"><button className="sva-btn go" onClick={()=>{ try{ window.dispatchEvent(new CustomEvent("savvi-open-proposal",{detail:p.seed||{}})); }catch(e){} }}>Open the proposal</button></div>
+  </div>;
   if(a.mode==="link") return <button className="sva-linkbtn" onClick={()=>onOpen(p.contactId)}>{a.title} ›</button>;
   if(a.mode==="confirm"){
     const open=status==="pending"||status==="failed";
@@ -12101,7 +12106,7 @@ const PP_SAMPLE={
   ],
   schedule:{sched:(function(){ try{ return defaultSched("3122","premium","hidc"); }catch(e){ return {internet:[],boards:[],photos:[],misc:[]}; } })(), total:0, signboard:true},
 };
-function ProposalSheet({ open, onClose, agentName }){
+function ProposalSheet({ open, onClose, agentName, seed }){
   const [addr,setAddr]=useState("2/178 Auburn Road, Hawthorn VIC 3122");
   const [vendorNames,setVendorNames]=useState("Sarah & James");
   const [beds,setBeds]=useState("3");
@@ -12126,6 +12131,30 @@ function ProposalSheet({ open, onClose, agentName }){
   const [campaign,setCampaign]=useState("hidc");
   const [comps,setComps]=useState(PP_SAMPLE.comps.map(c=>({...c})));
   const [preview,setPreview]=useState(false);
+  const [seeded,setSeeded]=useState(false);
+  const seedKey=useRef("");
+  useEffect(()=>{
+    if(!seed) return;
+    /* the same card tapped twice must not wipe the agent's own edits */
+    const k=JSON.stringify(seed); if(k===seedKey.current) return; seedKey.current=k;
+    const str=v=>v==null?"":String(v).trim();
+    const money=v=>{ const n=Math.round(Number(String(v==null?"":v).replace(/[^0-9.]/g,""))||0); return n?n.toLocaleString("en-AU"):""; };
+    const isDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(str(v));
+    setVendorNames(str(seed.vendorNames)); setAddr(str(seed.address));
+    setBeds(str(seed.beds)); setBaths(str(seed.baths)); setCar(str(seed.car)); setSqm(str(seed.sqm)); setFloorNote(str(seed.floorNote));
+    setAgent(seed.agent==="sam"?"sam":"luke");
+    if(seed.priceFrom&&seed.priceTo){ setPriceMode("range"); setPFrom(money(seed.priceFrom)); setPTo(money(seed.priceTo)); setSingle(""); }
+    else { setPriceMode("single"); setSingle(money(seed.priceSingle||seed.priceFrom||seed.priceTo)); setPFrom(""); setPTo(""); }
+    setNotes(str(seed.openingLine));
+    setMethod(PROP_METHODS.some(m=>m.id===seed.method)?seed.method:"twostage-private");
+    setUseDates(isDate(seed.startDate)); setStartDate(isDate(seed.startDate)?str(seed.startDate):"");
+    setStaging(!!seed.staging); setStagingCost(money(seed.stagingCost)||"3,500");
+    if(seed.commissionFixed){ setCommType("fixed"); setCommFixed(money(seed.commissionFixed)); }
+    else { setCommType("percent"); setCommFixed(""); setCommPct(str(seed.commissionPct)||feeForPrice(seed.priceFrom||seed.priceSingle||seed.priceTo)); }
+    setCampaign(SCHED_CAMPAIGNS.some(c=>c.id===seed.campaign&&!c.custom)?seed.campaign:"hidc");
+    setComps((Array.isArray(seed.comps)?seed.comps:[]).slice(0,8).map(c=>({ address:str(c&&c.address), beds:str(c&&c.beds), baths:str(c&&c.baths), car:str(c&&c.car), method:PP_COMP_METHODS.includes(c&&c.method)?c.method:"Private sale", month:str(c&&c.month), price:money(c&&c.price), closest:!!(c&&c.closest) })));
+    setPreview(false); setSeeded(true);
+  },[seed]);
 
   const priceForFee=priceMode==="range"?(pFrom||pTo):single;
   const suggestedFee=feeForPrice(priceForFee);
@@ -12170,6 +12199,7 @@ function ProposalSheet({ open, onClose, agentName }){
         <div className="hndl"/>
         <div className="sh-ttl">New proposal</div>
         <div className="sh-sub">Build the vendor's proposal, then preview it</div>
+        {seeded&&<div style={{margin:"8px 16px 0",padding:"9px 12px",background:SAND,borderRadius:10,fontSize:12.5,lineHeight:1.45,color:BROWN}}>Filled in by {ASST_NAME}. Check each detail before you preview. Anything he could not confirm is left blank.</div>}
         <div style={{padding:"4px 16px 16px"}}>
           <label className="fl">Vendor name(s)</label>
           <input className="fi" value={vendorNames} onChange={e=>setVendorNames(e.target.value)} placeholder="e.g. Sarah & James" autoCapitalize="words" autoCorrect="off" autoComplete="off" spellCheck={false}/>
@@ -12492,6 +12522,8 @@ export default function App(){
   const[showAuthority,setShowAuthority]=useState(false);
   const[showCalendar,setShowCalendar]=useState(false);
   const[showProposal,setShowProposal]=useState(false);
+  const[proposalSeed,setProposalSeed]=useState(null);
+  useEffect(()=>{ const on=(e)=>{ setProposalSeed({...((e&&e.detail)||{})}); setShowProposal(true); }; window.addEventListener("savvi-open-proposal",on); return ()=>window.removeEventListener("savvi-open-proposal",on); },[]);
   const[showTools,setShowTools]=useState(false);
   const[showSchedule,setShowSchedule]=useState(false);
   const[showSign,setShowSign]=useState(false);
@@ -13756,7 +13788,7 @@ export default function App(){
     <SignAnythingSheet open={showSign} onClose={()=>setShowSign(false)} agentName={agentName} listings={allListings}/>
     <SignoutsSheet open={showSignouts} onClose={()=>setShowSignouts(false)}/>
     <CalculatorsSheet open={showCalc} onClose={()=>setShowCalc(false)}/>
-    <ProposalSheet open={showProposal} onClose={()=>setShowProposal(false)} agentName={agentName}/>
+    <ProposalSheet open={showProposal} onClose={()=>setShowProposal(false)} agentName={agentName} seed={proposalSeed}/>
     <ContractSheet open={showContract} onClose={()=>setShowContract(false)} agentName={agentName} listings={allListings}/>
 
     {/* ── SUCCESS: BUYER ADDED ── */}
