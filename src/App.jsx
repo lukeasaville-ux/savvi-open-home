@@ -11,7 +11,7 @@ import "@fontsource-variable/inter";   // the chat's typeface, served from the a
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v228-targets-2027";
+const BUILD = "v229-proposal-link";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -6365,6 +6365,8 @@ function SvTodo({agent,index,indexing,suggestions,onOpenContact}){
   // offer the web version under the row (a real link, so it cannot be blocked). On a computer the
   // web version opens as before.
   const openMail=(e,x)=>{
+    const am=/[?&]authority=([A-Za-z0-9]{16,40})(?:$|[&#])/.exec(String(x.link||""));
+    if(am&&/^https:\/\/opens\.getsavvi\.com\.au\//.test(String(x.link))){ if(e) e.preventDefault(); ppOpenAuthority(am[1]); return; }
     const app=PHONE_OS?outlookAppLink(x.link,AGENT_EMAIL[AGENT_FULL[agent]||agent]):"";
     if(!app){ if(!e){ try{window.open(x.link,"_blank","noopener");}catch(_){} } return; }
     if(e) e.preventDefault();
@@ -11120,7 +11122,7 @@ const AUTH_DRAFT_KEY="savvi_authority_drafts";
 function loadAuthDrafts(){ try{ return JSON.parse(localStorage.getItem(AUTH_DRAFT_KEY)||"[]"); }catch(e){ return []; } }
 function saveAuthDrafts(a){ try{ localStorage.setItem(AUTH_DRAFT_KEY,JSON.stringify(a)); }catch(e){} }
 
-function AuthoritySheet({ open, onClose, agentName }){
+function AuthoritySheet({ open, onClose, agentName, seed }){
   const [stage,setStage]=useState("details"); // details | schedule
   const [vendors,setVendors]=useState([{name:"",mobile:"",email:""}]);
   const [vendorAddr,setVendorAddr]=useState("");
@@ -11162,6 +11164,14 @@ function AuthoritySheet({ open, onClose, agentName }){
   const [draftId,setDraftId]=useState(null);
   const [savedMsg,setSavedMsg]=useState("");
   useEffect(()=>{ if(open) setDrafts(loadAuthDrafts()); },[open]);
+  /* Opened from an accepted proposal: load what the proposal held. If the agent has already opened and edited it, their own saved draft wins. */
+  const seedKey=useRef("");
+  useEffect(()=>{ if(!open||!seed||!seed.id) return; const k=seed.id+"|"+(seed._t||""); if(seedKey.current===k) return; seedKey.current=k;
+    const kept=loadAuthDrafts().find(d=>d.id===seed.id);
+    setPdfUrl(null); setPdfBytes(null); setSendState("idle"); setErr(""); setShowEdit(false);
+    loadDraft(kept||seed); },[open,seed]);
+  const fromProposal=/^p[A-Za-z0-9]{16,40}$/.test(draftId||"");
+  const firstOnly=vendors.some(v=>{ const n=(v.name||"").trim(); return !n||n.indexOf(" ")<0; });
   useEffect(()=>{ if(stage==="schedule" && !sched && !schedOff(campaign)) setSched(defaultSched(authPostcode(propertyAddr), domainBand(priceFrom||priceTo||vendorPrice), campaign==="custom"?"hidc":campaign)); },[stage,sched,campaign,propertyAddr,priceFrom,priceTo,vendorPrice]);
   const setV=(i,k,val)=>setVendors(vs=>vs.map((v,j)=>j===i?{...v,[k]:val}:v));
   const addV=()=>setVendors(vs=>[...vs,{name:"",mobile:"",email:""}]);
@@ -11340,6 +11350,13 @@ function AuthoritySheet({ open, onClose, agentName }){
             </div>
           </div>
         ) : <>
+          {fromProposal && (
+            <div style={{margin:"0 16px 10px",padding:"11px 13px",borderRadius:10,background:"#E4F3E9",color:BROWN,fontSize:12.5,lineHeight:1.5}}>
+              <div style={{fontWeight:800,fontSize:11,letterSpacing:".04em",textTransform:"uppercase",marginBottom:3}}>From the accepted proposal</div>
+              The property, price, fee, method and advertising are filled in from the proposal the owner accepted. Check each line, then continue to the advertising schedule and the preview. Nothing goes to the owner until you send it.
+              {vendorType==="individual"&&firstOnly?<div style={{marginTop:6,fontWeight:700}}>Add each owner's full legal name, as it appears on title, and their address.</div>:null}
+            </div>
+          )}
           {drafts.length>0 && !hasData && (
             <div style={{margin:"0 16px 10px",border:`1px solid ${SAND_D}`,borderRadius:10,overflow:"hidden"}}>
               <div style={{padding:"8px 12px",fontSize:11.5,fontWeight:700,letterSpacing:".04em",textTransform:"uppercase",color:BROWN_L,background:LINEN}}>Resume a draft</div>
@@ -11871,7 +11888,12 @@ const PP_CSS=`
 .pp .fab button{font-family:var(--sans);font-weight:700;font-size:13.5px;border:0;border-radius:999px;padding:12px 18px;cursor:pointer;box-shadow:0 6px 20px rgba(49,30,16,.28)}
 .pp .fab .accept{background:var(--accent);color:#fff}
 .pp .fab .pdf{background:#fff;color:var(--espr);border:1px solid rgba(49,30,16,.2)}
-@media print{.pp .fab{display:none}}
+.pp .fab{flex-wrap:wrap;justify-content:flex-end;max-width:min(420px,calc(100vw - 32px))}
+.pp .fab .fabnote{flex:1 0 100%;background:var(--espr);color:var(--cream);border-radius:14px;padding:11px 14px;font-size:13.5px;line-height:1.4;font-weight:500;box-shadow:0 6px 20px rgba(49,30,16,.28)}
+.pp .fab .accept.done{background:#1E8C50;cursor:default}
+.pp .fab .accept:disabled{opacity:1}
+.pp .staffbar{position:fixed;top:0;left:0;right:0;z-index:11;background:var(--espr);color:var(--cream);font-size:12.5px;font-weight:600;text-align:center;padding:7px 12px}
+@media print{.pp .fab,.pp .staffbar{display:none}}
 `;
 function ppFmt$(v){ const n=Number(String(v==null?"":v).replace(/[^0-9.]/g,"")); return n?("$"+n.toLocaleString("en-AU")):""; }
 function ppNum(v){ return Number(String(v==null?"":v).replace(/[^0-9.]/g,""))||0; }
@@ -11958,7 +11980,7 @@ function ProposalView({ d }){
           {d.car!=null&&d.car!==""&&<span className="s"><PpSpec t="car"/>{d.car}</span>}
           {specLine&&<span className="note">{specLine}</span>}
         </div>
-        {d.heroPhoto?<img className="photo" src={d.heroPhoto} alt=""/>:<div className="photo ph">Property photo</div>}
+        {d.heroPhoto?<img className="photo" src={d.heroPhoto} alt=""/>:null}
         <div className="rule"/>
         <div className="lbl">What we think it sells for</div>
         <div className="bigprice">{priceStr||"On application"}</div>
@@ -11971,7 +11993,7 @@ function ProposalView({ d }){
         <p className="sub">Apartments like yours, sold in {d.suburb||"the area"} this year.</p>
         {comps.length>0?comps.map((c,i)=>(
           <div className={"comp"+(c.closest?" hot":"")} key={i}>
-            {c.thumb?<img className="th" src={c.thumb} alt=""/>:<div className="th"/>}
+            {c.thumb?<img className="th" src={c.thumb} alt=""/>:null}
             <div className="mid"><div className="ca">{c.address}</div><div className="cd">{[bbc(c),c.method,c.month].filter(Boolean).join(" · ")}</div></div>
             <div className="cp">{ppFmt$(c.price)}</div>
           </div>
@@ -11991,10 +12013,10 @@ function ProposalView({ d }){
           <div className="stage" style={{borderTop:"none",paddingTop:0}}><div className="sl">The campaign</div><div><h3>{PP_METHOD.single[final].label}</h3>{PP_METHOD.single[final].body.map((p,i)=><p key={i}>{p}</p>)}</div></div>
         )}
         <div className="lbl" style={{marginTop:20}}>The walkthrough video &amp; Soft Launch Club</div>
-        <div className="shots">
-          <div className="shot">{d.reelShot?<img src={d.reelShot} alt=""/>:<span className="play"/>}</div>
-          <div className="shot">{d.slcShot?<img src={d.slcShot} alt=""/>:<span className="ph" style={{fontSize:10}}>Soft Launch post</span>}</div>
-        </div>
+        {(d.reelShot||d.slcShot)&&<div className="shots">
+          {d.reelShot&&<div className="shot"><img src={d.reelShot} alt=""/></div>}
+          {d.slcShot&&<div className="shot"><img src={d.slcShot} alt=""/></div>}
+        </div>}
         <p style={{fontSize:14.5}}>One walkthrough of every room, captioned, with the detail buyers always ask for up front: owners corporation fees, council and water rates, the number of apartments in the building, internal size and a rental appraisal. It releases the same day to our Soft Launch Club and our Instagram audience of around three thousand buyers, and our system texts the registered buyers whose brief it matches. Our strongest walkthrough has reached 324,000 views.</p>
         <p style={{fontSize:14.5,marginBottom:0}} className="mut">All of that before a cent of advertising is spent.</p>
       </div></div>
@@ -12005,10 +12027,10 @@ function ProposalView({ d }){
         <p className="serif" style={{fontSize:24,marginBottom:16}}>Yes.</p>
         <p>Most of the people walking through are first home buyers in their twenties and thirties. They buy on how a place feels. An empty room gives them nothing to feel, and they price it accordingly.</p>
         <p>The Apartment Brief do apartments and nothing else, so the furniture is scaled to the room instead of shrunk down from a house.</p>
-        <div className="shots" style={{gridTemplateColumns:"1fr 1fr"}}>
-          <div className="shot" style={{aspectRatio:"4/3"}}>{d.stageBefore?<img src={d.stageBefore} alt=""/>:<span className="ph" style={{fontSize:10}}>Before</span>}</div>
-          <div className="shot" style={{aspectRatio:"4/3"}}>{d.stageAfter?<img src={d.stageAfter} alt=""/>:<span className="ph" style={{fontSize:10}}>After</span>}</div>
-        </div>
+        {(d.stageBefore&&d.stageAfter)&&<div className="shots" style={{gridTemplateColumns:"1fr 1fr"}}>
+          <div className="shot" style={{aspectRatio:"4/3"}}><img src={d.stageBefore} alt=""/></div>
+          <div className="shot" style={{aspectRatio:"4/3"}}><img src={d.stageAfter} alt=""/></div>
+        </div>}
         <div className="cost" style={{borderTop:"1px solid var(--ln)",borderBottom:0}}><div><div className="cl">Furniture hire</div><div className="cs">Five weeks, delivered and collected. Paid direct to them, nothing in it for us.</div></div><div className="cv">{ppFmt$(d.staging.cost)||"$3,500"}</div></div>
       </div></div>}
 
@@ -12082,7 +12104,8 @@ function ProposalView({ d }){
       </div></div>
 
       {/* floating actions */}
-      <div className="fab"><button className="accept" onClick={onAccept}>Accept this proposal</button><button className="pdf" onClick={onPdf}>Save as PDF</button></div>
+      {d.staffBar?<div className="staffbar">Staff preview. This look is not counted.</div>:null}
+      <div className="fab">{d.fabNote?<div className="fabnote">{d.fabNote}</div>:null}<button className={"accept"+(d.accepted?" done":"")} disabled={!!d.accepted||!!d.accepting} onClick={onAccept}>{d.accepted?"Accepted ✓":d.accepting?"Sending…":"Accept this proposal"}</button><button className="pdf" onClick={onPdf}>Save as PDF</button></div>
     </div>
   );
 }
@@ -12112,6 +12135,229 @@ const PP_SAMPLE={
   ],
   schedule:{sched:(function(){ try{ return defaultSched("3122","premium","hidc"); }catch(e){ return {internet:[],boards:[],photos:[],misc:[]}; } })(), total:0, signboard:true},
 };
+/* ════ PROPOSAL SHARE LINK (v229, 28 Dec 2026) ════
+   A proposal is saved on the server under a long random id, and the owner opens it at
+   opens.getsavvi.com.au/?p=<id> with no sign-in. The page is the same ProposalView the agent
+   previews, so the two can never drift apart. A look from a device that has ever signed in to the
+   app is not counted, and Accept is switched off there. */
+const PP_LINK_FONTS={"--font-display":"'PP Editorial New',Georgia,'Times New Roman',serif","--font-sans":"'Neue Haas Unica Pro','Helvetica Neue',Helvetica,Arial,sans-serif"};
+/* index.html pins the page to a fixed, phone-width frame for the app. The owner's page is a normal
+   scrolling document (so it reads full width and prints whole), so it lifts that while it is showing. */
+const PP_PUBLIC_CSS="html,body{height:auto!important;background:#FFF4D5!important}body{overflow:visible!important;position:static!important;inset:auto!important}#root{height:auto!important;max-width:none!important;overflow:visible!important;box-shadow:none!important;background:#FFF4D5!important}";
+function ppLinkId(){ try{ const v=new URLSearchParams(window.location.search).get("p")||""; return /^[A-Za-z0-9]{16,40}$/.test(v)?v:""; }catch(e){ return ""; } }
+async function ppPublicCall(action, params){
+  for(let i=0;i<2;i++){
+    const ctrl=new AbortController(); const tm=setTimeout(()=>ctrl.abort(),20000);
+    try{
+      const r=await fetch(API_BASE,{ method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ action, token:SESSION_TOKEN||undefined, ...params }), signal:ctrl.signal });
+      clearTimeout(tm);
+      if(r.status<500) return await r.json();
+    }catch(e){ clearTimeout(tm); }
+    if(i===0) await new Promise(res=>setTimeout(res,700));
+  }
+  return { ok:false, error:"network" };
+}
+function PublicProposal({ pid }){
+  const [st,setSt]=useState({ phase:"loading" });
+  const [acc,setAcc]=useState({ busy:false, note:"" });
+  const staffDevice=useMemo(()=>{ try{ return !!(_storeGet("savvi_tok")||_storeGet("savvi_who")); }catch(e){ return false; } },[]);
+  const load=useCallback(()=>{
+    setSt({ phase:"loading" });
+    ppPublicCall("getProposalPublic",{ pid }).then(r=>{
+      if(r&&r.ok&&r.data){
+        const staff=!!r.staff||staffDevice;
+        setSt({ phase:"ready", data:r.data, accepted:!!r.accepted, agent:r.agent||"", staff });
+        if(!staff) ppPublicCall("seenProposalPublic",{ pid, k:(window.innerWidth<700)?"phone":"desktop" }).catch(()=>{});
+      } else setSt({ phase:(r&&(r.error==="not_found"||r.error==="gone"))?"gone":"error" });
+    });
+  },[pid,staffDevice]);
+  useEffect(()=>{ load(); },[load]);
+  useEffect(()=>{ try{ document.title="Your proposal · Savvi"; }catch(e){} },[]);
+  const onAccept=()=>{
+    if(st.phase!=="ready"||st.accepted||acc.busy) return;
+    if(st.staff){ setAcc({ busy:false, note:"Staff preview. Accept is switched off on a device that has signed in to the Savvi app." }); return; }
+    setAcc({ busy:true, note:"" });
+    ppPublicCall("acceptProposalPublic",{ pid }).then(r=>{
+      if(r&&r.ok&&r.accepted){ setSt(s=>({ ...s, accepted:true })); setAcc({ busy:false, note:"" }); }
+      else setAcc({ busy:false, note:(r&&r.error==="gone")?"This proposal has been withdrawn. Please call your agent.":"That did not go through. Please try again." });
+    });
+  };
+  const shell=(children)=>(
+    <div style={{...PP_LINK_FONTS,minHeight:"100vh",background:"#FFF4D5",color:"#311E10",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:14,padding:"32px 24px",textAlign:"center",fontFamily:"var(--font-sans)"}}>
+      <style>{PP_PUBLIC_CSS}</style>
+      <img src="/savvi-wordmark.png" alt="Savvi" style={{width:120,height:"auto"}}/>{children}
+    </div>);
+  const big={fontFamily:"var(--font-display)",fontSize:26,lineHeight:1.2};
+  if(st.phase==="loading") return shell(<div style={{fontSize:15,opacity:.75}}>Opening your proposal…</div>);
+  if(st.phase==="gone") return shell(<><div style={big}>This link is no longer available</div><div style={{fontSize:15,opacity:.8,maxWidth:360}}>Please ask your Savvi agent for a new one.</div></>);
+  if(st.phase==="error") return shell(<><div style={big}>We could not open this just now</div><button onClick={load} style={{fontFamily:"inherit",fontWeight:700,fontSize:14,border:0,borderRadius:999,padding:"12px 20px",background:"#311E10",color:"#FFF4D5",cursor:"pointer"}}>Try again</button></>);
+  const agentFirst=String(st.agent||"").trim().split(/\s+/)[0];
+  const note=st.accepted?("Thank you. "+(agentFirst||"Your agent")+" has been told and will be in touch about the next step."):acc.note;
+  return (
+    <div style={PP_LINK_FONTS}>
+      <style>{PP_PUBLIC_CSS}</style>
+      <ProposalView d={{ ...st.data, onAccept, accepted:st.accepted, accepting:acc.busy, fabNote:note, staffBar:st.staff }}/>
+    </div>
+  );
+}
+/* What the agent sends with the link. The covering message is a starting point the agent edits;
+   nothing is sent by the app itself, each button opens the agent's own Messages or Outlook. */
+function ppCoverDefault(data, url, agentFirst){
+  const names=String(data.vendorNames||"").trim()||"there";
+  const addr=[data.address,data.suburb].filter(Boolean).join(", ");
+  return {
+    subject:"Your Savvi proposal: "+addr,
+    body:"Hi "+names+",\n\nThank you for having me through "+addr+". Our proposal is at the link below. It sets out the price guide, how we would run the sale, the marketing costs and our fee.\n\n"+url+"\n\nHave a read when you get a chance and call me with any questions. If you are happy to go ahead, tap \"Accept this proposal\" on the page and I will send the authority through.\n\n"+agentFirst,
+  };
+}
+function ppTextDefault(data, url, agentFirst){
+  const names=String(data.vendorNames||"").trim()||"there";
+  return "Hi "+names+", here is our proposal for "+[data.address,data.suburb].filter(Boolean).join(", ")+": "+url+" Call me with any questions. "+agentFirst;
+}
+async function ppBuildPdfs(data){
+  const out=[]; const safe=String(data.address||"Savvi").replace(/[\\/]/g,"-").replace(/[:*?"<>|]/g,"");   /* 9/9 Test St reads 9-9, not 99 */
+  const m=PROP_METHODS.find(x=>x.id===data.method)||PROP_METHODS[0];
+  try{
+    const bytes=await buildCalendarPdfV2({ variant:m.cal, events:calDefaults(m.cal,!!(data.staging&&data.staging.on)), anchorDate:null, labelMode:"day" });
+    out.push(new File([bytes],"Calendar of Events - "+safe+".pdf",{type:"application/pdf"}));
+  }catch(e){ try{ console.warn("proposal calendar pdf",e); }catch(_e){} }
+  try{
+    const sc=data.schedule||{};
+    if(sc.sched&&Number(sc.total)>0){
+      const cmp=SCHED_CAMPAIGNS.find(c=>c.id===sc.campaign)||{};
+      const bytes=await buildSchedulePdf({ propertyAddr:[data.address,data.suburb].filter(Boolean).join(", "), campaignName:cmp.quote||cmp.name||"High Impact Digital Campaign", sched:sc.sched, itemised:false });
+      out.push(new File([bytes],"Marketing Schedule - "+safe+".pdf",{type:"application/pdf"}));
+    }
+  }catch(e){ try{ console.warn("proposal schedule pdf",e); }catch(_e){} }
+  return out;
+}
+function ppDownload(file){ const u=URL.createObjectURL(file); const a=document.createElement("a"); a.href=u; a.download=file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),30000); }
+function ppWhen(ts){ if(!ts) return ""; try{ return new Date(ts).toLocaleString("en-AU",{ timeZone:"Australia/Melbourne", day:"numeric", month:"short", hour:"numeric", minute:"2-digit" }); }catch(e){ return ""; } }
+function ppStatus(r){ if(!r) return ""; if(r.revoked) return "Withdrawn"; if(r.acceptedAt) return "Accepted "+ppWhen(r.acceptedAt); if(r.viewCount>0) return "Opened "+(r.viewCount===1?"once":r.viewCount+" times")+", last "+ppWhen(r.lastViewAt); return r.sentAt?"Sent, not opened yet":"Not opened yet"; }
+function ppStatusShort(r){ if(!r) return ""; if(r.revoked) return "Withdrawn"; if(r.acceptedAt) return "Accepted"; if(r.viewCount>0) return "Opened"+(r.viewCount>1?" ×"+r.viewCount:""); return r.sentAt?"Sent":"Not sent"; }
+
+/* Same hand-over as openEmail (Outlook app first, Outlook on the web if the page never leaves),
+   with the message body filled in and the recipient optional. */
+function composeOutlook(to, subject, body){
+  const q="to="+encodeURIComponent(to||"")+"&subject="+encodeURIComponent(subject||"")+"&body="+encodeURIComponent(body||"");
+  const web="https://outlook.office.com/mail/deeplink/compose?"+q;
+  const t=setTimeout(()=>{ window.open(web,"_blank"); },600);
+  window.addEventListener("blur",()=>clearTimeout(t),{ once:true });
+  try{ appNav("ms-outlook://compose?"+q); }catch(err){ clearTimeout(t); window.open(web,"_blank"); }
+}
+/* The share step of the proposal builder: the owner's link, the covering message, the two PDFs,
+   and how many times the owner has looked. Every send is the agent's own tap. */
+/* An accepted proposal becomes an authority draft. Everything the proposal already holds is carried across
+   (property, owners and their contact details, price, fee, method, advertising campaign), so the agent only
+   checks it and sends it for signing. The proposal page shows first names only; the authority needs full
+   legal names, so the names typed for that purpose are used when there, else the first names to complete. */
+function ppAuthorityLinkId(){ try{ const v=new URLSearchParams(window.location.search).get("authority")||""; return /^[A-Za-z0-9]{16,40}$/.test(v)?v:""; }catch(e){ return ""; } }
+function ppAuthorityDraft(pid, g){
+  const b=(g&&g.builder)||{}, d=(g&&g.data)||{}, to=(g&&g.row&&g.row.to)||{};
+  const has=(v)=>String(v==null?"":v).replace(/[^0-9]/g,"").length>0;
+  const split=(v)=>String(v||"").split(/\s*(?:&|,|\/|\band\b)\s*/i).map(x=>x.trim()).filter(Boolean);
+  const legal=split(String(b.legalNames||"").replace(/\n/g,","));
+  const names=(legal.length?legal:split(b.vendorNames||d.vendorNames)).slice(0,4);
+  const vendors=(names.length?names:[""]).map((n,i)=>({ name:n, mobile:i===0?String(b.toMobile||to.mobile||""):"", email:i===0?String(b.toEmail||to.email||""):"" }));
+  const m=PROP_METHODS.find(x=>x.id===b.method)||PROP_METHODS[0];
+  const range=b.priceMode==="range"&&has(b.pFrom)&&has(b.pTo);
+  const one=b.priceMode==="range"?(b.pFrom||b.pTo):(b.single||b.pFrom);
+  const fixed=b.commType==="fixed"&&has(b.commFixed);
+  const addr=String(b.addr||[d.address,d.suburb].filter(Boolean).join(", ")||"");
+  return { id:"p"+pid, savedAt:Date.now(), label:addr||names[0]||"Accepted proposal", stage:"details", vendors, vendorAddr:"", propertyAddr:addr, sameAddr:false,
+    priceMode:range?"range":"single", priceFrom:String(range?b.pFrom:(one||"")), priceTo:range?String(b.pTo):"", vendorPrice:"", settlement:"30 / 60", settleCustom:false, period:"90", possession:"vacant",
+    commission:fixed?"2.75":String(b.commPct||"2"), commissionType:fixed?"fixed":"percent", fixedCommission:fixed?String(b.commFixed):"", advocate:false, advocateName:"", advocateAddress:"",
+    campaign:SCHED_CAMPAIGNS.some(c=>c.id===b.campaign&&!c.custom)?b.campaign:"hidc", sched:null, itemised:false, authType:m.final==="auction"?"auction":"sale", auctionDate:"", auctionTime:"", reserve:"",
+    vendorType:"individual", entityName:"", entityAcn:"", deceasedName:"" };
+}
+const ppOpenAuthority=(pid)=>{ try{ window.dispatchEvent(new CustomEvent("savvi-open-authority",{detail:{pid}})); }catch(e){} };
+
+function ProposalShare({ link, data, toMobile, toEmail, cover, setCover, agentFirst, onBack, onNew, onRow }){
+  const [copied,setCopied]=useState(false);
+  const [busy,setBusy]=useState("");
+  const [msg,setMsg]=useState("");
+  const [row,setRow]=useState(link.row||null);
+  const [sure,setSure]=useState(false);
+  const mine=!row||row.mine!==false;
+  const put=(r)=>{ setRow(r); if(onRow) onRow(r); };
+  useEffect(()=>{ setRow(link.row||null); setSure(false); setMsg(""); },[link.id]);
+  useEffect(()=>{
+    let dead=false;
+    const tick=()=>{ call("getProposal",{ id:link.id }).then(r=>{ if(!dead&&r&&r.ok&&r.row) put(r.row); }).catch(()=>{}); };
+    const iv=setInterval(tick,30000);
+    return ()=>{ dead=true; clearInterval(iv); };
+  },[link.id]);
+  const markSent=()=>{
+    if(!mine||(row&&(row.sentAt||row.acceptedAt))||!link.payload) return;
+    call("saveProposal",{ ...link.payload, id:link.id, cover, sent:true }).then(r=>{ if(r&&r.ok&&r.row) put(r.row); }).catch(()=>{});
+  };
+  const copy=()=>{ try{ navigator.clipboard?.writeText(link.url).catch(()=>{}); }catch(e){} setCopied(true); setTimeout(()=>setCopied(false),1600); };
+  const textMsg=ppTextDefault(data,link.url,agentFirst);
+  const smsHref="sms:"+(toE164AU(toMobile)||"")+"?&body="+encodeURIComponent(textMsg);
+  const email=()=>{ composeOutlook(toEmail,cover.subject,cover.body); markSent(); };
+  async function pdfs(mode){
+    setMsg(""); setBusy(mode);
+    let files=[]; try{ files=await ppBuildPdfs(data); }catch(e){}
+    setBusy("");
+    if(!files.length){ setMsg("Could not build the PDFs."); return; }
+    if(mode==="share"){
+      try{
+        if(navigator.canShare&&navigator.canShare({ files })){ await navigator.share({ files, title:cover.subject, text:cover.body }); markSent(); return; }
+      }catch(e){ if(e&&e.name==="AbortError") return; }
+    }
+    files.forEach(ppDownload);
+    setMsg(files.length+" PDF"+(files.length===1?"":"s")+" saved to your downloads. Attach "+(files.length===1?"it":"them")+" to the email.");
+  }
+  const withdraw=()=>{
+    if(!sure){ setSure(true); return; }
+    setBusy("wd");
+    call("revokeProposal",{ id:link.id, revoked:!(row&&row.revoked) }).then(r=>{ setBusy(""); setSure(false); if(r&&r.ok&&r.row) put(r.row); else setMsg("That did not save. Try again."); }).catch(()=>{ setBusy(""); setMsg("That did not save. Try again."); });
+  };
+  const canShareFiles=typeof navigator!=="undefined"&&!!navigator.share&&!!navigator.canShare;
+  const pill={ flex:"1 1 0", minWidth:0, textAlign:"center", textDecoration:"none", border:"none", borderRadius:11, padding:"12px 8px", fontFamily:"inherit", fontWeight:700, fontSize:13.5, cursor:"pointer", background:SAND, color:BROWN };
+  const off=row&&row.revoked;
+  return (
+    <div style={{padding:"4px 16px 18px"}}>
+      <button onClick={onBack} style={{background:"transparent",border:"none",color:BROWN,fontWeight:700,fontSize:13.5,cursor:"pointer",fontFamily:"inherit",padding:"6px 0"}}>← Edit the proposal</button>
+      <div style={{marginTop:6,padding:"12px 14px",borderRadius:12,background:row&&row.acceptedAt?"#E4F3E9":SAND,color:BROWN}}>
+        <div style={{fontSize:11,fontWeight:800,letterSpacing:.4,textTransform:"uppercase",opacity:.7}}>{off?"Link withdrawn":"Owner's link"}</div>
+        <div style={{fontSize:13.5,fontWeight:600,wordBreak:"break-all",marginTop:3,textDecoration:off?"line-through":"none"}}>{link.url}</div>
+        <div style={{fontSize:12.5,marginTop:6,fontWeight:row&&row.acceptedAt?700:400}}>{ppStatus(row)}</div>
+      </div>
+      {row&&row.acceptedAt&&!off&&<div style={{marginTop:10}}>
+        <button style={{...pill,width:"100%",background:BROWN,color:"#fff",border:"none"}} onClick={()=>ppOpenAuthority(link.id)}>Check the authority</button>
+        <div style={{fontSize:12,color:BROWN_L,marginTop:6,lineHeight:1.45}}>The authority is filled in from this proposal. Check it, then send it to the owners to sign.</div>
+      </div>}
+      {!mine&&<div style={{fontSize:12.5,color:BROWN_L,marginTop:8}}>This one was made by {row.ownerName||"another agent"}. You can open and copy the link; only they can change or withdraw it.</div>}
+      <div style={{display:"flex",gap:8,marginTop:10}}>
+        <button style={pill} onClick={copy}>{copied?"Copied ✓":"Copy link"}</button>
+        <a style={pill} href={link.url} target="_blank" rel="noopener">Open it</a>
+      </div>
+
+      <label className="fl" style={{marginTop:16}}>Covering email</label>
+      <input className="fi" value={cover.subject} onChange={e=>setCover(c=>({...c,subject:e.target.value}))} placeholder="Subject"/>
+      <textarea className="fi" value={cover.body} onChange={e=>setCover(c=>({...c,body:e.target.value}))} rows={9} style={{marginTop:8,resize:"vertical",lineHeight:1.45,fontFamily:"inherit"}}/>
+      <div style={{fontSize:11.5,color:BROWN_L,marginTop:6}}>Nothing is sent from here. Each button opens your own Outlook or Messages with this filled in.</div>
+
+      <div style={{display:"flex",gap:8,marginTop:12}}>
+        <button className="btn-dark" style={{flex:"1 1 0",opacity:off?.5:1}} disabled={off} onClick={email}>Email it{toEmail?"":" (add address)"}</button>
+        <a className="btn-dark" style={{flex:"1 1 0",textAlign:"center",textDecoration:"none",opacity:off?.5:1,pointerEvents:off?"none":"auto"}} href={smsHref} onClick={markSent}>Text the link</a>
+      </div>
+      <div style={{display:"flex",gap:8,marginTop:8}}>
+        {canShareFiles&&<button style={pill} disabled={!!busy||off} onClick={()=>pdfs("share")}>{busy==="share"?"Building…":"Share with the PDFs"}</button>}
+        <button style={pill} disabled={!!busy} onClick={()=>pdfs("save")}>{busy==="save"?"Building…":"Download the PDFs"}</button>
+      </div>
+      <div style={{fontSize:11.5,color:BROWN_L,marginTop:6}}>The PDFs are the Calendar of Events and the Marketing Schedule for this proposal.</div>
+      {msg&&<div style={{fontSize:12.5,color:BROWN,marginTop:8,fontWeight:600}}>{msg}</div>}
+
+      <div style={{display:"flex",gap:8,marginTop:16}}>
+        <button style={{...pill,background:"transparent",border:`1px solid ${SAND_D}`}} onClick={onNew}>Start a new link</button>
+        {mine&&!(row&&row.acceptedAt)&&<button style={{...pill,background:"transparent",border:`1px solid ${SAND_D}`,color:sure?"#B3261E":BROWN}} disabled={busy==="wd"} onClick={withdraw}>{off?(sure?"Tap again to restore":"Restore the link"):(sure?"Tap again to withdraw":"Withdraw the link")}</button>}
+      </div>
+    </div>
+  );
+}
+
 function ProposalSheet({ open, onClose, agentName, seed }){
   const [addr,setAddr]=useState("2/178 Auburn Road, Hawthorn VIC 3122");
   const [vendorNames,setVendorNames]=useState("Sarah & James");
@@ -12138,6 +12384,17 @@ function ProposalSheet({ open, onClose, agentName, seed }){
   const [comps,setComps]=useState(PP_SAMPLE.comps.map(c=>({...c})));
   const [preview,setPreview]=useState(false);
   const [seeded,setSeeded]=useState(false);
+  const [toMobile,setToMobile]=useState("");
+  const [toEmail,setToEmail]=useState("");
+  const [legalNames,setLegalNames]=useState("");    /* full legal names, for the authority only: never on the owner's page */
+  const [link,setLink]=useState(null);              /* {id,url,row,payload} once the owner's link exists */
+  const [share,setShare]=useState(false);
+  const [cover,setCover]=useState({subject:"",body:""});
+  const [seedCover,setSeedCover]=useState(null);    /* a covering email drafted by the assistant, {link} marks where the link goes */
+  const [linkBusy,setLinkBusy]=useState(false);
+  const [linkErr,setLinkErr]=useState("");
+  const [sent,setSent]=useState(null);
+  const [sentAll,setSentAll]=useState(false);
   const seedKey=useRef("");
   useEffect(()=>{
     if(!seed) return;
@@ -12159,6 +12416,10 @@ function ProposalSheet({ open, onClose, agentName, seed }){
     else { setCommType("percent"); setCommFixed(""); setCommPct(str(seed.commissionPct)||feeForPrice(seed.priceFrom||seed.priceSingle||seed.priceTo)); }
     setCampaign(SCHED_CAMPAIGNS.some(c=>c.id===seed.campaign&&!c.custom)?seed.campaign:"hidc");
     setComps((Array.isArray(seed.comps)?seed.comps:[]).slice(0,8).map(c=>({ address:str(c&&c.address), beds:str(c&&c.beds), baths:str(c&&c.baths), car:str(c&&c.car), method:PP_COMP_METHODS.includes(c&&c.method)?c.method:"", month:str(c&&c.month), price:money(c&&c.price), closest:!!(c&&c.closest) })));
+    setToMobile(str(seed.ownerMobile)); setToEmail(str(seed.ownerEmail));
+    setLegalNames((Array.isArray(seed.ownerLegalNames)?seed.ownerLegalNames:[seed.ownerLegalNames]).map(str).map(x=>x.trim()).filter(Boolean).slice(0,4).join(", "));
+    setSeedCover(str(seed.coverBody)?{subject:str(seed.coverSubject),body:str(seed.coverBody)}:null);
+    setLink(null); setShare(false); setLinkErr(""); setCover({subject:"",body:""});
     setPreview(false); setSeeded(true);
   },[seed]);
 
@@ -12184,6 +12445,51 @@ function ProposalSheet({ open, onClose, agentName, seed }){
   function addComp(){ setComps(cs=>[...cs,{address:"",beds:"",baths:"",car:"",method:"Private sale",month:"",price:""}]); }
   function rmComp(i){ setComps(cs=>cs.filter((_,j)=>j!==i)); }
   function setClosest(i){ setComps(cs=>cs.map((c,j)=>({...c,closest:j===i?!c.closest:false}))); }
+  /* ── the owner's link (v229) ── */
+  const agentFirst=agent==="sam"?"Sam":"Luke";
+  const refreshSent=()=>{ call("listProposals").then(r=>{ if(r&&r.ok&&Array.isArray(r.data)) setSent(r.data); }).catch(()=>{}); };
+  useEffect(()=>{ if(open) refreshSent(); },[open,share]);
+  const builderState=()=>({ addr,vendorNames,beds,baths,car,sqm,floorNote,agent,priceMode,single,pFrom,pTo,notes,method,useDates,startDate,staging,stagingCost,commType,commPct,commFixed,campaign,comps,toMobile,toEmail,legalNames });
+  function applyBuilder(b){
+    if(!b||typeof b!=="object") return;
+    const S=(k,f)=>{ if(b[k]!==undefined&&b[k]!==null) f(b[k]); };
+    S("addr",setAddr); S("vendorNames",setVendorNames); S("beds",setBeds); S("baths",setBaths); S("car",setCar); S("sqm",setSqm); S("floorNote",setFloorNote);
+    S("agent",setAgent); S("priceMode",setPriceMode); S("single",setSingle); S("pFrom",setPFrom); S("pTo",setPTo); S("notes",setNotes); S("method",setMethod);
+    S("useDates",setUseDates); S("startDate",setStartDate); S("staging",setStaging); S("stagingCost",setStagingCost); S("commType",setCommType); S("commPct",setCommPct); S("commFixed",setCommFixed);
+    S("campaign",setCampaign); if(Array.isArray(b.comps)) setComps(b.comps.map(c=>({...c}))); S("toMobile",setToMobile); S("toEmail",setToEmail); S("legalNames",setLegalNames);
+  }
+  async function createLink(){
+    if(linkBusy) return;
+    if(!String(addr||"").trim()){ setLinkErr("Add the property address first."); setPreview(false); return; }
+    setLinkErr(""); setLinkBusy(true);
+    const madeOn=(link&&link.payload&&link.payload.data&&link.payload.data.date)||new Date().toLocaleDateString("en-AU",{ timeZone:"Australia/Melbourne", day:"numeric", month:"long", year:"numeric" });
+    const payload={ data:{ ...data, date:madeOn }, builder:builderState(), to:{ name:vendorNames.trim(), mobile:toMobile.trim(), email:toEmail.trim() } };
+    let r=null; try{ r=await call("saveProposal",{ ...payload, id:link?link.id:undefined, cover }); }catch(e){}
+    setLinkBusy(false);
+    if(r&&r.ok&&r.url){
+      if(!link){
+        /* the covering email needs the link, so it is written now and saved with the proposal */
+        const def=ppCoverDefault(data,r.url,agentFirst);
+        const cv=seedCover&&seedCover.body?{ subject:seedCover.subject||def.subject, body:seedCover.body.indexOf("{link}")>=0?seedCover.body.split("{link}").join(r.url):(seedCover.body+"\n\n"+r.url) }:def;
+        setCover(cv);
+        call("saveProposal",{ ...payload, id:r.id, cover:cv }).catch(()=>{});
+      }
+      setLink({ id:r.id, url:r.url, row:r.row, payload }); setShare(true); setPreview(false);
+      return;
+    }
+    setPreview(false);
+    setLinkErr(r&&r.error==="already_accepted"?"The owner has already accepted this one, so it can no longer be changed. Start a new link to send a fresh version.":r&&r.error==="not_yours"?"Only the agent who made this link can change it.":"Could not create the link. Check your connection and try again.");
+  }
+  async function openSent(row){
+    setLinkErr("");
+    let r=null; try{ r=await call("getProposal",{ id:row.id }); }catch(e){}
+    if(!(r&&r.ok&&r.row)){ setLinkErr("Could not open that proposal. Try again."); return; }
+    applyBuilder(r.builder);
+    const def=ppCoverDefault(r.data||{},r.row.url,String((r.data||{}).agent||"")==="sam"?"Sam":"Luke");
+    setCover({ subject:(r.cover&&r.cover.subject)||def.subject, body:(r.cover&&r.cover.body)||def.body });
+    setLink({ id:row.id, url:r.row.url, row:r.row, payload:{ data:r.data, builder:r.builder, to:r.row.to }, data:r.builder?null:r.data });
+    setSeeded(false); setPreview(false); setShare(true);
+  }
 
   if(preview){
     return (
@@ -12191,9 +12497,24 @@ function ProposalSheet({ open, onClose, agentName, seed }){
         <div style={{position:"fixed",inset:0,background:"#FFF4D5",display:"flex",flexDirection:"column",zIndex:1}}>
           <div style={{flex:"0 0 auto",display:"flex",alignItems:"center",justifyContent:"space-between",padding:"10px 14px",borderBottom:`1px solid ${SAND_D}`,background:"#FFF4D5"}}>
             <button onClick={()=>setPreview(false)} style={{background:"transparent",border:"none",color:BROWN,fontWeight:700,fontSize:14,cursor:"pointer",fontFamily:"inherit"}}>← Back to builder</button>
-            <span style={{fontSize:12.5,color:BROWN_L}}>Preview · the vendor sees this</span>
+            <span style={{display:"flex",alignItems:"center",gap:10}}><span style={{fontSize:12.5,color:BROWN_L}}>Preview · the vendor sees this</span><button onClick={createLink} disabled={linkBusy} style={{background:BROWN,color:"#fff",border:"none",borderRadius:999,padding:"8px 14px",fontWeight:700,fontSize:13,cursor:"pointer",fontFamily:"inherit"}}>{linkBusy?"Saving…":link?"Update and share":"Create the link"}</button></span>
           </div>
           <div style={{flex:"1 1 auto",overflowY:"auto"}}><ProposalView d={data}/></div>
+        </div>
+      </div>
+    );
+  }
+  if(share&&link){
+    const shown=link.data||data;
+    return (
+      <div className={`ov ${open?"s":"h"}`} onClick={e=>{ if(e.target===e.currentTarget) onClose(); }}>
+        <div className="sh" onClick={e=>e.stopPropagation()} style={{position:"relative"}}>
+          <button onClick={onClose} aria-label="Close" style={{position:"absolute",top:10,right:12,width:32,height:32,borderRadius:16,border:"none",background:SAND,color:BROWN,fontSize:17,fontWeight:700,cursor:"pointer",lineHeight:"32px",zIndex:5}}>×</button>
+          <div className="hndl"/>
+          <div className="sh-ttl">Share the proposal</div>
+          <div className="sh-sub">{[shown.address,shown.suburb].filter(Boolean).join(", ")}{shown.vendorNames?" · "+shown.vendorNames:""}</div>
+          <ProposalShare link={link} data={shown} toMobile={toMobile||((link.row&&link.row.to&&link.row.to.mobile)||"")} toEmail={toEmail||((link.row&&link.row.to&&link.row.to.email)||"")} cover={cover} setCover={setCover} agentFirst={String(shown.agent||"")==="sam"?"Sam":"Luke"}
+            onBack={()=>setShare(false)} onNew={()=>{ setLink(null); setShare(false); setCover({subject:"",body:""}); }} onRow={(row)=>setLink(l=>(l&&l.id===row.id)?{...l,row}:l)}/>
         </div>
       </div>
     );
@@ -12206,9 +12527,24 @@ function ProposalSheet({ open, onClose, agentName, seed }){
         <div className="sh-ttl">New proposal</div>
         <div className="sh-sub">Build the vendor's proposal, then preview it</div>
         {seeded&&<div style={{margin:"8px 16px 0",padding:"9px 12px",background:SAND,borderRadius:10,fontSize:12.5,lineHeight:1.45,color:BROWN}}>Filled in by {ASST_NAME}. Check each detail before you preview. Anything he could not confirm is left blank.</div>}
+        {sent&&sent.length>0&&<div style={{margin:"10px 16px 0"}}>
+          <div className="fl" style={{marginBottom:6}}>Sent proposals</div>
+          {sent.slice(0,sentAll?50:3).map(r=>(
+            <button key={r.id} onClick={()=>openSent(r)} style={{display:"flex",width:"100%",alignItems:"center",justifyContent:"space-between",gap:10,textAlign:"left",border:`1px solid ${SAND_D}`,background:"#fff",borderRadius:10,padding:"9px 12px",marginBottom:6,cursor:"pointer",fontFamily:"inherit",color:BROWN}}>
+              <span style={{minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",fontSize:13,fontWeight:600}}>{r.address||"Proposal"}{r.vendorNames?" · "+r.vendorNames:""}{!r.mine&&r.ownerName?" ("+r.ownerName+")":""}</span>
+              <span style={{flex:"0 0 auto",fontSize:11.5,fontWeight:r.acceptedAt?800:500,color:r.acceptedAt?"#1E8C50":BROWN_L}}>{ppStatusShort(r)}</span>
+            </button>))}
+          {sent.length>3&&!sentAll&&<button onClick={()=>setSentAll(true)} style={{border:"none",background:"transparent",color:BROWN,fontWeight:700,fontSize:12.5,cursor:"pointer",fontFamily:"inherit",padding:"2px 0 6px"}}>Show all {sent.length}</button>}
+        </div>}
         <div style={{padding:"4px 16px 16px"}}>
           <label className="fl">Vendor name(s)</label>
           <input className="fi" value={vendorNames} onChange={e=>setVendorNames(e.target.value)} placeholder="e.g. Sarah & James" autoCapitalize="words" autoCorrect="off" autoComplete="off" spellCheck={false}/>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginTop:10}}>
+            <div><label className="fl">Owner's mobile</label><input className="fi" inputMode="tel" value={toMobile} onChange={e=>setToMobile(e.target.value)} placeholder="For texting the link" autoComplete="off"/></div>
+            <div><label className="fl">Owner's email</label><input className="fi" inputMode="email" value={toEmail} onChange={e=>setToEmail(e.target.value)} placeholder="For the covering email" autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false}/></div>
+          </div>
+          <div style={{marginTop:10}}><label className="fl">Owners' full legal names</label><input className="fi" value={legalNames} onChange={e=>setLegalNames(e.target.value)} placeholder="As on title, separated by commas" autoComplete="off"/>
+            <div style={{fontSize:11.5,color:BROWN_L,marginTop:4,lineHeight:1.4}}>Only used to fill in the authority once the owner accepts. Never shown on the proposal.</div></div>
 
           <label className="fl" style={{marginTop:12}}>Property address</label>
           <AddressInput value={addr} onChange={setAddr} placeholder="e.g. 2/178 Auburn Road, Hawthorn"/>
@@ -12287,14 +12623,17 @@ function ProposalSheet({ open, onClose, agentName, seed }){
           </div>
 
           <button className="btn-dark" style={{width:"100%",marginTop:18}} onClick={()=>setPreview(true)}>Preview proposal →</button>
-          <div style={{fontSize:11.5,color:BROWN_L,marginTop:8,textAlign:"center"}}>Next step: a shareable tracked link + the covering email, wired through the backend.</div>
+          <button className="btn-cream" style={{width:"100%",marginTop:10,fontWeight:700}} disabled={linkBusy} onClick={createLink}>{linkBusy?"Saving…":link?"Update the link and share":"Create the owner's link"}</button>
+          {link&&<button onClick={()=>setShare(true)} style={{display:"block",width:"100%",marginTop:8,border:"none",background:"transparent",color:BROWN,fontWeight:700,fontSize:13,cursor:"pointer",fontFamily:"inherit"}}>Back to sharing, no changes</button>}
+          {linkErr&&<div style={{fontSize:12.5,color:"#B3261E",marginTop:8,textAlign:"center"}}>{linkErr}</div>}
+          <div style={{fontSize:11.5,color:BROWN_L,marginTop:8,textAlign:"center"}}>The link opens this proposal for the owner with no sign-in. You will see when they open it and if they accept.</div>
         </div>
       </div>
     </div>
   );
 }
 
-export default function App(){
+function AppMain(){
   // Only treat a STILL-LIVE signed token as "logged in" on mount. An expired/stale stored token must
   // go straight to the PIN screen, not flash the app for a split second and then fire a doomed data
   // burst whose "unauthorized" bounces us back to PIN, that flash + bounce is the logout complaint.
@@ -12530,6 +12869,19 @@ export default function App(){
   const[showProposal,setShowProposal]=useState(false);
   const[proposalSeed,setProposalSeed]=useState(null);
   useEffect(()=>{ const on=(e)=>{ setProposalSeed({...((e&&e.detail)||{})}); setShowProposal(true); }; window.addEventListener("savvi-open-proposal",on); return ()=>window.removeEventListener("savvi-open-proposal",on); },[]);
+  const[authoritySeed,setAuthoritySeed]=useState(null);
+  const[authorityMsg,setAuthorityMsg]=useState("");
+  const openAuthorityFromProposal=useCallback(async(pid)=>{
+    setAuthorityMsg("Opening the authority…");
+    let g=null; try{ g=await call("getProposal",{id:pid}); }catch(e){ g=null; }
+    if(!g||!g.ok||!g.row){ setAuthorityMsg(g&&g.error==="not_found"?"That proposal is no longer on file, so its authority could not be filled in.":"Could not open the authority just now. Try again from the proposal."); setTimeout(()=>setAuthorityMsg(""),6000); return; }
+    setAuthorityMsg(""); setAuthoritySeed({...ppAuthorityDraft(pid,g), _t:Date.now()}); setShowProposal(false); setShowAuthority(true);
+  },[]);
+  useEffect(()=>{ const on=(e)=>{ const pid=e&&e.detail&&e.detail.pid; if(pid) openAuthorityFromProposal(pid); }; window.addEventListener("savvi-open-authority",on); return ()=>window.removeEventListener("savvi-open-authority",on); },[openAuthorityFromProposal]);
+  /* the link in the "proposal accepted" email. It waits for sign-in, then opens the authority and tidies the address bar. */
+  useEffect(()=>{ if(!agentName) return; const pid=ppAuthorityLinkId(); if(!pid) return;
+    try{ const u=new URL(window.location.href); u.searchParams.delete("authority"); window.history.replaceState(null,"",u.pathname+u.search+u.hash); }catch(e){}
+    openAuthorityFromProposal(pid); },[agentName,openAuthorityFromProposal]);
   const[showTools,setShowTools]=useState(false);
   const[showSchedule,setShowSchedule]=useState(false);
   const[showSign,setShowSign]=useState(false);
@@ -13787,7 +14139,8 @@ export default function App(){
         if(lr.ok) setAllListings(lr.data);
       }}
     />
-    <AuthoritySheet open={showAuthority} onClose={()=>setShowAuthority(false)} agentName={agentName}/>
+    <AuthoritySheet open={showAuthority} onClose={()=>setShowAuthority(false)} agentName={agentName} seed={authoritySeed}/>
+    {authorityMsg?<div role="status" style={{position:"fixed",left:"50%",bottom:96,transform:"translateX(-50%)",zIndex:4000,maxWidth:"min(420px,88vw)",background:BROWN,color:"#fff",fontSize:13,fontWeight:600,lineHeight:1.4,padding:"11px 16px",borderRadius:12,boxShadow:"0 8px 24px rgba(49,30,16,.28)",textAlign:"center"}}>{authorityMsg}</div>:null}
     <ToolsSheet open={showTools} onClose={()=>setShowTools(false)} crm={crm}/>
     <CalendarSheet open={showCalendar} onClose={()=>setShowCalendar(false)}/>
     <ScheduleSheet open={showSchedule} onClose={()=>setShowSchedule(false)} agentName={agentName}/>
@@ -13836,4 +14189,10 @@ export default function App(){
     {/* ── A change the server did not take. Stays until dismissed. ── */}
     {saveFail&&<div className="save-fail" role="alert"><div style={{flex:1,minWidth:0}}><b>{(/^\[([^\]]+)\]\s*/.exec(saveFail)||[])[1]||"Not saved."}</b> {saveFail.replace(/^\[[^\]]+\]\s*/,"")}</div><button onClick={()=>setSaveFail("")}>OK</button></div>}
   </div>;
+}
+
+/* A proposal link (?p=<id>) shows the owner's page and nothing else; everything else is the app. */
+export default function App(){
+  const pid=typeof window!=="undefined"?ppLinkId():"";
+  return pid?<PublicProposal pid={pid}/>:<AppMain/>;
 }
