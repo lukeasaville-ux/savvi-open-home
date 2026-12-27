@@ -11,7 +11,7 @@ import "@fontsource-variable/inter";   // the chat's typeface, served from the a
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v227-derek-proposal";
+const BUILD = "v228-targets-2027";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -6720,13 +6720,19 @@ const svK = n => { n=Math.round(n||0);
 // sales target × Luke's stated average-price target (Luke 90×$700k, Sam 15×$550k). avgGci
 // target is team-level only (Luke's stretch figure, not netGci/sales); agents carry an
 // avg-price target instead.
-// Targets by calendar year. A year with no entry here shows its actual figures with no target
-// (the 2027 team, Luke and Sam figures are still to come from Luke: add them as a 2027 entry).
+// Targets by calendar year. A year with no entry here shows its actual figures with no target.
+// 2027, from Luke on 28 Dec 2026: Luke 100 sales and $1.3m net, Sam 25 sales at $12k each ($300k),
+// team is the two combined. avgGci is netGci / sales. He gave no sold value, listings won or
+// average price for 2027, so those read "no target set yet" until he does.
 const SV_FIRST_YEAR = 2026;
 const SV_TARGETS_BY_YEAR = { 2026: {
   team: { netGci:1100000, sales:100, soldValue:70000000, listingsWon:110, avgGci:13000, avgPrice:700000 },
   luke: { netGci:950000,  sales:90,  soldValue:63000000, listingsWon:95,  avgGci:13500, avgPrice:700000 },
   sam:  { netGci:175000,  sales:15,  soldValue:8250000,  listingsWon:17,  avgGci:12000, avgPrice:550000 },
+}, 2027: {
+  team: { netGci:1600000, sales:125, avgGci:12800 },
+  luke: { netGci:1300000, sales:100, avgGci:13000 },
+  sam:  { netGci:300000,  sales:25,  avgGci:12000 },
 } };
 const SV_NO_TARGETS = { team:{}, luke:{}, sam:{} };
 const svTargetsFor = (y) => SV_TARGETS_BY_YEAR[y] || SV_NO_TARGETS;
