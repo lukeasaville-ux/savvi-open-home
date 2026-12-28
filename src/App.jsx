@@ -11,7 +11,7 @@ import "@fontsource-variable/inter";   // the chat's typeface, served from the a
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v232-owner-steps";
+const BUILD = "v233-details-in";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -12474,8 +12474,8 @@ async function ppBuildPdfs(data){
 }
 function ppDownload(file){ const u=URL.createObjectURL(file); const a=document.createElement("a"); a.href=u; a.download=file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),30000); }
 function ppWhen(ts){ if(!ts) return ""; try{ return new Date(ts).toLocaleString("en-AU",{ timeZone:"Australia/Melbourne", day:"numeric", month:"short", hour:"numeric", minute:"2-digit" }); }catch(e){ return ""; } }
-function ppStatus(r){ if(!r) return ""; if(r.revoked) return "Withdrawn"; if(r.acceptedAt) return "Accepted "+ppWhen(r.acceptedAt); if(r.viewCount>0) return "Opened "+(r.viewCount===1?"once":r.viewCount+" times")+", last "+ppWhen(r.lastViewAt); return r.sentAt?"Sent, not opened yet":"Not opened yet"; }
-function ppStatusShort(r){ if(!r) return ""; if(r.revoked) return "Withdrawn"; if(r.acceptedAt) return "Accepted"; if(r.viewCount>0) return "Opened"+(r.viewCount>1?" ×"+r.viewCount:""); return r.sentAt?"Sent":"Not sent"; }
+function ppStatus(r){ if(!r) return ""; if(r.revoked) return "Withdrawn"; if(r.acceptedAt) return "Accepted "+ppWhen(r.acceptedAt)+(r.detailsAt?". Owner details in "+ppWhen(r.detailsAt):""); if(r.viewCount>0) return "Opened "+(r.viewCount===1?"once":r.viewCount+" times")+", last "+ppWhen(r.lastViewAt); return r.sentAt?"Sent, not opened yet":"Not opened yet"; }
+function ppStatusShort(r){ if(!r) return ""; if(r.revoked) return "Withdrawn"; if(r.acceptedAt) return r.detailsAt?"Accepted, details in":"Accepted"; if(r.viewCount>0) return "Opened"+(r.viewCount>1?" ×"+r.viewCount:""); return r.sentAt?"Sent":"Not sent"; }
 
 /* Same hand-over as openEmail (Outlook app first, Outlook on the web if the page never leaves),
    with the message body filled in and the recipient optional. */
@@ -12633,7 +12633,7 @@ function ProposalShare({ link, data, toMobile, toEmail, cover, setCover, agentFi
       </div>
       {row&&row.acceptedAt&&!off&&<div style={{marginTop:10}}>
         <button style={{...pill,width:"100%",background:BROWN,color:"#fff",border:"none"}} onClick={()=>ppOpenAuthority(link.id)}>Check the authority</button>
-        <div style={{fontSize:12,color:BROWN_L,marginTop:6,lineHeight:1.45}}>The authority is filled in from this proposal. Check it, then send it to the owners to sign.</div>
+        <div style={{fontSize:12,color:BROWN_L,marginTop:6,lineHeight:1.45}}>{row.detailsAt?"The owners have sent their legal names, contacts and home address, and the authority has them. Check it, then send it to the owners to sign.":"The authority is filled in from this proposal. Check it, then send it to the owners to sign."}</div>
       </div>}
       {!mine&&<div style={{fontSize:12.5,color:BROWN_L,marginTop:8}}>This one was made by {row.ownerName||"another agent"}. You can open and copy the link; only they can change or withdraw it.</div>}
       <div style={{display:"flex",gap:8,marginTop:10}}>
