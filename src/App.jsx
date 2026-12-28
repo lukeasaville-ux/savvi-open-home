@@ -1,6 +1,9 @@
 import { useState, useEffect, useRef, useCallback, useMemo, Fragment } from "react";
 import wordmark from "./assets/savvi-wordmark.png";
 import "@fontsource-variable/inter";   // the chat's typeface, served from the app itself (no outside font host)
+import { toE164AU, smsNumberOk, emailOk, phoneKey } from "./lib/contact.js";
+import { isDeadListing, SV_NOT_ACTIVE, isSoldish, isExchanged } from "./lib/listingStatus.js";
+import { dateFromDays, fmtContractDate, computeSettleDate, isoFromLoose, niceFromIso } from "./lib/settlementDates.js";
 
 
 /* ════════════════════════════════════════════
@@ -1175,23 +1178,6 @@ const Attio = {
   },
 };
 
-// Normalise an Australian mobile to E.164 (+61…) so the SMS gateway accepts it.
-function toE164AU(raw) {
-  let s = String(raw || "").replace(/[^\d+]/g, "");   // strip spaces, dashes, parens
-  if (!s) return "";
-  if (s.startsWith("+")) return s;                     // already international
-  if (s.startsWith("0011")) s = "+" + s.slice(4);      // AU intl dial-out prefix
-  else if (s.startsWith("61")) s = "+" + s;            // 61… → +61…
-  else if (s.startsWith("0")) s = "+61" + s.slice(1);  // 04xxxxxxxx → +614xxxxxxxx
-  else if (s.length === 9 && s.startsWith("4")) s = "+61" + s; // 4xxxxxxxx → +614xxxxxxxx
-  else s = "+" + s;                                    // fallback: assume already has country code
-  if (s.startsWith("+610")) s = "+61" + s.slice(4);    // "+61 (0)4xx" written the long way
-  return s;
-}
-// A number we can actually text: an Australian mobile, or an overseas number. Landlines and
-// short or mistyped numbers are refused HERE, before anything is sent, so the app can say so.
-const smsNumberOk = raw => { const d = toE164AU(raw); return /^\+614\d{8}$/.test(d) || /^\+(?!61)\d{8,15}$/.test(d); };
-const emailOk = e => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e || "").trim());
 // Names for a "these did not go through" line: the first six, then how many more.
 function svNameList(names){ const a=(names||[]).filter(Boolean); if(!a.length) return "see the list"; return a.slice(0,6).join(", ")+(a.length>6?` and ${a.length-6} more`:""); }
 // Why a send failed, in plain words. A timeout is ambiguous: the server may still have sent it.
@@ -1201,15 +1187,9 @@ const sendWhy = e => e === "timeout" ? "The server did not answer in time, so it
   : (!e || e === "network" || e === "server" || e === "unauthorized") ? "Could not reach the server. Check your connection and try again."
   : "The server said: " + String(e).slice(0, 140);
 
-// A listing is "dead" for buyer-surfacing once it's sold/settled/withdrawn/off-market/leased.
-// Blank or unknown status counts as LIVE, so we never hide a buyer we're unsure about.
-// (Deliberately NOT treating "under offer" as dead, backup buyers on an under-offer
-// property are still live prospects; flip this if Luke wants them hidden too.)
-function isDeadListing(s){ return ["sold","settled","sold pending settlement","withdrawn","off-market","off market","leased","rented"].includes(String(s||"").toLowerCase().trim()); }
 // What a current listing is still missing (the "Missing details" view, audit Dec 2026). meta is the
 // property's record from the CRM index, or null while that is still loading, so "no owner linked" is
 // only ever said once we know who is linked. Sold, under offer and withdrawn listings have no gaps.
-const SV_NOT_ACTIVE=["sold","settled","sold pending settlement","withdrawn","off-market","under offer"];
 // Buyers to tidy up, from the CRM index. noInt: added in the last week (not as an enquiry) on a
 // listing that is still for sale and has no interest level on that record. notHot: opened the contract
 // in the last week on such a listing and is not marked hot there. Each maps contact -> that property.
@@ -1479,9 +1459,6 @@ const iLbl=v=>({hot:"Hot",watching:"Watching",cool:"Cool"}[v]||v);
 const iCol=v=>({hot:"#C0392B",watching:"#B7770D",cool:"#7F8C8D"}[v]||"#5A7FBF");
 const mkI =n=>n.split(" ").map(w=>w[0]).join("").toUpperCase().slice(0,2);
 const norm=s=>s.replace(/\s+/g,"");
-// Canonical mobile key for search: digits only, with the +61 / leading 0 stripped, so
-// "0404 433 897", "+61404433897" and "404433897" all match the same buyer.
-const phoneKey=s=>{ let d=String(s||"").replace(/\D/g,""); if(d.indexOf("61")===0) d=d.slice(2); if(d[0]==="0") d=d.slice(1); return d; };
 // ---- Text-message transcripts (Bella, the SMS concierge) ----
 // Bella logs every text of a conversation as its own inspection note: "🤖 Bella: ..." is what
 // she sent, "📩 Buyer: ..." is the buyer's reply ("📩 Reply from buyer: ..." from the plain
@@ -2755,12 +2732,6 @@ function OpenListingInfo({ openHome, onContractUploaded }){
   );
 }
 
-// A listing is "sold-ish" (has a purchaser + sale record) once it is sold, exchanged
-// (pending settlement) or under offer. Buyer-matching is pointless once sold, so the open screen
-// swaps the "Matching buyers" button for a "Sale details" dropdown for these.
-const SOLDISH = ["sold","settled","sold pending settlement","under offer"];
-const isSoldish = oh => SOLDISH.includes(String(oh?.statusText||"").toLowerCase().trim());
-const isExchanged = oh => ["sold","settled","sold pending settlement"].includes(String(oh?.statusText||"").toLowerCase().trim());
 // The same check under a name the desktop screen can use: that component has its own isExchanged(address,
 // suburb), which hid this one, so a sold listing opened on Buyers and still offered "Matching buyers".
 const svSoldListing = isExchanged;
@@ -3750,21 +3721,6 @@ function parseOffer(buyer){
     depositBy:(f.depositby||"").trim(), depositPaid:(f.depositpaid||"").trim(), conditions,
   };
 }
-// VIC public holidays (keep in sync with the offer-form list in n8n workflow CRxlBNxElQhP1O13).
-const VIC_HOLS=["2026-09-25","2026-11-03","2026-12-25","2026-12-28","2027-01-01","2027-01-26","2027-03-08","2027-03-26","2027-03-29","2027-06-14","2027-11-02","2027-12-27","2027-12-28","2028-01-03","2028-01-26"];
-const _iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
-const _isVicHol=d=>VIC_HOLS.indexOf(_iso(d))>-1;
-// Settlement/approval date rule (Luke): N days from the base date; a Saturday moves back to
-// Friday, a Sunday forward to Monday; then a VIC public holiday pushes to the next business day.
-function adjustBizDay(d){ const g=d.getDay(); if(g===6) d.setDate(d.getDate()-1); else if(g===0) d.setDate(d.getDate()+1); let gd=0; while(_isVicHol(d)&&gd++<21){ d.setDate(d.getDate()+1); const gg=d.getDay(); if(gg===6) d.setDate(d.getDate()+2); else if(gg===0) d.setDate(d.getDate()+1); } return d; }
-function dateFromDays(days, base){ const n=parseInt(String(days).replace(/[^0-9]/g,""),10); if(!n) return null; const d=new Date((base||new Date()).getTime()); d.setHours(0,0,0,0); d.setDate(d.getDate()+n); return adjustBizDay(d); }
-const fmtContractDate=d=>d?d.toLocaleDateString("en-AU",{weekday:"short",day:"numeric",month:"long",year:"numeric"}):"";
-// "60 days" -> a real settlement date string; a legacy date string is returned unchanged.
-function computeSettleDate(periodOrDate, base){ const m=String(periodOrDate||"").match(/(\d+)\s*days?/i); if(!m) return String(periodOrDate||""); return fmtContractDate(dateFromDays(m[1], base)); }
-// Loose date text -> ISO yyyy-mm-dd for a date <input>, or "" for phrases like "on signing".
-function isoFromLoose(s){ const t=String(s||"").trim(); if(!t||/sign|settle|day of sale|possession|within/i.test(t)) return ""; const d=new Date(t); if(isNaN(d.getTime())) return ""; const z=new Date(d.getTime()-d.getTimezoneOffset()*60000); return z.toISOString().slice(0,10); }
-// ISO yyyy-mm-dd -> the contract's long date label ("Fri 10 December 2026").
-function niceFromIso(iso){ if(!iso) return ""; const d=new Date(iso+"T00:00:00"); return isNaN(d.getTime())?"":fmtContractDate(d); }
 // Standard building & pest special condition (used when the contract has no B&P box, e.g. Lisson).
 function bpSpecialConditionText(days){
   const d=String(days).replace(/\s*days?/i,"")||"14";

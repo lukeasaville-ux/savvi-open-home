@@ -1,0 +1,1373 @@
+{
+ "pinned": "a720399",
+ "tz": "Australia/Melbourne",
+ "source": {
+  "toE164AU": "function toE164AU(raw) {\n  let s = String(raw || \"\").replace(/[^\\d+]/g, \"\");   // strip spaces, dashes, parens\n  if (!s) return \"\";\n  if (s.startsWith(\"+\")) return s;                     // already international\n  if (s.startsWith(\"0011\")) s = \"+\" + s.slice(4);      // AU intl dial-out prefix\n  else if (s.startsWith(\"61\")) s = \"+\" + s;            // 61… → +61…\n  else if (s.startsWith(\"0\")) s = \"+61\" + s.slice(1);  // 04xxxxxxxx → +614xxxxxxxx\n  else if (s.length === 9 && s.startsWith(\"4\")) s = \"+61\" + s; // 4xxxxxxxx → +614xxxxxxxx\n  else s = \"+\" + s;                                    // fallback: assume already has country code\n  if (s.startsWith(\"+610\")) s = \"+61\" + s.slice(4);    // \"+61 (0)4xx\" written the long way\n  return s;\n}",
+  "smsNumberOk": "const smsNumberOk = raw => { const d = toE164AU(raw); return /^\\+614\\d{8}$/.test(d) || /^\\+(?!61)\\d{8,15}$/.test(d); };",
+  "emailOk": "const emailOk = e => /^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(String(e || \"\").trim());",
+  "phoneKey": "const phoneKey=s=>{ let d=String(s||\"\").replace(/\\D/g,\"\"); if(d.indexOf(\"61\")===0) d=d.slice(2); if(d[0]===\"0\") d=d.slice(1); return d; };",
+  "isDeadListing": "function isDeadListing(s){ return [\"sold\",\"settled\",\"sold pending settlement\",\"withdrawn\",\"off-market\",\"off market\",\"leased\",\"rented\"].includes(String(s||\"\").toLowerCase().trim()); }",
+  "SV_NOT_ACTIVE": "const SV_NOT_ACTIVE=[\"sold\",\"settled\",\"sold pending settlement\",\"withdrawn\",\"off-market\",\"under offer\"];",
+  "SOLDISH": "const SOLDISH = [\"sold\",\"settled\",\"sold pending settlement\",\"under offer\"];",
+  "isSoldish": "const isSoldish = oh => SOLDISH.includes(String(oh?.statusText||\"\").toLowerCase().trim());",
+  "isExchanged": "const isExchanged = oh => [\"sold\",\"settled\",\"sold pending settlement\"].includes(String(oh?.statusText||\"\").toLowerCase().trim());",
+  "VIC_HOLS": "const VIC_HOLS=[\"2026-09-25\",\"2026-11-03\",\"2026-12-25\",\"2026-12-28\",\"2027-01-01\",\"2027-01-26\",\"2027-03-08\",\"2027-03-26\",\"2027-03-29\",\"2027-06-14\",\"2027-11-02\",\"2027-12-27\",\"2027-12-28\",\"2028-01-03\",\"2028-01-26\"];",
+  "_iso": "const _iso=d=>d.getFullYear()+\"-\"+String(d.getMonth()+1).padStart(2,\"0\")+\"-\"+String(d.getDate()).padStart(2,\"0\");",
+  "_isVicHol": "const _isVicHol=d=>VIC_HOLS.indexOf(_iso(d))>-1;",
+  "adjustBizDay": "function adjustBizDay(d){ const g=d.getDay(); if(g===6) d.setDate(d.getDate()-1); else if(g===0) d.setDate(d.getDate()+1); let gd=0; while(_isVicHol(d)&&gd++<21){ d.setDate(d.getDate()+1); const gg=d.getDay(); if(gg===6) d.setDate(d.getDate()+2); else if(gg===0) d.setDate(d.getDate()+1); } return d; }",
+  "dateFromDays": "function dateFromDays(days, base){ const n=parseInt(String(days).replace(/[^0-9]/g,\"\"),10); if(!n) return null; const d=new Date((base||new Date()).getTime()); d.setHours(0,0,0,0); d.setDate(d.getDate()+n); return adjustBizDay(d); }",
+  "fmtContractDate": "const fmtContractDate=d=>d?d.toLocaleDateString(\"en-AU\",{weekday:\"short\",day:\"numeric\",month:\"long\",year:\"numeric\"}):\"\";",
+  "computeSettleDate": "function computeSettleDate(periodOrDate, base){ const m=String(periodOrDate||\"\").match(/(\\d+)\\s*days?/i); if(!m) return String(periodOrDate||\"\"); return fmtContractDate(dateFromDays(m[1], base)); }",
+  "isoFromLoose": "function isoFromLoose(s){ const t=String(s||\"\").trim(); if(!t||/sign|settle|day of sale|possession|within/i.test(t)) return \"\"; const d=new Date(t); if(isNaN(d.getTime())) return \"\"; const z=new Date(d.getTime()-d.getTimezoneOffset()*60000); return z.toISOString().slice(0,10); }",
+  "niceFromIso": "function niceFromIso(iso){ if(!iso) return \"\"; const d=new Date(iso+\"T00:00:00\"); return isNaN(d.getTime())?\"\":fmtContractDate(d); }"
+ },
+ "constants": {
+  "SV_NOT_ACTIVE": [
+   "sold",
+   "settled",
+   "sold pending settlement",
+   "withdrawn",
+   "off-market",
+   "under offer"
+  ],
+  "SOLDISH": [
+   "sold",
+   "settled",
+   "sold pending settlement",
+   "under offer"
+  ],
+  "VIC_HOLS": [
+   "2026-09-25",
+   "2026-11-03",
+   "2026-12-25",
+   "2026-12-28",
+   "2027-01-01",
+   "2027-01-26",
+   "2027-03-08",
+   "2027-03-26",
+   "2027-03-29",
+   "2027-06-14",
+   "2027-11-02",
+   "2027-12-27",
+   "2027-12-28",
+   "2028-01-03",
+   "2028-01-26"
+  ]
+ },
+ "results": {
+  "toE164AU": [
+   {
+    "args": [
+     ""
+    ],
+    "result": ""
+   },
+   {
+    "args": [
+     null
+    ],
+    "result": ""
+   },
+   {
+    "args": [
+     null
+    ],
+    "result": ""
+   },
+   {
+    "args": [
+     "0400 000 001"
+    ],
+    "result": "+61400000001"
+   },
+   {
+    "args": [
+     "0400000001"
+    ],
+    "result": "+61400000001"
+   },
+   {
+    "args": [
+     "+61400000001"
+    ],
+    "result": "+61400000001"
+   },
+   {
+    "args": [
+     "61400000001"
+    ],
+    "result": "+61400000001"
+   },
+   {
+    "args": [
+     "400000001"
+    ],
+    "result": "+61400000001"
+   },
+   {
+    "args": [
+     "+61 (0)400 000 001"
+    ],
+    "result": "+610400000001"
+   },
+   {
+    "args": [
+     "0011 44 20 7946 0000"
+    ],
+    "result": "+442079460000"
+   },
+   {
+    "args": [
+     "(03) 9000 0000"
+    ],
+    "result": "+61390000000"
+   },
+   {
+    "args": [
+     "03 9000 0000"
+    ],
+    "result": "+61390000000"
+   },
+   {
+    "args": [
+     "+44 20 7946 0000"
+    ],
+    "result": "+442079460000"
+   },
+   {
+    "args": [
+     "12345"
+    ],
+    "result": "+12345"
+   },
+   {
+    "args": [
+     "abc"
+    ],
+    "result": ""
+   },
+   {
+    "args": [
+     " 0400-000-001 "
+    ],
+    "result": "+61400000001"
+   },
+   {
+    "args": [
+     400000001
+    ],
+    "result": "+61400000001"
+   }
+  ],
+  "smsNumberOk": [
+   {
+    "args": [
+     ""
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     "0400 000 001"
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     "+61400000001"
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     "400000001"
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     "03 9000 0000"
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     "+61390000000"
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     "0400 000 00"
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     "04000000011"
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     "+44 20 7946 0000"
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     "+1 202 555 0100"
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     "12345"
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     "abc"
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     null
+    ],
+    "result": false
+   }
+  ],
+  "emailOk": [
+   {
+    "args": [
+     ""
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     null
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     "a@b.co"
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     " a@b.co "
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     "a@b"
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     "a b@c.com"
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     "a@b.c"
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     "first.last+tag@example.com.au"
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     "@example.com"
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     "a@@b.com"
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     "a@b.com."
+    ],
+    "result": true
+   }
+  ],
+  "phoneKey": [
+   {
+    "args": [
+     ""
+    ],
+    "result": ""
+   },
+   {
+    "args": [
+     null
+    ],
+    "result": ""
+   },
+   {
+    "args": [
+     "0400 000 001"
+    ],
+    "result": "400000001"
+   },
+   {
+    "args": [
+     "+61 400 000 001"
+    ],
+    "result": "400000001"
+   },
+   {
+    "args": [
+     "400000001"
+    ],
+    "result": "400000001"
+   },
+   {
+    "args": [
+     "61400000001"
+    ],
+    "result": "400000001"
+   },
+   {
+    "args": [
+     "03 9000 0000"
+    ],
+    "result": "390000000"
+   },
+   {
+    "args": [
+     "0061400000001"
+    ],
+    "result": "061400000001"
+   },
+   {
+    "args": [
+     "abc"
+    ],
+    "result": ""
+   }
+  ],
+  "isDeadListing": [
+   {
+    "args": [
+     ""
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     null
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     "Sold"
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     "settled"
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     "Sold pending settlement"
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     "Withdrawn"
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     "off-market"
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     "Off Market"
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     "Leased"
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     "rented"
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     "Under offer"
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     "current"
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     "Pre-launch"
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     "unconditional"
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     "conditional"
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     " sold "
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     "SOLD"
+    ],
+    "result": true
+   }
+  ],
+  "isSoldish": [
+   {
+    "args": [
+     null
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     {}
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     {
+      "statusText": "Sold"
+     }
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     {
+      "statusText": "settled"
+     }
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     {
+      "statusText": "Sold pending settlement"
+     }
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     {
+      "statusText": "Under offer"
+     }
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     {
+      "statusText": "current"
+     }
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     {
+      "statusText": "off-market"
+     }
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     {
+      "statusText": "withdrawn"
+     }
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     {
+      "statusText": " SOLD "
+     }
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     {
+      "statusText": "pre-launch"
+     }
+    ],
+    "result": false
+   }
+  ],
+  "isExchanged": [
+   {
+    "args": [
+     null
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     {}
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     {
+      "statusText": "Sold"
+     }
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     {
+      "statusText": "settled"
+     }
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     {
+      "statusText": "Sold pending settlement"
+     }
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     {
+      "statusText": "Under offer"
+     }
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     {
+      "statusText": "current"
+     }
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     {
+      "statusText": "off-market"
+     }
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     {
+      "statusText": "withdrawn"
+     }
+    ],
+    "result": false
+   }
+  ],
+  "_iso": [
+   {
+    "args": [
+     {
+      "$date": [
+       2026,
+       12,
+       28
+      ]
+     }
+    ],
+    "result": "2026-12-28"
+   },
+   {
+    "args": [
+     {
+      "$date": [
+       2027,
+       1,
+       1
+      ]
+     }
+    ],
+    "result": "2027-01-01"
+   },
+   {
+    "args": [
+     {
+      "$date": [
+       2027,
+       3,
+       8
+      ]
+     }
+    ],
+    "result": "2027-03-08"
+   },
+   {
+    "args": [
+     {
+      "$date": [
+       2028,
+       2,
+       29
+      ]
+     }
+    ],
+    "result": "2028-02-29"
+   }
+  ],
+  "_isVicHol": [
+   {
+    "args": [
+     {
+      "$date": [
+       2026,
+       12,
+       25
+      ]
+     }
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     {
+      "$date": [
+       2026,
+       12,
+       28
+      ]
+     }
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     {
+      "$date": [
+       2026,
+       12,
+       29
+      ]
+     }
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     {
+      "$date": [
+       2027,
+       1,
+       1
+      ]
+     }
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     {
+      "$date": [
+       2027,
+       1,
+       26
+      ]
+     }
+    ],
+    "result": true
+   },
+   {
+    "args": [
+     {
+      "$date": [
+       2027,
+       4,
+       25
+      ]
+     }
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     {
+      "$date": [
+       2027,
+       4,
+       26
+      ]
+     }
+    ],
+    "result": false
+   },
+   {
+    "args": [
+     {
+      "$date": [
+       2027,
+       12,
+       25
+      ]
+     }
+    ],
+    "result": false
+   }
+  ],
+  "adjustBizDay": [
+   {
+    "args": [
+     {
+      "$date": [
+       2027,
+       2,
+       6
+      ]
+     }
+    ],
+    "result": {
+     "$day": "2027-02-05"
+    }
+   },
+   {
+    "args": [
+     {
+      "$date": [
+       2027,
+       2,
+       7
+      ]
+     }
+    ],
+    "result": {
+     "$day": "2027-02-08"
+    }
+   },
+   {
+    "args": [
+     {
+      "$date": [
+       2027,
+       2,
+       8
+      ]
+     }
+    ],
+    "result": {
+     "$day": "2027-02-08"
+    }
+   },
+   {
+    "args": [
+     {
+      "$date": [
+       2026,
+       12,
+       25
+      ]
+     }
+    ],
+    "result": {
+     "$day": "2026-12-29"
+    }
+   },
+   {
+    "args": [
+     {
+      "$date": [
+       2026,
+       12,
+       26
+      ]
+     }
+    ],
+    "result": {
+     "$day": "2026-12-29"
+    }
+   },
+   {
+    "args": [
+     {
+      "$date": [
+       2026,
+       12,
+       27
+      ]
+     }
+    ],
+    "result": {
+     "$day": "2026-12-29"
+    }
+   },
+   {
+    "args": [
+     {
+      "$date": [
+       2027,
+       1,
+       1
+      ]
+     }
+    ],
+    "result": {
+     "$day": "2027-01-04"
+    }
+   },
+   {
+    "args": [
+     {
+      "$date": [
+       2027,
+       1,
+       26
+      ]
+     }
+    ],
+    "result": {
+     "$day": "2027-01-27"
+    }
+   },
+   {
+    "args": [
+     {
+      "$date": [
+       2027,
+       3,
+       26
+      ]
+     }
+    ],
+    "result": {
+     "$day": "2027-03-30"
+    }
+   },
+   {
+    "args": [
+     {
+      "$date": [
+       2027,
+       3,
+       27
+      ]
+     }
+    ],
+    "result": {
+     "$day": "2027-03-30"
+    }
+   },
+   {
+    "args": [
+     {
+      "$date": [
+       2027,
+       3,
+       28
+      ]
+     }
+    ],
+    "result": {
+     "$day": "2027-03-30"
+    }
+   },
+   {
+    "args": [
+     {
+      "$date": [
+       2027,
+       12,
+       25
+      ]
+     }
+    ],
+    "result": {
+     "$day": "2027-12-24"
+    }
+   },
+   {
+    "args": [
+     {
+      "$date": [
+       2027,
+       12,
+       26
+      ]
+     }
+    ],
+    "result": {
+     "$day": "2027-12-29"
+    }
+   }
+  ],
+  "dateFromDays": [
+   {
+    "args": [
+     "30",
+     {
+      "$date": [
+       2026,
+       12,
+       1
+      ]
+     }
+    ],
+    "result": {
+     "$day": "2026-12-31"
+    }
+   },
+   {
+    "args": [
+     "60 days",
+     {
+      "$date": [
+       2026,
+       12,
+       1
+      ]
+     }
+    ],
+    "result": {
+     "$day": "2027-01-29"
+    }
+   },
+   {
+    "args": [
+     45,
+     {
+      "$date": [
+       2026,
+       12,
+       1
+      ]
+     }
+    ],
+    "result": {
+     "$day": "2027-01-15"
+    }
+   },
+   {
+    "args": [
+     "90",
+     {
+      "$date": [
+       2026,
+       10,
+       1
+      ]
+     }
+    ],
+    "result": {
+     "$day": "2026-12-30"
+    }
+   },
+   {
+    "args": [
+     "",
+     {
+      "$date": [
+       2026,
+       12,
+       1
+      ]
+     }
+    ],
+    "result": null
+   },
+   {
+    "args": [
+     "abc",
+     {
+      "$date": [
+       2026,
+       12,
+       1
+      ]
+     }
+    ],
+    "result": null
+   },
+   {
+    "args": [
+     "0",
+     {
+      "$date": [
+       2026,
+       12,
+       1
+      ]
+     }
+    ],
+    "result": null
+   },
+   {
+    "args": [
+     "30",
+     {
+      "$date": [
+       2026,
+       11,
+       25
+      ]
+     }
+    ],
+    "result": {
+     "$day": "2026-12-29"
+    }
+   },
+   {
+    "args": [
+     "14",
+     {
+      "$date": [
+       2026,
+       12,
+       11
+      ]
+     }
+    ],
+    "result": {
+     "$day": "2026-12-29"
+    }
+   },
+   {
+    "args": [
+     "120",
+     {
+      "$date": [
+       2026,
+       12,
+       1
+      ]
+     }
+    ],
+    "result": {
+     "$day": "2027-03-31"
+    }
+   },
+   {
+    "args": [
+     "30/60",
+     {
+      "$date": [
+       2026,
+       12,
+       1
+      ]
+     }
+    ],
+    "result": {
+     "$day": "2035-04-18"
+    }
+   },
+   {
+    "args": [
+     "7",
+     {
+      "$date": [
+       2027,
+       3,
+       19
+      ]
+     }
+    ],
+    "result": {
+     "$day": "2027-03-30"
+    }
+   }
+  ],
+  "computeSettleDate": [
+   {
+    "args": [
+     "60 days",
+     {
+      "$date": [
+       2026,
+       12,
+       1
+      ]
+     }
+    ],
+    "result": "Fri 29 January 2027"
+   },
+   {
+    "args": [
+     "30 Days",
+     {
+      "$date": [
+       2026,
+       12,
+       1
+      ]
+     }
+    ],
+    "result": "Thu 31 December 2026"
+   },
+   {
+    "args": [
+     "1 day",
+     {
+      "$date": [
+       2026,
+       12,
+       1
+      ]
+     }
+    ],
+    "result": "Wed 2 December 2026"
+   },
+   {
+    "args": [
+     "Fri 5 March 2027",
+     {
+      "$date": [
+       2026,
+       12,
+       1
+      ]
+     }
+    ],
+    "result": "Fri 5 March 2027"
+   },
+   {
+    "args": [
+     "",
+     {
+      "$date": [
+       2026,
+       12,
+       1
+      ]
+     }
+    ],
+    "result": ""
+   },
+   {
+    "args": [
+     null,
+     {
+      "$date": [
+       2026,
+       12,
+       1
+      ]
+     }
+    ],
+    "result": ""
+   },
+   {
+    "args": [
+     "on signing",
+     {
+      "$date": [
+       2026,
+       12,
+       1
+      ]
+     }
+    ],
+    "result": "on signing"
+   },
+   {
+    "args": [
+     "30-60 days",
+     {
+      "$date": [
+       2026,
+       12,
+       1
+      ]
+     }
+    ],
+    "result": "Fri 29 January 2027"
+   }
+  ],
+  "fmtContractDate": [
+   {
+    "args": [
+     null
+    ],
+    "result": ""
+   },
+   {
+    "args": [
+     {
+      "$date": [
+       2026,
+       12,
+       10
+      ]
+     }
+    ],
+    "result": "Thu 10 December 2026"
+   },
+   {
+    "args": [
+     {
+      "$date": [
+       2027,
+       1,
+       1
+      ]
+     }
+    ],
+    "result": "Fri 1 January 2027"
+   },
+   {
+    "args": [
+     {
+      "$date": [
+       2027,
+       6,
+       30
+      ]
+     }
+    ],
+    "result": "Wed 30 June 2027"
+   }
+  ],
+  "isoFromLoose": [
+   {
+    "args": [
+     ""
+    ],
+    "result": ""
+   },
+   {
+    "args": [
+     null
+    ],
+    "result": ""
+   },
+   {
+    "args": [
+     "on signing"
+    ],
+    "result": ""
+   },
+   {
+    "args": [
+     "day of sale"
+    ],
+    "result": ""
+   },
+   {
+    "args": [
+     "within 7 days"
+    ],
+    "result": ""
+   },
+   {
+    "args": [
+     "2026-12-10"
+    ],
+    "result": "2026-12-10"
+   },
+   {
+    "args": [
+     "not a date"
+    ],
+    "result": ""
+   },
+   {
+    "args": [
+     "on settlement"
+    ],
+    "result": ""
+   },
+   {
+    "args": [
+     "possession"
+    ],
+    "result": ""
+   }
+  ],
+  "niceFromIso": [
+   {
+    "args": [
+     ""
+    ],
+    "result": ""
+   },
+   {
+    "args": [
+     null
+    ],
+    "result": ""
+   },
+   {
+    "args": [
+     "2026-12-10"
+    ],
+    "result": "Thu 10 December 2026"
+   },
+   {
+    "args": [
+     "2027-01-01"
+    ],
+    "result": "Fri 1 January 2027"
+   },
+   {
+    "args": [
+     "nonsense"
+    ],
+    "result": ""
+   }
+  ]
+ }
+}
