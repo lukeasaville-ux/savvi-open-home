@@ -11,7 +11,7 @@ import "@fontsource-variable/inter";   // the chat's typeface, served from the a
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v231-owner-details";
+const BUILD = "v232-owner-steps";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -12006,8 +12006,8 @@ function ProposalView({ d }){
   const lead=sam?{nm:"Sam",tel:"0457 319 652"}:{nm:"Luke",tel:"0437 720 806"};
   const tel=n=>"tel:"+String(n).replace(/\s/g,"");
   const team=[
-    {k:"L",nm:"Luke",role:"Director",bio:"Runs the campaign end to end. Every serious buyer deals with him directly, he negotiates and he auctions, and he is the one calling you with updates. Fifteen years on apartments, still lives in one, and will give you the honest number rather than the one that wins the listing."},
-    {k:"S",nm:"Sam",role:"Sales",bio:"First response on every enquiry. He qualifies who is genuine, works the buyer list and every open home. He might post in the group chat, but the phone calls come from Luke."},
+    {k:"L",img:"/team/luke.jpg",nm:"Luke",role:"Director",bio:"Runs the campaign end to end. Every serious buyer deals with him directly, he negotiates and he auctions, and he is the one calling you with updates. Fifteen years on apartments, still lives in one, and will give you the honest number rather than the one that wins the listing."},
+    {k:"S",img:"/team/sam.jpg",nm:"Sam",role:"Sales",bio:"First response on every enquiry. He qualifies who is genuine, works the buyer list and every open home. He might post in the group chat, but the phone calls come from Luke."},
     {k:"M",nm:"Maddie",role:"Head of Operations",bio:"Preparation, marketing production and the paperwork behind it. If something has been organised properly, that was Maddie."},
   ];
   const dateStr=d.date||new Date().toLocaleDateString("en-AU",{day:"numeric",month:"long",year:"numeric"});
@@ -12260,13 +12260,13 @@ const PPD_CSS=`
 .pp .probs{border-left:3px solid var(--orange);padding:2px 0 2px 14px;display:flex;flex-direction:column;gap:4px;font-size:15px;line-height:1.45}
 .pp .staffbar .sbl{background:none;border:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer;padding:0 0 0 8px}
 `;
-function PpDetails({ pid, info, names, address, agentFirst, staff, onBack, onSaved }){
+function PpDetails({ pid, info, names, address, agentFirst, staff, showBar, startDone, onBack, onSaved }){
   const agent=agentFirst||"Your agent";
   const blank=(over)=>({ i:-1, added:true, first:"", need:{ legal:true, mobile:true, email:true }, legal:"", mobile:"", email:"", where:"", address:"", ...over });
   const [rows,setRows]=useState(()=>{ const os=(info&&Array.isArray(info.owners)?info.owners:[]).slice(0,4);
     if(!os.length) return [blank({})];
     return os.map((o,i)=>{ const n=(o&&o.need)||{}; return blank({ i, added:false, first:String((o&&o.first)||""), need:{ legal:n.legal!==false, mobile:n.mobile!==false, email:n.email!==false }, where:i===0?"":"same" }); }); });
-  const [busy,setBusy]=useState(false); const [probs,setProbs]=useState([]); const [done,setDone]=useState(false);
+  const [busy,setBusy]=useState(false); const [probs,setProbs]=useState([]); const [done,setDone]=useState(!!startDone);
   const set=(n,k,v)=>setRows(rs=>rs.map((r,j)=>j===n?{ ...r, [k]:v }:r));
   const add=()=>setRows(rs=>rs.length<4?[...rs,blank({ where:"same" })]:rs);
   const rm=(n)=>setRows(rs=>rs.filter((_,j)=>j!==n));
@@ -12292,7 +12292,7 @@ function PpDetails({ pid, info, names, address, agentFirst, staff, onBack, onSav
       setProbs([(r&&r.error==="gone")?("This proposal has been withdrawn. Please call "+agent+"."):(r&&r.error==="too_many")?("These details have been changed a few times already. Please call "+agent+" with anything else."):"That did not go through. Please try again."]); }); };
   const WM="/savvi-wordmark.png";
   const top=(lab)=>(<div className="top"><img className="wm" src={WM} alt="Savvi"/><span className="lbl">{lab}</span></div>);
-  const bar=staff?<div className="staffbar">Staff preview of the details step. Nothing is sent or saved.</div>:null;
+  const bar=(staff&&showBar!==false)?<div className="staffbar">Staff preview of the details step. Nothing is sent or saved.</div>:null;
   if(done) return (
     <div className="pp"><style>{PP_CSS}{PPD_CSS}</style>{bar}
       <section className="hero dhero" style={{minHeight:"100vh"}}><div className="in">
@@ -12385,6 +12385,10 @@ function PublicProposal({ pid }){
   const [st,setSt]=useState({ phase:"loading" });
   const [acc,setAcc]=useState({ busy:false, note:"" });
   const [step,setStep]=useState("");   /* "details" while the owner is filling in what the agreement needs */
+  /* ?view=details, done or accepted opens that step directly, as a look only (nothing is sent or saved).
+     It works on a staff device and on a sample proposal, so each screen has a link of its own to review. */
+  const view=useMemo(()=>{ try{ const v=new URLSearchParams(window.location.search).get("view")||""; return /^(details|done|accepted)$/.test(v)?v:""; }catch(e){ return ""; } },[]);
+  const [pvOff,setPvOff]=useState(false);
   const staffDevice=useMemo(()=>{ try{ return !!(_storeGet("savvi_tok")||_storeGet("savvi_who")); }catch(e){ return false; } },[]);
   const load=useCallback(()=>{
     setSt({ phase:"loading" });
@@ -12417,22 +12421,23 @@ function PublicProposal({ pid }){
   if(st.phase==="gone") return shell(<><div style={big}>This link is no longer available</div><div style={{fontSize:15,opacity:.8,maxWidth:360}}>Please ask your Savvi agent for a new one.</div></>);
   if(st.phase==="error") return shell(<><div style={big}>We could not open this just now</div><button onClick={load} style={{fontFamily:"inherit",fontWeight:700,fontSize:14,border:0,borderRadius:999,padding:"12px 20px",background:"#311E10",color:"#FFF4D5",cursor:"pointer"}}>Try again</button></>);
   const agentFirst=String(st.agent||"").trim().split(/\s+/)[0];
-  const det=st.details||null, detOpen=!!(st.accepted&&det&&!det.done&&!st.staff);
-  const note=st.accepted?("Thank you. "+(agentFirst||"Your agent")+" has been told"+(detOpen?". One last step: add each owner's details for the agreement.":(det&&det.done)?" and has your details. The agreement will be sent to you to sign.":" and will be in touch about the next step.")):acc.note;
-  if(step==="details"){
+  const pv=(!pvOff&&(st.staff||/sample only/i.test(String(st.data.address||""))))?view:"";
+  const det=st.details||null, detOpen=!!(st.accepted&&det&&!det.done&&!st.staff&&!pv);
+  const note=pv==="accepted"?("Thank you. "+(agentFirst||"Your agent")+" has been told and has your details. The agreement will be sent to you to sign."):st.accepted?("Thank you. "+(agentFirst||"Your agent")+" has been told"+(detOpen?". One last step: add each owner's details for the agreement.":(det&&det.done)?" and has your details. The agreement will be sent to you to sign.":" and will be in touch about the next step.")):acc.note;
+  if(step==="details"||pv==="details"||pv==="done"){
     /* a staff preview before the server sends the list: every field shown, nothing sent */
     const info=det||{ owners:ppSplitNames(st.data.vendorNames).slice(0,4).map(first=>({ first, need:{ legal:true, mobile:true, email:true } })) };
     return (
       <div style={PP_LINK_FONTS}>
         <style>{PP_PUBLIC_CSS}</style>
-        <PpDetails pid={pid} info={info} names={String(st.data.vendorNames||"").trim()} address={[st.data.address,st.data.suburb].filter(Boolean).join(", ")} agentFirst={agentFirst} staff={!!st.staff}
-          onBack={()=>{ setStep(""); try{ window.scrollTo(0,0); }catch(e){} }} onSaved={()=>setSt(s=>({ ...s, details:{ ...(s.details||{}), done:true } }))}/>
+        <PpDetails pid={pid} info={info} names={String(st.data.vendorNames||"").trim()} address={[st.data.address,st.data.suburb].filter(Boolean).join(", ")} agentFirst={agentFirst} staff={!!st.staff||!!pv} showBar={!!st.staff} startDone={pv==="done"}
+          onBack={()=>{ setStep(""); setPvOff(true); try{ window.scrollTo(0,0); }catch(e){} }} onSaved={()=>setSt(s=>({ ...s, details:{ ...(s.details||{}), done:true } }))}/>
       </div>);
   }
   return (
     <div style={PP_LINK_FONTS}>
       <style>{PP_PUBLIC_CSS}{PPD_CSS}</style>
-      <ProposalView d={{ ...st.data, onAccept, accepted:st.accepted, accepting:acc.busy, fabNote:note, staffBar:st.staff, onDetails:detOpen?()=>setStep("details"):null, onStaffDetails:st.staff?()=>setStep("details"):null }}/>
+      <ProposalView d={{ ...st.data, onAccept, accepted:st.accepted||pv==="accepted", accepting:acc.busy, fabNote:note, staffBar:st.staff, onDetails:detOpen?()=>setStep("details"):null, onStaffDetails:st.staff?()=>setStep("details"):null }}/>
     </div>
   );
 }
@@ -12553,7 +12558,7 @@ function ppChaseFill(draft, appraisals){
 }
 function ppAuthorityLinkId(){ try{ const v=new URLSearchParams(window.location.search).get("authority")||""; return /^[A-Za-z0-9]{16,40}$/.test(v)?v:""; }catch(e){ return ""; } }
 function ppAuthorityDraft(pid, g){
-  const b=(g&&g.builder)||{}, d=(g&&g.data)||{}, to=(g&&g.row&&g.row.to)||{};
+  const b=(g&&g.builder)||(g&&g.ownerFill)||{}, d=(g&&g.data)||{}, to=(g&&g.row&&g.row.to)||{};
   const has=(v)=>String(v==null?"":v).replace(/[^0-9]/g,"").length>0;
   /* every owner keeps their own mobile and email; proposals saved before v230 held one of each, for the first owner */
   const rows=ppOwnersFrom({ owners:b.owners, vendorNames:b.vendorNames||d.vendorNames, legalNames:b.legalNames, toMobile:b.toMobile||to.mobile, toEmail:b.toEmail||to.email });
