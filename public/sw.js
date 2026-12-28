@@ -3,7 +3,7 @@
    - Navigations (the HTML): network-first (always try fresh), fall back to cache offline.
    - Hashed static assets (JS/CSS/fonts/images): cache-first (they're immutable).
    - The n8n API + any cross-origin request: left untouched (never cached). */
-const CACHE = "savvi-shell-v81";
+const CACHE = "savvi-shell-v82";
 const HTML = "/";
 
 self.addEventListener("install", (e) => { self.skipWaiting(); });
@@ -25,7 +25,12 @@ self.addEventListener("fetch", (e) => {
     // Network-first for the app shell so a new deploy always wins.
     e.respondWith(
       fetch(req)
-        .then((res) => { caches.open(CACHE).then((c) => c.put(HTML, res.clone())); return res; })
+        .then((res) => {
+          // Keep a copy only of a good page. An owner's address-style proposal link is served
+          // by the host's not-found page (same app, status 404), which must never become the shell.
+          if (res && res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(HTML, copy)); }
+          return res;
+        })
         .catch(() => caches.match(req).then((r) => r || caches.match(HTML)))
     );
     return;
