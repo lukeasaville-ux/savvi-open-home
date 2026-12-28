@@ -2,7 +2,7 @@
 // These prove the shared rule set in src/domain. Where the live system does not yet use a rule, the report says so.
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { signingState, contractStage, recordExchange, waitingOn } from "../src/domain/contractState.js";
+import { signingState, contractStage, isExchanged, exchangedAt, waitingOn } from "../src/domain/contractState.js";
 import { createLedger, eventKey } from "../src/domain/events.js";
 import { emptyDeposits, receivePayment, receipt } from "../src/domain/deposits.js";
 import { centsFromDollars, grossCommissionCents, commissionBreakdown, FeeTermsNotVerified } from "../src/domain/money.js";
@@ -15,28 +15,37 @@ const parties = (...signed) => [
   { id: "vendor-1", role: "vendor", signedAt: signed[0] ? T : null }, { id: "vendor-2", role: "vendor", signedAt: signed[1] ? T : null },
   { id: "buyer-1", role: "purchaser", signedAt: signed[2] ? T : null }, { id: "witness", role: "witness", required: false, signedAt: null }];
 
-describe("1. a multi-party contract: fully signed only when all sign, and signing is not exchange", () => {
-  it("is not fully signed while any required party is outstanding", () => {
+describe("1. a multi-party contract is exchanged only when every required party has signed", () => {
+  it("is not exchanged while any required party is outstanding", () => {
     expect(signingState(parties(0, 0, 0))).toBe("unsigned");
     expect(signingState(parties(1, 0, 0))).toBe("partly_signed");
     expect(signingState(parties(1, 1, 0))).toBe("partly_signed");
     expect(waitingOn(parties(1, 1, 0))).toEqual(["buyer-1"]);
-    expect(contractStage({ parties: parties(1, 1, 0) })).toBe("out_for_signing");
+    for (const p of [parties(0, 0, 0), parties(1, 0, 0), parties(1, 1, 0), parties(0, 0, 1), parties(1, 0, 1)]) {
+      expect(contractStage({ parties: p })).toBe("out_for_signing");
+      expect(isExchanged(p)).toBe(false);
+      expect(exchangedAt(p)).toBe(null);
+    }
   });
-  it("is fully signed once every required party has signed; an optional party does not hold it up", () => {
+  it("both vendors signing is not enough: the purchaser must sign too", () => {
+    expect(isExchanged(parties(1, 1, 0))).toBe(false);
+  });
+  it("is exchanged once every required party has signed; an optional party does not hold it up", () => {
     expect(signingState(parties(1, 1, 1))).toBe("fully_signed");
+    expect(isExchanged(parties(1, 1, 1))).toBe(true);
+    expect(contractStage({ parties: parties(1, 1, 1) })).toBe("exchanged");
+    expect(waitingOn(parties(1, 1, 1))).toEqual([]);
   });
-  it("fully signed is still not exchanged", () => {
-    expect(contractStage({ parties: parties(1, 1, 1) })).toBe("fully_signed");
-    expect(contractStage({ parties: parties(1, 1, 1), exchange: null })).not.toBe("exchanged");
+  it("the exchange moment is the last signature, whatever order they signed in", () => {
+    const p = [{ id: "buyer-1", role: "purchaser", signedAt: "2027-01-16T18:05:00+11:00" }, { id: "vendor-1", role: "vendor", signedAt: "2027-01-15T09:00:00+11:00" },
+      { id: "vendor-2", role: "vendor", signedAt: "2027-01-17T08:30:00+11:00" }];
+    expect(exchangedAt(p)).toBe("2027-01-17T08:30:00+11:00");
+    expect(exchangedAt(parties(1, 1, 1))).toBe(T);
   });
-  it("exchange cannot be recorded early, or without a named person and a contract date", () => {
-    expect(recordExchange({ parties: parties(1, 1, 0) }, { confirmedBy: "Luke", confirmedAt: T, contractDate: "2027-01-15" })).toMatchObject({ ok: false, error: "not_fully_signed", waitingOn: ["buyer-1"] });
-    expect(recordExchange({ parties: parties(1, 1, 1) }, { confirmedBy: "Luke" }).ok).toBe(false);
-    const done = recordExchange({ parties: parties(1, 1, 1) }, { confirmedBy: "Luke", confirmedAt: T, contractDate: "2027-01-15" });
-    expect(done.ok).toBe(true);
-    expect(contractStage(done.contract)).toBe("exchanged");
-    expect(recordExchange(done.contract, { confirmedBy: "Sam", confirmedAt: T, contractDate: "2027-01-16" })).toMatchObject({ ok: false, error: "already_exchanged" });
+  it("a contract with nobody on it is a draft, never exchanged", () => {
+    expect(contractStage({ parties: [] })).toBe("draft");
+    expect(isExchanged([])).toBe(false);
+    expect(isExchanged([{ id: "witness", role: "witness", required: false, signedAt: T }])).toBe(false);
   });
 });
 

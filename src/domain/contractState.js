@@ -1,39 +1,47 @@
 // @ts-check
-// Signing and exchange are two different facts. Signing is what the e-sign service reports.
-// Exchange is confirmed and recorded by a person. Nothing in the live app uses this yet.
+// Savvi's rule (Luke, 28 Dec 2026): a contract is exchanged once every required party has signed it.
+// Until then it is out for signing, however many have signed. The exchange moment is the last signature.
 
 /** @typedef {{ id: string, role: string, required?: boolean, signedAt?: string|null }} Party */
 
+/** @param {Party[]} parties */
+const required = parties => (parties || []).filter(p => p && p.required !== false);
+
 /** @param {Party[]} parties @returns {"no_parties"|"unsigned"|"partly_signed"|"fully_signed"} */
 export function signingState(parties) {
-  const req = (parties || []).filter(p => p && p.required !== false);
+  const req = required(parties);
   if (!req.length) return "no_parties";
   const n = req.filter(p => !!p.signedAt).length;
   return n === 0 ? "unsigned" : n < req.length ? "partly_signed" : "fully_signed";
 }
 
 /** Who still has to sign. @param {Party[]} parties */
-export const waitingOn = parties => (parties || []).filter(p => p && p.required !== false && !p.signedAt).map(p => p.id);
+export const waitingOn = parties => required(parties).filter(p => !p.signedAt).map(p => p.id);
+
+/** True only when every required party has signed. @param {Party[]} parties */
+export const isExchanged = parties => signingState(parties) === "fully_signed";
 
 /**
- * @typedef {{ confirmedBy: string, confirmedAt: string, contractDate: string }} Exchange
- * @param {{ parties: Party[], exchange?: Exchange|null }} c
- * @returns {"draft"|"out_for_signing"|"fully_signed"|"exchanged"}
+ * When the contract became exchanged: the moment the last required party signed. Null until all have.
+ * @param {Party[]} parties @returns {string|null}
  */
-export function contractStage(c) {
-  const s = signingState(c.parties);
-  if (s === "no_parties" || s === "unsigned") return s === "unsigned" ? "out_for_signing" : "draft";
-  if (s === "partly_signed") return "out_for_signing";
-  return c.exchange && c.exchange.confirmedBy && c.exchange.confirmedAt && c.exchange.contractDate ? "exchanged" : "fully_signed";
+export function exchangedAt(parties) {
+  if (!isExchanged(parties)) return null;
+  let last = "", lastMs = -Infinity;
+  for (const p of required(parties)) {
+    const ms = Date.parse(String(p.signedAt));
+    if (Number.isNaN(ms)) return null;
+    if (ms > lastMs) { lastMs = ms; last = String(p.signedAt); }
+  }
+  return last || null;
 }
 
 /**
- * Recording an exchange. Refused unless every required party has signed and a named person confirms it.
- * @param {{ parties: Party[], exchange?: Exchange|null }} c @param {Partial<Exchange>} x
+ * @param {{ parties: Party[] }} c
+ * @returns {"draft"|"out_for_signing"|"exchanged"}
  */
-export function recordExchange(c, x) {
-  if (signingState(c.parties) !== "fully_signed") return { ok: false, error: "not_fully_signed", waitingOn: waitingOn(c.parties) };
-  if (!x || !x.confirmedBy || !x.confirmedAt || !x.contractDate) return { ok: false, error: "exchange_needs_who_when_and_contract_date" };
-  if (c.exchange) return { ok: false, error: "already_exchanged" };
-  return { ok: true, contract: { ...c, exchange: { confirmedBy: x.confirmedBy, confirmedAt: x.confirmedAt, contractDate: x.contractDate } } };
+export function contractStage(c) {
+  const s = signingState(c.parties);
+  if (s === "no_parties") return "draft";
+  return s === "fully_signed" ? "exchanged" : "out_for_signing";
 }
