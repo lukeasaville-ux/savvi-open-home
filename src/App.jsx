@@ -2960,8 +2960,6 @@ function SendCard({ buyer, propId, hasContract, onSendContract, onTextContract, 
       Resend.getEmailStatus(buyer.resendId).then(s=>{setTracking(s);setLoadingTrack(false);});
     }
   },[buyer?.resendId,buyer?.contractSent]);
-  if(!buyer) return null;
-  const canText=!!buyer.mobile, canEmail=!!buyer.email;
   const flash=k=>{ setSent(s=>({...s,[k]:true})); setTimeout(()=>setSent(s=>({...s,[k]:false})),2500); };
   // A row only says "Sent" once the send has actually gone. A refusal or a failure stays on the row with the reason.
   const [busy,setBusy]=useState({});
@@ -2987,6 +2985,9 @@ function SendCard({ buyer, propId, hasContract, onSendContract, onTextContract, 
     pendRef.current[k]={iv,fn};
   };
   useEffect(()=>()=>{ Object.values(pendRef.current).forEach(e=>{ clearInterval(e.iv); try{ e.fn(); }catch(err){} }); pendRef.current={}; },[]);
+  /* The early exit sits below every hook: a hook after a return breaks React's rule and can blank the screen. */
+  if(!buyer) return null;
+  const canText=!!buyer.mobile, canEmail=!!buyer.email;
   // Contract status line: GENUINE contract-link CLICKS only (email auto-open pixels ignored).
   const views=contractClicks(buyer.contractOpens,buyer.resendId);
   const emailed=!!buyer.resendId;
