@@ -11,7 +11,7 @@ import "@fontsource-variable/inter";   // the chat's typeface, served from the a
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v229-proposal-link";
+const BUILD = "v230-proposal-page";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -11163,15 +11163,22 @@ function AuthoritySheet({ open, onClose, agentName, seed }){
   const [drafts,setDrafts]=useState([]);
   const [draftId,setDraftId]=useState(null);
   const [savedMsg,setSavedMsg]=useState("");
+  const [seedNote,setSeedNote]=useState({id:"",text:""});   /* what was filled in from the Chase list on the way in */
   useEffect(()=>{ if(open) setDrafts(loadAuthDrafts()); },[open]);
   /* Opened from an accepted proposal: load what the proposal held. If the agent has already opened and edited it, their own saved draft wins. */
   const seedKey=useRef("");
   useEffect(()=>{ if(!open||!seed||!seed.id) return; const k=seed.id+"|"+(seed._t||""); if(seedKey.current===k) return; seedKey.current=k;
     const kept=loadAuthDrafts().find(d=>d.id===seed.id);
+    setSeedNote({ id:seed.id, text:kept?"":String(seed.note||"") });
     setPdfUrl(null); setPdfBytes(null); setSendState("idle"); setErr(""); setShowEdit(false);
     loadDraft(kept||seed); },[open,seed]);
   const fromProposal=/^p[A-Za-z0-9]{16,40}$/.test(draftId||"");
-  const firstOnly=vendors.some(v=>{ const n=(v.name||"").trim(); return !n||n.indexOf(" ")<0; });
+  /* what the authority still lacks before it can go out; shown on a draft that came from a proposal */
+  const ppNeed=(()=>{ const out=[]; const W={individual:"Owner",company:"Director",trust:"Trustee",estate:"Executor"}[vendorType]||"Owner";
+    vendors.forEach((v,i)=>{ const n=(v.name||"").trim(); const miss=[]; if(!n||n.indexOf(" ")<0) miss.push("full legal name, as on title"); if(String(v.mobile||"").replace(/\D/g,"").length<9) miss.push("mobile"); if(!emailOk(v.email)) miss.push("email"); if(miss.length) out.push((n.split(" ")[0]||(W+" "+(i+1)))+": "+miss.join(", ")); });
+    if(vendorType==="individual"?(!sameAddr&&!vendorAddr.trim()):!vendorAddr.trim()) out.push(vendorType==="individual"?"The owners' current address, or tick that they live at the property":"The address for the authority");
+    if(authType==="auction"){ if(!auctionDate) out.push("Auction date"); if(!String(auctionTime||"").trim()) out.push("Auction time (left blank, it prints as to be advised)"); }
+    return out; })();
   useEffect(()=>{ if(stage==="schedule" && !sched && !schedOff(campaign)) setSched(defaultSched(authPostcode(propertyAddr), domainBand(priceFrom||priceTo||vendorPrice), campaign==="custom"?"hidc":campaign)); },[stage,sched,campaign,propertyAddr,priceFrom,priceTo,vendorPrice]);
   const setV=(i,k,val)=>setVendors(vs=>vs.map((v,j)=>j===i?{...v,[k]:val}:v));
   const addV=()=>setVendors(vs=>[...vs,{name:"",mobile:"",email:""}]);
@@ -11353,8 +11360,9 @@ function AuthoritySheet({ open, onClose, agentName, seed }){
           {fromProposal && (
             <div style={{margin:"0 16px 10px",padding:"11px 13px",borderRadius:10,background:"#E4F3E9",color:BROWN,fontSize:12.5,lineHeight:1.5}}>
               <div style={{fontWeight:800,fontSize:11,letterSpacing:".04em",textTransform:"uppercase",marginBottom:3}}>From the accepted proposal</div>
-              The property, price, fee, method and advertising are filled in from the proposal the owner accepted. Check each line, then continue to the advertising schedule and the preview. Nothing goes to the owner until you send it.
-              {vendorType==="individual"&&firstOnly?<div style={{marginTop:6,fontWeight:700}}>Add each owner's full legal name, as it appears on title, and their address.</div>:null}
+              The property, owners, price, fee, method and advertising are filled in from the proposal the owner accepted. Check each line, then continue to the advertising schedule and the preview. Nothing goes to the owner until you send it.
+              {seedNote.id===draftId&&seedNote.text?<div style={{marginTop:6}}>{seedNote.text}</div>:null}
+              {ppNeed.length?<div style={{marginTop:8}}><div style={{fontWeight:800,fontSize:11,letterSpacing:".04em",textTransform:"uppercase",marginBottom:3}}>Still needed</div>{ppNeed.map((x,i)=><div key={i} style={{display:"flex",gap:7}}><span aria-hidden="true">○</span><span>{x}</span></div>)}</div>:<div style={{marginTop:6,fontWeight:700}}>Nothing is missing. Check it reads right, then continue.</div>}
             </div>
           )}
           {drafts.length>0 && !hasData && (
@@ -11780,129 +11788,126 @@ const PROP_VOICE={
   },
 };
 const PP_CSS=`
-.pp{--serif:var(--font-display);--sans:var(--font-sans);
-  --blue:#8AACE3;--cream:#FFF4D5;--espr:#311E10;--peach:#F6DEB8;--accent:#FE5310;
-  font-family:var(--sans);line-height:1.5;font-size:16px;-webkit-font-smoothing:antialiased;background:var(--cream);color:var(--espr)}
+.pp{--brown:#311e10;--sky:#8aace3;--butter:#fff4d5;--orange:#fe5310;--mut:#75685f;--hair:#e2dfde;--serif:var(--font-display);--sans:var(--font-sans);
+  font-family:var(--sans);font-weight:500;font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased;background:#fff;color:var(--brown)}
 .pp *{box-sizing:border-box}
-.pp p{margin:0 0 .85em}
+.pp p{margin:0}
 .pp a{color:inherit}
-.pp .sec{--ink:#311E10;--mut:#7A6552;--ln:rgba(49,30,16,.16);--soft:rgba(49,30,16,.05);width:100%}
-.pp .sec.blue{background:var(--blue)}
-.pp .sec.cream{background:var(--cream)}
-.pp .sec.espr{background:var(--espr);--ink:#FBEED3;--mut:#C2AD8E;--ln:rgba(251,238,211,.17);--soft:rgba(251,238,211,.05)}
-.pp .col{max-width:440px;margin:0 auto;padding:44px 24px;color:var(--ink)}
-.pp .serif{font-family:var(--serif);font-weight:500;letter-spacing:-.015em}
-.pp h1,.pp h2{font-family:var(--serif);font-weight:500;margin:0;letter-spacing:-.02em;line-height:1.05;text-wrap:balance}
-.pp h2{font-size:34px;margin-bottom:.5em}
-.pp .lbl{font-size:11px;letter-spacing:.17em;text-transform:uppercase;color:var(--mut);font-weight:700}
+.pp .in{max-width:720px;margin:0 auto;padding:72px 24px;display:flex;flex-direction:column;gap:24px}
+.pp .rule{max-width:720px;margin:0 auto;padding:0 24px}
+.pp .rule i{display:block;border-top:1px solid var(--brown)}
+.pp .lbl{font-size:11px;line-height:1.2;letter-spacing:.08em;text-transform:uppercase}
 .pp .mut{color:var(--mut)}
-.pp .wm{height:30px;display:block}
-.pp .wmbig{height:54px;display:block}
-/* hero */
-.pp .top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:30px}
-.pp .top .meta{text-align:right;font-size:11px;letter-spacing:.17em;text-transform:uppercase;font-weight:700;line-height:1.7}
-.pp .addr{font-size:42px;line-height:1.02;margin:0}
-.pp .suburb{font-size:16px;font-weight:600;margin-top:10px}
-.pp .specs{display:flex;align-items:center;gap:16px;margin:16px 0 22px;font-size:14px;font-weight:600;flex-wrap:wrap}
-.pp .specs .s{display:flex;align-items:center;gap:6px}
-.pp .specs svg{width:20px;height:20px;opacity:.85}
-.pp .specs .note{letter-spacing:.08em;text-transform:uppercase;font-size:12px;color:var(--mut)}
-.pp .photo{width:100%;border-radius:12px;display:block;aspect-ratio:1/1.08;object-fit:cover;background:var(--soft)}
-.pp .ph{display:grid;place-items:center;color:var(--mut);font-size:12px;letter-spacing:.1em;text-transform:uppercase}
-.pp .rule{height:1px;background:var(--ink);opacity:.9;margin:26px 0 16px}
-.pp .bigprice{font-family:var(--serif);font-size:46px;line-height:1.02;margin:4px 0 16px}
-/* comps */
-.pp .sub{font-size:15px;margin-bottom:22px}
-.pp .comp{display:flex;align-items:center;gap:16px;padding:16px 0;border-bottom:1px solid var(--ln)}
-.pp .comp:last-child{border-bottom:0}
-.pp .comp.hot{background:var(--peach);border-radius:14px;padding:16px;border-bottom:0;margin-top:6px}
-.pp .comp .th{width:92px;height:70px;flex:0 0 auto;border-radius:9px;object-fit:cover;background:rgba(49,30,16,.08)}
-.pp .comp .mid{flex:1;min-width:0}
-.pp .comp .ca{font-size:15px;font-weight:700}
-.pp .comp .cd{font-size:12.5px;color:var(--mut);margin-top:3px}
-.pp .comp .cp{font-size:15px;font-weight:700;white-space:nowrap}
-/* method */
-.pp .stage{display:grid;grid-template-columns:96px 1fr;gap:4px 10px;padding:20px 0;border-top:1px solid var(--ln)}
-.pp .stage .sl{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);font-weight:700;line-height:1.5}
-.pp .stage h3{font-family:var(--serif);font-weight:500;font-size:20px;margin:0 0 .3em}
-.pp .stage p{font-size:14.5px;color:var(--mut);margin:0 0 .5em}
-.pp .ifbox{border:1px solid var(--ln);border-radius:16px;padding:22px;margin:22px 0}
-.pp .ifbox .lbl{margin-bottom:12px}
-.pp .ifbox p{font-size:16px}
-.pp .ifbox .fn{font-size:13px;color:var(--mut);margin:0}
-.pp .shots{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}
-.pp .shot{border-radius:12px;overflow:hidden;background:var(--soft);aspect-ratio:9/15;display:grid;place-items:center;position:relative}
-.pp .shot img{width:100%;height:100%;object-fit:cover}
-.pp .shot .play{position:absolute;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.9);display:grid;place-items:center}
-.pp .shot .play::after{content:"";border-left:13px solid var(--espr);border-top:8px solid transparent;border-bottom:8px solid transparent;margin-left:3px}
-.pp .shotcap{font-size:12px;color:var(--mut);margin-top:6px}
-/* stats + stories */
-.pp .stats{display:grid;grid-template-columns:1fr 1fr;gap:20px 16px;margin:8px 0 26px}
-.pp .stat .n{font-family:var(--serif);font-size:38px;line-height:1}
-.pp .stat .l{font-size:13px;color:var(--mut);margin-top:6px;line-height:1.35}
-.pp .story{margin-bottom:16px}
-.pp .story h4{font-family:var(--serif);font-weight:500;font-size:18px;margin:0 0 .2em}
-.pp .story p{font-size:14px;color:var(--mut);margin:0}
-/* calendar */
-.pp .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
-.pp .dow{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);font-weight:700;text-align:left;padding:0 0 2px 2px}
-.pp .cell{border:1px solid var(--ln);border-radius:7px;min-height:66px;padding:6px 6px 4px;font-size:9.5px;line-height:1.25}
-.pp .cell .dn{color:var(--mut);font-weight:600}
-.pp .cell .ev{margin-top:3px;font-weight:600}
-.pp .cell.off{background:var(--espr);border-color:transparent;color:#FBEED3}
-.pp .cell.off .dn{color:#B8A488}
-.pp .cell.off .ev{color:#FBEED3}
-.pp .runl{margin-top:30px}
-.pp .run{display:grid;grid-template-columns:92px 1fr;gap:10px;padding:16px 0;border-top:1px solid var(--ln)}
-.pp .run .rk{font-size:14px;font-weight:700}
-.pp .run .rv{font-size:13.5px;color:var(--mut)}
-/* costs */
-.pp .cost{display:flex;justify-content:space-between;gap:14px;padding:16px 0;border-bottom:1px solid var(--ln)}
-.pp .cost .cl{font-size:15px;font-weight:700}
-.pp .cost .cs{font-size:12.5px;color:var(--mut);margin-top:3px;max-width:30ch}
-.pp .cost .cv{font-size:15px;font-weight:700;white-space:nowrap}
-.pp .total{display:flex;justify-content:space-between;align-items:center;gap:14px;background:var(--cream);color:var(--espr);border-radius:14px;padding:18px 20px;margin:18px 0}
-.pp .total .tl{font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:700}
-.pp .total .ts{font-size:12.5px;color:#7A6552;margin-top:3px}
-.pp .total .tv{font-family:var(--serif);font-size:38px;line-height:1}
-.pp .feebox{border:1px solid var(--ln);border-radius:16px;padding:22px}
-.pp .feebox .fv{font-family:var(--serif);font-size:40px;line-height:1;margin:6px 0 10px}
-.pp .fn{font-size:13px;color:var(--mut)}
-/* team */
-.pp .member{display:grid;grid-template-columns:96px 1fr;gap:16px;padding:20px 0;border-top:1px solid var(--ln)}
-.pp .member .face{width:96px;height:96px;border-radius:12px;background:rgba(49,30,16,.12);display:grid;place-items:center;font-family:var(--serif);font-size:34px;color:rgba(49,30,16,.4);overflow:hidden}
+.pp .cap{font-size:13px;line-height:1.4}
+.pp .lead{font-size:17px;line-height:1.55}
+.pp h1,.pp h2,.pp h3{font-family:var(--serif);font-weight:400;margin:0;letter-spacing:-.01em;text-wrap:balance}
+.pp h1{font-size:clamp(46px,10vw,88px);line-height:.92}
+.pp h2{font-size:clamp(36px,7vw,56px);line-height:.95}
+.pp h3{font-size:28px;line-height:1.2;letter-spacing:0}
+.pp .fig{font-family:var(--serif);font-size:56px;line-height:.95}
+.pp .hero{background:var(--sky);position:relative}
+.pp .hero .in{padding:28px 24px 88px;gap:48px}
+.pp .hero .top{display:flex;justify-content:space-between;align-items:center;gap:16px}
+.pp .hero .wm{width:96px;height:auto;display:block}
+.pp .hero .top .lbl{text-align:right}
+.pp .hero .ttl{display:flex;flex-direction:column;gap:16px}
+.pp .hero .photo{width:100%;border-radius:12px;display:block;aspect-ratio:4/3;object-fit:cover}
+.pp .stk{position:absolute;right:max(20px,calc(50% - 340px));bottom:-48px;width:118px;height:118px;border-radius:9999px;background:var(--orange);color:var(--brown);display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;font-size:15px;line-height:1.15;transform:rotate(9deg);z-index:1}
+.pp .short{background:var(--butter)}
+.pp .short .in{padding:72px 24px 56px;gap:28px}
+.pp .short h2{font-size:36px;line-height:1.05;letter-spacing:0}
+.pp .rows{display:flex;flex-direction:column;border-bottom:1px solid var(--brown)}
+.pp .row{display:grid;grid-template-columns:104px minmax(0,1fr) 16px;gap:16px;align-items:center;padding:16px 0;border-top:1px solid var(--brown);text-decoration:none;color:var(--brown)}
+.pp .row .v{display:flex;flex-direction:column;gap:2px}
+.pp .row .v b{font-weight:500;font-size:18px;line-height:1.35}
+.pp .row .ar{font-size:18px}
+.pp .btns,.pp .calls{display:flex;flex-wrap:wrap;gap:12px}
+.pp .btn{flex:1 1 220px;min-height:56px;display:flex;align-items:center;justify-content:center;border:1px solid var(--brown);border-radius:0;background:transparent;color:var(--brown);font-family:inherit;font-weight:500;font-size:17px;text-decoration:none;cursor:pointer;padding:0 18px;text-align:center}
+.pp .btn.go{background:var(--orange);border-color:var(--orange)}
+.pp .btn.go.done{background:var(--brown);border-color:var(--brown);color:var(--butter);cursor:default}
+.pp .btn:disabled{opacity:1}
+.pp .note{font-size:17px;line-height:1.55}
+.pp .bigprice{font-family:var(--serif);font-size:clamp(38px,8.5vw,72px);line-height:.95;letter-spacing:-.01em}
+.pp .list{display:flex;flex-direction:column}
+.pp .list>.lbl{padding-bottom:12px}
+.pp .comp{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 0;border-bottom:1px solid var(--hair)}
+.pp .comp.hot{background:var(--butter);padding:18px 16px;border-bottom:0}
+.pp .comp .mid{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.pp .comp .ca{font-size:17px;line-height:1.4}
+.pp .comp .cp{font-size:18px;white-space:nowrap}
+.pp .comp .th{width:72px;height:56px;flex:0 0 auto;border-radius:12px;object-fit:cover}
+.pp details>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:52px}
+.pp details>summary::-webkit-details-marker{display:none}
+.pp .pm{font-size:22px;line-height:1;transition:transform .15s;flex:0 0 auto;text-align:center}
+.pp details[open]>summary .pm{transform:rotate(45deg)}
+.pp .folds{display:flex;flex-direction:column}
+.pp .fold{border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)}
+.pp .folds .fold+.fold{border-top:0}
+.pp .fold>summary{font-size:17px;min-height:56px}
+.pp .fold>.body{display:flex;flex-direction:column;gap:12px;padding:0 0 20px}
+.pp .cards{display:flex;flex-wrap:wrap;gap:16px}
+.pp .card{flex:1 1 280px;border:1px solid var(--brown);padding:24px;display:flex;flex-direction:column;gap:12px}
+.pp .card.fill{background:var(--butter);border-color:var(--butter)}
+.pp .card details>summary{border-top:1px solid var(--hair);min-height:44px}
+.pp .card details>.body{padding:0 0 4px;color:var(--mut)}
+.pp .call{background:var(--butter);padding:28px 24px;display:flex;flex-direction:column;gap:12px}
+.pp .q{font-family:var(--serif);font-size:28px;line-height:1.2}
+.pp .shots{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pp .shots img{width:100%;border-radius:12px;display:block;object-fit:cover;aspect-ratio:4/3}
+.pp .shots.tall img{aspect-ratio:9/15}
+.pp .weeks{display:flex;flex-direction:column;border-bottom:1px solid var(--brown)}
+.pp .wk{border-top:1px solid var(--brown)}
+.pp .wk>summary{display:grid;grid-template-columns:72px minmax(0,1fr) 20px;gap:12px;padding:14px 0;min-height:44px}
+.pp .wk .wh{display:flex;flex-direction:column;gap:2px}
+.pp .wk .wh b{font-weight:500;font-size:17px;line-height:1.4}
+.pp .wk .days{padding:0 0 18px 84px;display:flex;flex-direction:column;gap:8px}
+.pp .wk .day{display:flex;gap:12px;align-items:center}
+.pp .wk .day .dd{flex:0 0 36px}
+.pp .wk .day.dated .dd{flex-basis:78px}
+.pp .wk .day .dt{flex:1;min-width:0}
+.pp .dot{flex:0 0 10px;width:10px;height:10px;border-radius:9999px;background:var(--orange)}
+.pp .dot.b{background:var(--sky)}
+.pp .kv{display:grid;grid-template-columns:104px minmax(0,1fr);gap:16px;padding:16px 0;border-top:1px solid var(--hair)}
+.pp .line{display:flex;justify-content:space-between;gap:16px;padding:14px 0;border-top:1px solid var(--hair)}
+.pp .line>span:first-child{display:flex;flex-direction:column;gap:2px}
+.pp .line .amt{white-space:nowrap}
+.pp .why{background:var(--butter)}
+.pp .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 20px;padding:8px 0}
+.pp .stat{display:flex;flex-direction:column;gap:8px}
+.pp .stat .n{font-family:var(--serif);font-size:clamp(40px,9vw,56px);line-height:.95}
+.pp .swipe{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px;-webkit-overflow-scrolling:touch}
+.pp .story{flex:0 0 min(78%,300px);scroll-snap-align:start;background:#fff;padding:24px;display:flex;flex-direction:column;gap:10px}
+.pp .member{display:grid;grid-template-columns:88px minmax(0,1fr);gap:20px;padding:20px 0;border-top:1px solid var(--hair)}
+.pp .member:first-child{border-top-color:var(--brown)}
+.pp .member:last-child{border-bottom:1px solid var(--hair)}
+.pp .member .face{width:88px;height:88px;border-radius:12px;background:#f4f2f0;display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:34px;color:var(--mut);overflow:hidden}
 .pp .member .face img{width:100%;height:100%;object-fit:cover}
-.pp .member h3{font-family:var(--serif);font-weight:500;font-size:21px;margin:0}
-.pp .member .role{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);font-weight:700;margin:2px 0 8px}
-.pp .member p{font-size:13.5px;color:var(--mut);margin:0}
-.pp .call{display:flex;justify-content:space-between;align-items:center;border:1px solid var(--ink);border-radius:999px;padding:14px 22px;margin-top:12px;font-weight:700}
-.pp .call .cn{font-size:15px}
-.pp .links{margin-top:26px}
-.pp .lk{display:flex;justify-content:space-between;gap:14px;padding:13px 0;border-top:1px solid var(--ln);font-size:14px}
-.pp .lk:last-child{border-bottom:1px solid var(--ln)}
-.pp .lk .lu{color:var(--mut)}
-.pp .foot{display:flex;justify-content:space-between;align-items:flex-end;margin-top:34px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;font-weight:700}
-.pp .copyline{font-size:10.5px;color:var(--mut);letter-spacing:0;text-transform:none;font-weight:400;margin-top:18px;line-height:1.4}
-/* floating actions */
-.pp .fab{position:fixed;bottom:16px;right:16px;z-index:10;display:flex;gap:8px}
-.pp .fab button{font-family:var(--sans);font-weight:700;font-size:13.5px;border:0;border-radius:999px;padding:12px 18px;cursor:pointer;box-shadow:0 6px 20px rgba(49,30,16,.28)}
-.pp .fab .accept{background:var(--accent);color:#fff}
-.pp .fab .pdf{background:#fff;color:var(--espr);border:1px solid rgba(49,30,16,.2)}
-.pp .fab{flex-wrap:wrap;justify-content:flex-end;max-width:min(420px,calc(100vw - 32px))}
-.pp .fab .fabnote{flex:1 0 100%;background:var(--espr);color:var(--cream);border-radius:14px;padding:11px 14px;font-size:13.5px;line-height:1.4;font-weight:500;box-shadow:0 6px 20px rgba(49,30,16,.28)}
-.pp .fab .accept.done{background:#1E8C50;cursor:default}
-.pp .fab .accept:disabled{opacity:1}
-.pp .staffbar{position:fixed;top:0;left:0;right:0;z-index:11;background:var(--espr);color:var(--cream);font-size:12.5px;font-weight:600;text-align:center;padding:7px 12px}
-@media print{.pp .fab,.pp .staffbar{display:none}}
+.pp .member .who{display:flex;flex-direction:column;gap:6px}
+.pp .next{background:var(--brown);color:var(--butter)}
+.pp .next .in{padding:72px 24px 56px;gap:28px}
+.pp .step{display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;padding:16px 0;border-top:1px solid var(--butter)}
+.pp .step:last-child{border-bottom:1px solid var(--butter)}
+.pp .step .sn{font-family:var(--serif);font-size:28px;line-height:1}
+.pp .next .btn{border-color:var(--butter);color:var(--butter)}
+.pp .next .btn.go{background:var(--orange);border-color:var(--orange);color:var(--brown)}
+.pp .next .btn.go.done{background:var(--butter);border-color:var(--butter);color:var(--brown)}
+.pp .lnk{background:transparent;border:0;padding:0;font-family:inherit;font-weight:500;font-size:15px;color:inherit;text-decoration:underline;cursor:pointer;align-self:flex-start;min-height:44px}
+.pp .foot{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding-top:40px}
+.pp .foot .wmbig{width:180px;max-width:55%;height:auto;display:block}
+.pp .foot .lbl{line-height:1.6;text-align:right}
+.pp .bar{position:fixed;left:0;right:0;bottom:0;z-index:10;background:#fff;border-top:1px solid var(--brown);padding:10px 16px calc(10px + env(safe-area-inset-bottom));transform:translateY(110%);transition:transform .2s}
+.pp .bar.on{transform:none}
+.pp .bar .bi{max-width:720px;margin:0 auto;display:flex;gap:10px}
+.pp .bar .btn{min-height:48px;font-size:15px;flex:1 1 0;padding:0 10px}
+.pp .bar .btn.go{flex:1.6 1 0}
+.pp .bar .bn{max-width:720px;margin:0 auto 8px;font-size:13px;line-height:1.4}
+.pp .staffbar{position:sticky;top:0;z-index:11;background:var(--brown);color:var(--butter);font-size:13px;text-align:center;padding:7px 12px}
+.pp :focus-visible{outline:2px solid #1d4fd8;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.pp .pm,.pp .bar{transition:none}}
+@media print{.pp .bar,.pp .staffbar,.pp .btns,.pp .lnk,.pp .stk{display:none}.pp .swipe{flex-wrap:wrap;overflow:visible}.pp .story{flex:1 1 30%}.pp .in{padding:36px 24px}}
 `;
 function ppFmt$(v){ const n=Number(String(v==null?"":v).replace(/[^0-9.]/g,"")); return n?("$"+n.toLocaleString("en-AU")):""; }
 function ppNum(v){ return Number(String(v==null?"":v).replace(/[^0-9.]/g,""))||0; }
-function PpSpec({t}){
-  const p={bed:"M3 12V7a2 2 0 0 1 2-2h5v7M3 12h18a0 0 0 0 1 0 0v5M3 12v5m18 0v-5m0 0a3 3 0 0 0-3-3h-5",
-    bath:"M4 12h16v3a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4v-3zM6 12V6a2 2 0 0 1 2-2 2 2 0 0 1 2 2",
-    car:"M5 13l1.5-4.5A2 2 0 0 1 8.4 7h7.2a2 2 0 0 1 1.9 1.5L19 13m-14 0h14m-14 0v4m14-4v4M7 17h.01M17 17h.01"}[t];
-  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={p}/></svg>;
-}
 // Recommended-method copy, aligned to the locked template. Stage one (off market) is shared;
 // stage two + the single-stage block vary by method. Fixed copy lives here, not the backend.
 const PP_METHOD={
@@ -11920,192 +11925,276 @@ const PP_METHOD={
     "expressions of interest":{label:"Expressions of interest",body:["We run a full campaign across the portals and our social channels with a set closing date for offers.","Buyers submit their strongest price and terms by the deadline, and we compare them side by side before deciding how to proceed."]},
   },
 };
-// Fixed campaign-calendar milestones. twostage = the 42-day off-market→campaign schedule from
-// the template (filled days = the off-market fortnight). single = a 35-day campaign skeleton
-// (auction/EOI real milestones still to come from Luke).
-const PP_CAL={
-  twostage:{days:42,off:[1,2,3,6,8,9,11,13],ev:{1:"Staging in",2:"Video + photos",3:"Social launch",6:"Off market open",8:"Callbacks",9:"Report",11:"Off market open",12:"Photos, plan, copy",13:"Off market open",15:"Proof artwork",16:"Report",18:"Board up",19:"Live online",20:"Open",22:"Callbacks",23:"Report",25:"Open",27:"Open",29:"Callbacks",30:"Report",32:"Open",34:"Open",36:"Callbacks",37:"Report",39:"Open",40:"Close meeting",41:"Open"}},
-  single:{days:35,off:[],ev:{1:"Photos + plan",2:"Copywriting",3:"Proof artwork",5:"Board up",6:"Live online",8:"Report",10:"Open",13:"Open",15:"Report",17:"Open",20:"Open",22:"Report",24:"Open",27:"Open",29:"Report",31:"Open",33:"Close meeting",34:"Open"}},
-};
 const PP_MONTHS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+/* ════ OWNER'S PROPOSAL PAGE (v230, 28 Dec 2026) ════
+   Rebuilt as a landing page on the Savvi brand system: the whole proposal in five lines at the top,
+   each line jumping to its detail, and the long parts folded away until they are wanted. Square
+   blocks, four brand colours, PP Editorial New over Neue Haas Unica Medium. */
+const PP_DOW=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const PP_WORDS=["","one","two","three","four","five","six","seven","eight","nine","ten"];
+function ppCount(n){ return PP_WORDS[n]||String(n); }
+function ppTitle(s){ return String(s||"").split(" ").map((w,i)=>(i&&/^(of|and|the|to|a|in|on)$/.test(w))?w:w.charAt(0).toUpperCase()+w.slice(1)).join(" "); }
+function ppEvText(t){ let s=String(t||"").replace(/E-mail/i,"email").replace(/\s*&\s*/g," and "); s=s.charAt(0).toUpperCase()+s.slice(1).toLowerCase(); return s.replace(/\bsms\b/i,"SMS"); }
+/* The campaign week by week, from the same events the Calendar of Events PDF prints, so the page
+   and the PDF the owner is sent always agree. */
+function ppWeeks(m, staging, startMon){
+  const evs=calDefaults(m.cal, !!staging);
+  const n=m.twostage?6:5;
+  const two=(PP_METHOD.stageTwo[m.final]||{}).label||"", one=(PP_METHOD.single[m.final]||{}).label||"";
+  const lc=s=>s.charAt(0).toLowerCase()+s.slice(1);
+  const dstr=(day)=>{ if(!startMon) return ""; const dd=new Date(startMon); dd.setDate(dd.getDate()+(day-1)); return dd.getDate()+" "+PP_MONTHS[dd.getMonth()]; };
+  return Array.from({length:n},(_,w)=>{
+    const days=evs.filter(e=>Math.floor((e.day-1)/7)===w).sort((a,b)=>a.day-b.day).map(e=>({ dow:PP_DOW[(e.day-1)%7], date:dstr(e.day), text:ppEvText(e.text), key:(e.shape&&e.shape!=="none")?e.shape:"" }));
+    const keys=days.filter(x=>x.key).map(x=>x.text);
+    const opens=days.filter(x=>!x.key&&/open for inspection/i.test(x.text)).length;
+    const rest=days.filter(x=>!x.key&&!/open for inspection/i.test(x.text)).map(x=>x.text);
+    const parts=keys.slice();
+    if(opens) parts.push(opens===1?"One open":opens===2?"Two opens":opens+" opens");
+    if(parts.length<2&&rest.length) parts.push(rest.find(x=>/report|meeting|sign board|photograph|video/i.test(x))||rest[0]);
+    return { n:w+1, stage:m.twostage?(w<2?"Off market":two):one, head:parts.map((p,i)=>i?lc(p):p).join(", "), days, range:startMon?(dstr(w*7+1)+" to "+dstr(w*7+7)):"" };
+  });
+}
+/* The auction day the proposal's calendar shows (yyyy-mm-dd), when the proposal carries real dates. */
+function ppAuctionISO(methodId, startDate){
+  const m=PROP_METHODS.find(x=>x.id===methodId);
+  if(!m||m.final!=="auction"||!/^\d{4}-\d{2}-\d{2}$/.test(String(startDate||""))) return "";
+  const hit=calDefaults(m.cal,false).find(e=>e.shape==="circleB"); if(!hit) return "";
+  const dt=new Date(startDate+"T00:00:00"); if(isNaN(dt)) return "";
+  dt.setDate(dt.getDate()-((dt.getDay()+6)%7)+(hit.day-1));
+  return localISO(dt);
+}
 function ProposalView({ d }){
   d=d||{};
   const m=PROP_METHODS.find(x=>x.id===d.method)||PROP_METHODS[0];
   const final=m.final;
   const price=d.price||{mode:"single"};
-  const priceStr=price.mode==="range"?[ppFmt$(price.from),ppFmt$(price.to)].filter(Boolean).join(" – "):ppFmt$(price.single);
+  const priceStr=price.mode==="range"?[ppFmt$(price.from),ppFmt$(price.to)].filter(Boolean).join(" to "):ppFmt$(price.single);
   const comps=(d.comps||[]).filter(c=>(c.address||"").trim());
   const WM="/savvi-wordmark.png";
-  const specLine=[d.sqm&&(d.sqm+"M²"),d.floorNote].filter(Boolean).join(" · ");
-  const bbc=(c)=>[c.beds,c.baths,c.car].filter(x=>x!=null&&x!=="").join(" · ");
+  const has=v=>v!=null&&v!=="";
+  const specLine=[d.suburb,has(d.beds)&&(d.beds+" bed"),has(d.baths)&&(d.baths+" bath"),has(d.car)&&(d.car+" car"),has(d.sqm)&&(d.sqm+" m²"),d.floorNote].filter(Boolean).join(" · ");
+  const compMeta=(c)=>[has(c.beds)&&(c.beds+" bed"),has(c.baths)&&(c.baths+" bath"),has(c.car)&&(c.car+" car"),c.method,c.month].filter(Boolean).join(" · ");
+  /* Comparable sales keep the agent's order (their note may say "the last one"). The closest is always
+     on show; past the first three the rest fold away, above the closest when it comes later. */
+  const hot=comps.find(c=>c.closest)||null;
+  const plain=comps.filter(c=>c!==hot);
+  const folded=plain.slice(3);
+  const hotLate=!!hot&&folded.length>0&&comps.indexOf(hot)>comps.indexOf(folded[0]);
+  const upTop=comps.filter(c=>folded.indexOf(c)<0&&!(c===hot&&hotLate));
+  const compRow=(c,i)=>(
+    <div className={"comp"+(c===hot?" hot":"")} key={"c"+i}>
+      {c.thumb?<img className="th" src={c.thumb} alt=""/>:null}
+      <span className="mid">{c===hot?<span className="lbl">Closest match</span>:null}<span className="ca">{c.address}</span><span className="cap mut">{compMeta(c)}</span></span>
+      <span className="cp">{ppFmt$(c.price)}</span>
+    </div>);
   // schedule rows
   const sched=d.schedule?.sched||{};
   const secRow=(sec,label)=>{ const its=(sched[sec]||[]).filter(it=>it.on!==false); if(!its.length) return null; return {label,sub:its.map(it=>it.name).join(", "),amt:its.reduce((a,it)=>a+ppNum(it.amt),0)}; };
-  const costRows=[secRow("internet","Internet and digital"),secRow("photos","Photos, plans and copy"),secRow("boards","Boards and brochures"),secRow("misc","Campaign management & compliance")].filter(Boolean);
+  const costRows=[secRow("internet","Internet and digital"),secRow("photos","Photos, plans and copy"),secRow("boards","Boards and brochures"),secRow("misc","Campaign management and compliance")].filter(Boolean);
   const schedTotal=d.schedule?.total||costRows.reduce((a,r)=>a+r.amt,0);
-  const feeStr=d.commission?.mode==="fixed"?(ppFmt$(d.commission.fixed)||"$0"):((d.commission?.pct||"2").toString().replace(/[^0-9.]/g,"")+"%");
-  const feeLbl=d.commission?.mode==="fixed"?"Including GST, fixed fee":"Including GST, on the sale price";
+  const fixedFee=d.commission?.mode==="fixed";
+  const feeStr=fixedFee?(ppFmt$(d.commission.fixed)||"$0"):((d.commission?.pct||"2").toString().replace(/[^0-9.]/g,"")+"%");
+  const feeLbl=fixedFee?"Including GST, fixed fee":"Including GST, on the sale price";
   // calendar
-  const calKey=m.twostage?"twostage":"single";
-  const cal=PP_CAL[calKey];
   let startMon=null;
-  if(d.calendar?.startDate){ const dt=new Date(d.calendar.startDate+"T00:00:00"); if(!isNaN(dt)){ const dow=(dt.getDay()+6)%7; dt.setDate(dt.getDate()-dow); startMon=dt; } }
-  const cellLabel=(n)=>{ if(startMon){ const dd=new Date(startMon); dd.setDate(dd.getDate()+(n-1)); return dd.getDate()+" "+PP_MONTHS[dd.getMonth()]; } return "Day "+n; };
+  if(d.calendar?.startDate){ const dt=new Date(d.calendar.startDate+"T00:00:00"); if(!isNaN(dt)){ dt.setDate(dt.getDate()-((dt.getDay()+6)%7)); startMon=dt; } }
+  const weeks=ppWeeks(m, d.staging&&d.staging.on, startMon);
+  const aucDay=final==="auction"?weeks.reduce((a,w)=>a||w.days.find(x=>x.key==="circleB"),null):null;
   const heroPara=d.heroPara||("A considered guide for "+(d.suburb||"the suburb")+", built off recent comparable sales. If you want to test higher, we launch above it and let the buyer feedback tell us where it sits.");
+  const sam=String(d.agent||"")==="sam";
+  const lead=sam?{nm:"Sam",tel:"0457 319 652"}:{nm:"Luke",tel:"0437 720 806"};
+  const tel=n=>"tel:"+String(n).replace(/\s/g,"");
   const team=[
     {k:"L",nm:"Luke",role:"Director",bio:"Runs the campaign end to end. Every serious buyer deals with him directly, he negotiates and he auctions, and he is the one calling you with updates. Fifteen years on apartments, still lives in one, and will give you the honest number rather than the one that wins the listing."},
     {k:"S",nm:"Sam",role:"Sales",bio:"First response on every enquiry. He qualifies who is genuine, works the buyer list and every open home. He might post in the group chat, but the phone calls come from Luke."},
     {k:"M",nm:"Maddie",role:"Head of Operations",bio:"Preparation, marketing production and the paperwork behind it. If something has been organised properly, that was Maddie."},
   ];
+  const dateStr=d.date||new Date().toLocaleDateString("en-AU",{day:"numeric",month:"long",year:"numeric"});
+  const mktNote=!schedTotal?"No advertising in this proposal.":m.twostage?"Only if we reach stage two. If it sells off market, this is never spent.":"Payable on the campaign launch.";
+  const shortRows=[
+    ["#pp-price","Price guide",priceStr||"On application",comps.length?("Built on "+ppCount(comps.length)+" sale"+(comps.length===1?"":"s")+" nearby"):""],
+    ["#pp-plan","The plan",m.twostage?("Off market first, then "+final):ppEvText(final),m.twostage?"Around half sell before the open market":"One focused campaign"],
+    ["#pp-timeline","Timeline",m.twostage?"Up to six weeks":"A five week campaign",startMon?("Starting "+startMon.getDate()+" "+PP_MONTHS[startMon.getMonth()]+(aucDay&&aucDay.date?", auction day "+aucDay.date:"")):(m.twostage?"Two weeks off market, four on the portals":"")],
+    ["#pp-costs","Marketing",schedTotal?ppFmt$(schedTotal):"None",!schedTotal?"":m.twostage?"Only if we reach stage two":"Payable on the campaign launch"],
+    ["#pp-costs","Our fee",feeStr+(fixedFee?" fixed":"")+" including GST","On settlement. Nothing if it does not sell"],
+  ];
+  const root=useRef(null);
+  const [barOn,setBarOn]=useState(false);
+  /* The bar at the bottom of the screen steps aside whenever the page's own buttons are in view. */
+  useEffect(()=>{ const el=root.current; if(!el||typeof IntersectionObserver==="undefined"){ setBarOn(true); return; }
+    const seen=new Set();
+    const io=new IntersectionObserver(es=>{ es.forEach(e=>{ if(e.isIntersecting) seen.add(e.target); else seen.delete(e.target); }); setBarOn(seen.size===0); },{threshold:0});
+    el.querySelectorAll(".btns").forEach(n=>io.observe(n));
+    return ()=>io.disconnect(); },[]);
+  /* Printing (and Save as PDF) opens every folded part first, then puts them back. */
+  const shut=useRef([]);
+  const openAll=()=>{ const el=root.current; if(!el) return; const xs=Array.from(el.querySelectorAll("details:not([open])")); xs.forEach(x=>{ x.open=true; }); shut.current=shut.current.concat(xs); };
+  const closeBack=()=>{ shut.current.forEach(x=>{ x.open=false; }); shut.current=[]; };
+  useEffect(()=>{ window.addEventListener("beforeprint",openAll); window.addEventListener("afterprint",closeBack); return ()=>{ window.removeEventListener("beforeprint",openAll); window.removeEventListener("afterprint",closeBack); }; },[]);
+  const jump=(e,id)=>{ e.preventDefault(); const el=root.current&&root.current.querySelector(id); if(!el) return; let calm=false; try{ calm=window.matchMedia("(prefers-reduced-motion: reduce)").matches; }catch(_e){} el.scrollIntoView({ behavior:calm?"auto":"smooth", block:"start" }); };
   const onAccept=()=>{ try{ window.dispatchEvent(new CustomEvent("pp-accept")); }catch(e){} if(d.onAccept) d.onAccept(); };
-  const onPdf=()=>{ try{ window.print(); }catch(e){} };
+  const onPdf=()=>{ openAll(); try{ window.print(); }catch(e){ closeBack(); } };
+  const acceptBtn=(<button className={"btn go"+(d.accepted?" done":"")} disabled={!!d.accepted||!!d.accepting} onClick={onAccept}>{d.accepted?"Accepted ✓":d.accepting?"Sending…":"Accept this proposal"}</button>);
+  const acts=(<>
+    <div className="btns">{acceptBtn}<a className="btn" href={tel(lead.tel)}>Call {lead.nm} on {lead.tel}</a></div>
+    {d.fabNote?<p className="note" role="status">{d.fabNote}</p>:null}
+  </>);
+  const plus=<span className="pm" aria-hidden="true">+</span>;
+  const paras=(xs)=>xs.map((p,i)=><p key={i}>{p}</p>);
   return (
-    <div className="pp">
-      {/* Proposal type now comes from the brand tokens (PP Editorial New + Neue Haas),
-          not the old substitute web fonts it shipped with. Both brand faces are already
-          loaded at the app root via @font-face, so no external font <link> is needed here. */}
+    <div className="pp" ref={root}>
       <style>{PP_CSS}</style>
+      {d.staffBar?<div className="staffbar">Staff preview. This look is not counted.</div>:null}
 
-      {/* 1, hero */}
-      <div className="sec blue"><div className="col">
-        <div className="top">
-          <img className="wm" src={WM} alt="Savvi"/>
-          <div className="meta">Proposal<br/>{d.vendorNames||"Prepared for you"}<br/>{d.date||new Date().toLocaleDateString("en-AU",{day:"numeric",month:"long",year:"numeric"})}</div>
-        </div>
-        <h1 className="addr serif">{d.address||"Your property"}</h1>
-        {d.suburb&&<div className="suburb">{d.suburb}</div>}
-        <div className="specs">
-          {d.beds!=null&&d.beds!==""&&<span className="s"><PpSpec t="bed"/>{d.beds}</span>}
-          {d.baths!=null&&d.baths!==""&&<span className="s"><PpSpec t="bath"/>{d.baths}</span>}
-          {d.car!=null&&d.car!==""&&<span className="s"><PpSpec t="car"/>{d.car}</span>}
-          {specLine&&<span className="note">{specLine}</span>}
+      <header className="hero"><div className="in">
+        <div className="top"><img className="wm" src={WM} alt="Savvi"/><span className="lbl">Proposal · {dateStr}</span></div>
+        <div className="ttl">
+          <span className="lbl">{d.vendorNames?("Prepared for "+d.vendorNames):"Prepared for you"}</span>
+          <h1>{d.address||"Your property"}</h1>
+          {specLine?<p className="lead">{specLine}</p>:null}
         </div>
         {d.heroPhoto?<img className="photo" src={d.heroPhoto} alt=""/>:null}
-        <div className="rule"/>
-        <div className="lbl">What we think it sells for</div>
+      </div><span className="stk" aria-hidden="true">Not your average agent</span></header>
+
+      <section className="short"><div className="in">
+        <h2>The Short Version.</h2>
+        <div className="rows">
+          {shortRows.map((r,i)=>(
+            <a className="row" key={i} href={r[0]} onClick={e=>jump(e,r[0])}><span className="lbl">{r[1]}</span><span className="v"><b>{r[2]}</b>{r[3]?<span className="cap mut">{r[3]}</span>:null}</span><span className="ar" aria-hidden="true">↓</span></a>
+          ))}
+        </div>
+        {acts}
+      </div></section>
+
+      <section id="pp-price"><div className="in">
+        <span className="lbl mut">The price</span>
+        <h2>What We Think It Sells For.</h2>
         <div className="bigprice">{priceStr||"On application"}</div>
-        <p style={{fontSize:15,marginBottom:0}}>{heroPara}</p>
-      </div></div>
+        <p className="lead">{heroPara}</p>
+        {comps.length>0?<div className="list">
+          <span className="lbl mut">Sold nearby this year</span>
+          {upTop.map(compRow)}
+          {folded.length>0?<details><summary>See the other {ppCount(folded.length)} sale{folded.length===1?"":"s"}{plus}</summary>{folded.map(compRow)}</details>:null}
+          {hotLate?compRow(hot,"h"):null}
+        </div>:null}
+        {d.compsNote?<p className="cap mut">{d.compsNote}</p>:null}
+      </div></section>
 
-      {/* 2, comps */}
-      <div className="sec cream"><div className="col">
-        <h2>What&rsquo;s sold<br/>nearby.</h2>
-        <p className="sub">Apartments like yours, sold in {d.suburb||"the area"} this year.</p>
-        {comps.length>0?comps.map((c,i)=>(
-          <div className={"comp"+(c.closest?" hot":"")} key={i}>
-            {c.thumb?<img className="th" src={c.thumb} alt=""/>:null}
-            <div className="mid"><div className="ca">{c.address}</div><div className="cd">{[bbc(c),c.method,c.month].filter(Boolean).join(" · ")}</div></div>
-            <div className="cp">{ppFmt$(c.price)}</div>
-          </div>
-        )):<p className="mut">Comparable sales go here.</p>}
-        {d.compsNote&&<p style={{marginTop:22,fontSize:14}}>{d.compsNote}</p>}
-      </div></div>
-
-      {/* 3, method */}
-      <div className="sec espr"><div className="col">
-        <h2>How we&rsquo;d<br/>sell it.</h2>
-        <p className="sub">{m.twostage?"Two stages. Around half of everything we list sells in the first, before it reaches the open market.":"One focused campaign, managed end to end from launch through to sale."}</p>
+      <section id="pp-plan"><div className="rule"><i/></div><div className="in">
+        <span className="lbl mut">The plan</span>
+        <h2>How We&rsquo;d Sell It.</h2>
+        <p className="lead">{m.twostage?"Two stages. Around half of everything we list sells in the first, before it reaches the open market.":"One focused campaign, managed end to end from launch through to sale."}</p>
         {m.twostage?(<>
-          <div className="stage"><div className="sl">Stage one<br/>{PP_METHOD.twoStageWeeks[0]}</div><div><h3>{PP_METHOD.stageOne.label}</h3>{PP_METHOD.stageOne.body.map((p,i)=><p key={i}>{p}</p>)}</div></div>
-          <div className="stage"><div className="sl">Stage two<br/>{PP_METHOD.twoStageWeeks[1]}</div><div><h3>{PP_METHOD.stageTwo[final].label}</h3>{PP_METHOD.stageTwo[final].body.map((p,i)=><p key={i}>{p}</p>)}</div></div>
-          <div className="ifbox"><div className="lbl">If it sells in stage one</div>{PP_METHOD.ifStageOne.body.map((p,i)=><p key={i}>{p}</p>)}<p className="fn">{PP_METHOD.ifStageOne.foot}</p></div>
+          <div className="cards">
+            <div className="card"><span className="lbl mut">Stage one · 2 weeks</span><h3>{ppTitle(PP_METHOD.stageOne.label)}</h3><p>{PP_METHOD.stageOne.body[0]}</p>
+              {PP_METHOD.stageOne.body.length>1?<details><summary>More on stage one{plus}</summary><div className="body">{paras(PP_METHOD.stageOne.body.slice(1))}</div></details>:null}</div>
+            <div className="card"><span className="lbl mut">Stage two · 4 weeks</span><h3>{ppTitle(PP_METHOD.stageTwo[final].label)}</h3>{paras(PP_METHOD.stageTwo[final].body)}</div>
+          </div>
+          <div className="call"><span className="lbl">If it sells in stage one</span><p className="q">No advertising spend at all.</p><p>No portal listing, no signboard, no brochures. {PP_METHOD.ifStageOne.body[1]}</p><p className="cap mut">{PP_METHOD.ifStageOne.foot}</p></div>
         </>):(
-          <div className="stage" style={{borderTop:"none",paddingTop:0}}><div className="sl">The campaign</div><div><h3>{PP_METHOD.single[final].label}</h3>{PP_METHOD.single[final].body.map((p,i)=><p key={i}>{p}</p>)}</div></div>
+          <div className="cards"><div className="card"><span className="lbl mut">The campaign · 5 weeks</span><h3>{ppTitle(PP_METHOD.single[final].label)}</h3>{paras(PP_METHOD.single[final].body)}</div></div>
         )}
-        <div className="lbl" style={{marginTop:20}}>The walkthrough video &amp; Soft Launch Club</div>
-        {(d.reelShot||d.slcShot)&&<div className="shots">
-          {d.reelShot&&<div className="shot"><img src={d.reelShot} alt=""/></div>}
-          {d.slcShot&&<div className="shot"><img src={d.slcShot} alt=""/></div>}
-        </div>}
-        <p style={{fontSize:14.5}}>One walkthrough of every room, captioned, with the detail buyers always ask for up front: owners corporation fees, council and water rates, the number of apartments in the building, internal size and a rental appraisal. It releases the same day to our Soft Launch Club and our Instagram audience of around three thousand buyers, and our system texts the registered buyers whose brief it matches. Our strongest walkthrough has reached 324,000 views.</p>
-        <p style={{fontSize:14.5,marginBottom:0}} className="mut">All of that before a cent of advertising is spent.</p>
-      </div></div>
+        <div className="folds">
+          <details className="fold"><summary>The walkthrough video and Soft Launch Club{plus}</summary><div className="body">
+            {(d.reelShot||d.slcShot)?<div className="shots tall">{d.reelShot?<img src={d.reelShot} alt=""/>:null}{d.slcShot?<img src={d.slcShot} alt=""/>:null}</div>:null}
+            <p>One walkthrough of every room, captioned, with the detail buyers always ask for up front: owners corporation fees, council and water rates, the number of apartments in the building, internal size and a rental appraisal.</p>
+            <p>It releases the same day to our Soft Launch Club and our Instagram audience of around three thousand buyers, and our system texts the registered buyers whose brief it matches. Our strongest walkthrough has reached 324,000 views.</p>
+            <p className="mut">All of that before a cent of advertising is spent.</p>
+          </div></details>
+          {d.staging?.on?<details className="fold"><summary>Should we style it? Yes.{plus}</summary><div className="body">
+            <p>Most of the people walking through are first home buyers in their twenties and thirties. They buy on how a place feels. An empty room gives them nothing to feel, and they price it accordingly.</p>
+            <p>The Apartment Brief do apartments and nothing else, so the furniture is scaled to the room instead of shrunk down from a house.</p>
+            {(d.stageBefore&&d.stageAfter)?<div className="shots"><img src={d.stageBefore} alt=""/><img src={d.stageAfter} alt=""/></div>:null}
+          </div></details>:null}
+        </div>
+      </div></section>
 
-      {/* 4, staging (optional) */}
-      {d.staging?.on&&<div className="sec espr"><div className="col">
-        <h2>Should we<br/>style it?</h2>
-        <p className="serif" style={{fontSize:24,marginBottom:16}}>Yes.</p>
-        <p>Most of the people walking through are first home buyers in their twenties and thirties. They buy on how a place feels. An empty room gives them nothing to feel, and they price it accordingly.</p>
-        <p>The Apartment Brief do apartments and nothing else, so the furniture is scaled to the room instead of shrunk down from a house.</p>
-        {(d.stageBefore&&d.stageAfter)&&<div className="shots" style={{gridTemplateColumns:"1fr 1fr"}}>
-          <div className="shot" style={{aspectRatio:"4/3"}}><img src={d.stageBefore} alt=""/></div>
-          <div className="shot" style={{aspectRatio:"4/3"}}><img src={d.stageAfter} alt=""/></div>
-        </div>}
-        <div className="cost" style={{borderTop:"1px solid var(--ln)",borderBottom:0}}><div><div className="cl">Furniture hire</div><div className="cs">Five weeks, delivered and collected. Paid direct to them, nothing in it for us.</div></div><div className="cv">{ppFmt$(d.staging.cost)||"$3,500"}</div></div>
-      </div></div>}
+      <section id="pp-timeline"><div className="rule"><i/></div><div className="in">
+        <span className="lbl mut">The timeline</span>
+        <h2>What Happens, And When.</h2>
+        <p className="lead">{m.twostage?"Six weeks from go to sold, if it runs the full distance.":final==="auction"?"Five weeks from launch to auction day.":"A five week campaign from launch."} Tap a week to see each day.</p>
+        <div className="weeks">
+          {weeks.map((w,i)=>(
+            <details className="wk" key={i} open={i===0}>
+              <summary><span className="lbl">Week {w.n}</span><span className="wh"><b>{w.head||"Campaign continues"}</b><span className="cap mut">{[w.stage,w.range].filter(Boolean).join(" · ")}</span></span>{plus}</summary>
+              <div className="days">{w.days.map((x,j)=>(
+                <div className={"day"+(x.date?" dated":"")} key={j}><span className="dd lbl mut">{x.dow}{x.date?" "+x.date:""}</span><span className="dt">{x.text}</span>{x.key?<span className={"dot"+(x.key==="circleB"?" b":"")} aria-hidden="true"/>:null}</div>
+              ))}</div>
+            </details>
+          ))}
+        </div>
+        <div className="list">
+          <span className="lbl mut">While it is running</span>
+          <div className="kv"><span>Same day</span><span className="mut">A call from {lead.nm} after every open home and private inspection, with what the buyers actually said and what they are prepared to pay.</span></div>
+          <div className="kv"><span>Every Tuesday</span><span className="mut">A written report: enquiry, inspection and portal numbers, and where the feedback is landing against the guide.</span></div>
+          <div className="kv"><span>In writing</span><span className="mut">Every offer comes to you with the buyer&rsquo;s finance and terms attached, before you are asked to decide anything.</span></div>
+        </div>
+      </div></section>
 
-      {/* 5, why it works */}
-      <div className="sec espr"><div className="col">
-        <h2>Why it works.</h2>
-        <p className="sub">Apartments only, across Melbourne&rsquo;s eastern suburbs, for over fifteen years.</p>
+      <section id="pp-costs"><div className="rule"><i/></div><div className="in">
+        <span className="lbl mut">The costs</span>
+        <h2>What It Costs.</h2>
+        <div className="cards">
+          <div className="card fill"><span className="lbl">Marketing</span><span className="fig">{ppFmt$(schedTotal)||"$0"}</span><p>{mktNote}</p></div>
+          <div className="card"><span className="lbl">Our fee</span><span className="fig">{feeStr}</span><p>{feeLbl}. Payable on settlement, out of the proceeds. Nothing if it does not sell.</p></div>
+        </div>
+        <div className="folds">
+          {d.staging?.on?<div className="line"><span><span>Furniture hire</span><span className="cap mut">Five weeks, delivered and collected. Paid direct to The Apartment Brief, nothing in it for us.</span></span><span className="amt">{ppFmt$(d.staging.cost)||"$3,500"}</span></div>:null}
+          <details className="fold"><summary>What the marketing covers{plus}</summary><div>
+            {costRows.map((r,i)=>(<div className="line" key={i}><span><span>{r.label}</span><span className="cap mut">{r.sub}</span></span><span className="amt">{ppFmt$(r.amt)}</span></div>))}
+            <div className="line"><span><span>Walkthrough video, Soft Launch Club, our own channels</span><span className="cap mut">Where most of our apartments actually sell.</span></span><span className="amt">No charge</span></div>
+            <p className="cap mut" style={{padding:"14px 0 20px",borderTop:"1px solid var(--hair)"}}>Internet and digital is priced by suburb, so it moves. Everything else is fixed. All figures include GST.</p>
+          </div></details>
+        </div>
+      </div></section>
+
+      <section className="why"><div className="in">
+        <span className="lbl">Why it works</span>
+        <h2>Apartments Only. Fifteen Years.</h2>
+        <p className="lead">It is all we do, across Melbourne&rsquo;s eastern suburbs.</p>
         <div className="stats">
-          <div className="stat"><div className="n">64</div><div className="l">Apartments sold off social media in the last two years</div></div>
-          <div className="stat"><div className="n">40–60k</div><div className="l">Views on a typical walkthrough video</div></div>
-          <div className="stat"><div className="n">3,000+</div><div className="l">Registered buyers in the Soft Launch Club</div></div>
-          <div className="stat"><div className="n">170+</div><div className="l">Verified five star reviews on realestate.com.au</div></div>
+          <div className="stat"><span className="n">64</span><span className="cap">Apartments sold off social media in the last two years</span></div>
+          <div className="stat"><span className="n">40-60k</span><span className="cap">Views on a typical walkthrough video</span></div>
+          <div className="stat"><span className="n">3,000+</span><span className="cap">Registered buyers in the Soft Launch Club</span></div>
+          <div className="stat"><span className="n">170+</span><span className="cap">Verified five star reviews on realestate.com.au</span></div>
         </div>
-        <div className="lbl" style={{marginBottom:14}}>Who turns up</div>
-        <div className="story"><h4>Phil</h4><p>Looking in the northern suburbs, so Hawthorn never showed up in an alert. Our video turned up in his feed instead. Open home two days later, bought five days after that.</p></div>
-        <div className="story"><h4>Kate</h4><p>Searching Fitzroy and Collingwood. A TikTok of a two bedroom in Toorak came up in her feed. Two weeks later she was the winning bidder at the auction.</p></div>
-        <div className="story"><h4>Anna</h4><p>A nurse, on the couch at half eleven after a night shift. A one bedroom came up on Instagram as an off market. Through within the hour, bought before the end of the day.</p></div>
-        <p style={{marginTop:18,marginBottom:0}}>If the other agents you are speaking to are carrying two and three million dollar houses, that is where their week goes. Savvi exists because of it, and your apartment is the biggest thing on our desk.</p>
-      </div></div>
-
-      {/* 6, calendar */}
-      <div className="sec cream"><div className="col">
-        <h2>What happens,<br/>and when.</h2>
-        <p className="sub">{m.twostage?"Six weeks from go to sold, if it runs the full distance.":"Five weeks from launch to sold."}</p>
-        <div className="cal">
-          {["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(x=><div className="dow" key={x}>{x}</div>)}
-          {Array.from({length:cal.days},(_,i)=>i+1).map(n=>{
-            const off=cal.off.includes(n); const ev=cal.ev[n];
-            return <div className={"cell"+(off?" off":"")} key={n}><div className="dn">{cellLabel(n)}</div>{ev&&<div className="ev">{ev}</div>}</div>;
-          })}
+        <span className="lbl">Who turns up · swipe</span>
+        <div className="swipe">
+          <div className="story"><h3>Phil</h3><p>Looking in the northern suburbs, so Hawthorn never showed up in an alert. Our video turned up in his feed instead. Open home two days later, bought five days after that.</p></div>
+          <div className="story"><h3>Kate</h3><p>Searching Fitzroy and Collingwood. A TikTok of a two bedroom in Toorak came up in her feed. Two weeks later she was the winning bidder at the auction.</p></div>
+          <div className="story"><h3>Anna</h3><p>A nurse, on the couch at half eleven after a night shift. A one bedroom came up on Instagram as an off market. Through within the hour, bought before the end of the day.</p></div>
         </div>
-        {m.twostage&&<p className="mut" style={{fontSize:13,marginTop:14}}>The filled days are the whole off-market stage. If a buyer turns up in that fortnight, the other four weeks never happen and the advertising is never spent.</p>}
-        <div className="runl">
-          <div className="lbl">While it is running</div>
-          <div className="run"><div className="rk">Same day</div><div className="rv">A call from Luke after every open home and private inspection, with what the buyers actually said and what they are prepared to pay.</div></div>
-          <div className="run"><div className="rk">Every Tuesday</div><div className="rv">A written report: enquiry, inspection and portal numbers, and where the feedback is landing against the guide.</div></div>
-          <div className="run"><div className="rk">In writing</div><div className="rv">Every offer comes to you with the buyer&rsquo;s finance and terms attached, before you are asked to decide anything.</div></div>
+        <p className="lead">If the other agents you are speaking to are carrying two and three million dollar houses, that is where their week goes. Savvi exists because of it, and your apartment is the biggest thing on our desk.</p>
+      </div></section>
+
+      <section id="pp-team"><div className="in">
+        <span className="lbl mut">The team</span>
+        <h2>Who You&rsquo;re Dealing With.</h2>
+        <div>
+          {team.map((t,i)=>(
+            <div className="member" key={i}><div className="face">{t.img?<img src={t.img} alt=""/>:t.k}</div><div className="who"><h3>{t.nm}</h3><span className="lbl mut">{t.role}</span><p>{t.bio}</p></div></div>
+          ))}
         </div>
-      </div></div>
+        <div className="calls"><a className="btn" href={tel("0437 720 806")}>Call Luke on 0437 720 806</a><a className="btn" href={tel("0457 319 652")}>Call Sam on 0457 319 652</a></div>
+        <p className="mut">See the walkthroughs at <a href="https://instagram.com/lukesaville_" target="_blank" rel="noopener noreferrer">instagram.com/lukesaville_</a>. More than 170 verified reviews on realestate.com.au. As covered by A Current Affair, the AFR and news.com.au.</p>
+      </div></section>
 
-      {/* 7, costs + fee */}
-      <div className="sec espr"><div className="col">
-        <h2>What it costs.</h2>
-        {costRows.map((r,i)=>(
-          <div className="cost" key={i}><div><div className="cl">{r.label}</div><div className="cs">{r.sub}</div></div><div className="cv">{ppFmt$(r.amt)}</div></div>
-        ))}
-        <div className="cost"><div><div className="cl">Walkthrough video, Soft Launch Club, our own channels</div><div className="cs">Where most of our apartments actually sell. We do not charge for it.</div></div><div className="cv">No charge</div></div>
-        <div className="total"><div><div className="tl">Total marketing</div><div className="ts">{m.twostage?"Only if we reach stage two.":"Payable on the campaign launch."}</div></div><div className="tv">{ppFmt$(schedTotal)||"$0"}</div></div>
-        <p className="fn">Internet and digital is priced by suburb, so it moves. Everything else is fixed. All figures include GST.</p>
-        <h2 style={{marginTop:34}}>Our fee.</h2>
-        <div className="feebox"><div className="lbl">{feeLbl}</div><div className="fv">{feeStr}</div><p style={{margin:0,fontSize:15}}>Payable on settlement, out of the proceeds. Nothing if it does not sell.</p></div>
-      </div></div>
-
-      {/* 8, team */}
-      <div className="sec blue"><div className="col">
-        <h2>Who you&rsquo;re<br/>dealing with.</h2>
-        {team.map((t,i)=>(
-          <div className="member" key={i}><div className="face">{t.img?<img src={t.img} alt=""/>:t.k}</div><div><h3>{t.nm}</h3><div className="role">{t.role}</div><p>{t.bio}</p></div></div>
-        ))}
-        <div className="call"><span className="cn">Call Luke</span><span>0437 720 806</span></div>
-        <div className="call"><span className="cn">Call Sam</span><span>0457 319 652</span></div>
-        <div className="links">
-          <div className="lbl" style={{padding:"4px 0 6px"}}>See it for yourself</div>
-          <div className="lk"><span>See the walkthroughs</span><span className="lu">instagram.com/lukesaville_</span></div>
-          <div className="lk"><span>170+ verified reviews</span><span className="lu">realestate.com.au</span></div>
-          <div className="lk"><span>A Current Affair, agents turning to TikTok</span><span className="lu">9now.nine.com.au</span></div>
-          <div className="lk"><span>AFR, TikTok video sells a $523,000 unit</span><span className="lu">afr.com</span></div>
-          <div className="lk"><span>news.com.au, 16 bidders after a TikTok video</span><span className="lu">news.com.au</span></div>
+      <section className="next"><div className="in">
+        <h2>Happy To Go Ahead?</h2>
+        <div>
+          <div className="step"><span className="sn">1</span><span>Tap accept. {lead.nm} is told straight away.</span></div>
+          <div className="step"><span className="sn">2</span><span>{lead.nm} sends the sale authority for you to sign online.</span></div>
+          <div className="step"><span className="sn">3</span><span>We book the walkthrough video and photos, and get started.</span></div>
         </div>
-        <div className="foot"><img className="wmbig" src={WM} alt="Savvi"/><div style={{textAlign:"right"}}>getsavvi.com.au<br/>@savvi.apartments</div></div>
-      </div></div>
+        {acts}
+        <button className="lnk" onClick={onPdf}>Save this proposal as a PDF</button>
+        <div className="foot"><img className="wmbig" src={WM} alt=""/><span className="lbl">getsavvi.com.au<br/>@savvi.apartments</span></div>
+      </div></section>
 
-      {/* floating actions */}
-      {d.staffBar?<div className="staffbar">Staff preview. This look is not counted.</div>:null}
-      <div className="fab">{d.fabNote?<div className="fabnote">{d.fabNote}</div>:null}<button className={"accept"+(d.accepted?" done":"")} disabled={!!d.accepted||!!d.accepting} onClick={onAccept}>{d.accepted?"Accepted ✓":d.accepting?"Sending…":"Accept this proposal"}</button><button className="pdf" onClick={onPdf}>Save as PDF</button></div>
+      <div className={"bar"+(barOn?" on":"")} {...(barOn?{}:{inert:""})}>
+        {d.fabNote?<div className="bn" role="status">{d.fabNote}</div>:null}
+        <div className="bi">{acceptBtn}<a className="btn" href={tel(lead.tel)}>Call {lead.nm}</a></div>
+      </div>
     </div>
   );
 }
@@ -12143,7 +12232,7 @@ const PP_SAMPLE={
 const PP_LINK_FONTS={"--font-display":"'PP Editorial New',Georgia,'Times New Roman',serif","--font-sans":"'Neue Haas Unica Pro','Helvetica Neue',Helvetica,Arial,sans-serif"};
 /* index.html pins the page to a fixed, phone-width frame for the app. The owner's page is a normal
    scrolling document (so it reads full width and prints whole), so it lifts that while it is showing. */
-const PP_PUBLIC_CSS="html,body{height:auto!important;background:#FFF4D5!important}body{overflow:visible!important;position:static!important;inset:auto!important}#root{height:auto!important;max-width:none!important;overflow:visible!important;box-shadow:none!important;background:#FFF4D5!important}";
+const PP_PUBLIC_CSS="html,body{height:auto!important;background:#fff!important}body{overflow:visible!important;position:static!important;inset:auto!important}#root{height:auto!important;max-width:none!important;overflow:visible!important;box-shadow:none!important;background:#fff!important}";
 function ppLinkId(){ try{ const v=new URLSearchParams(window.location.search).get("p")||""; return /^[A-Za-z0-9]{16,40}$/.test(v)?v:""; }catch(e){ return ""; } }
 async function ppPublicCall(action, params){
   for(let i=0;i<2;i++){
@@ -12183,7 +12272,7 @@ function PublicProposal({ pid }){
     });
   };
   const shell=(children)=>(
-    <div style={{...PP_LINK_FONTS,minHeight:"100vh",background:"#FFF4D5",color:"#311E10",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:14,padding:"32px 24px",textAlign:"center",fontFamily:"var(--font-sans)"}}>
+    <div style={{...PP_LINK_FONTS,minHeight:"100vh",background:"#8AACE3",color:"#311E10",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:14,padding:"32px 24px",textAlign:"center",fontFamily:"var(--font-sans)"}}>
       <style>{PP_PUBLIC_CSS}</style>
       <img src="/savvi-wordmark.png" alt="Savvi" style={{width:120,height:"auto"}}/>{children}
     </div>);
@@ -12250,24 +12339,88 @@ function composeOutlook(to, subject, body){
 /* An accepted proposal becomes an authority draft. Everything the proposal already holds is carried across
    (property, owners and their contact details, price, fee, method, advertising campaign), so the agent only
    checks it and sends it for signing. The proposal page shows first names only; the authority needs full
-   legal names, so the names typed for that purpose are used when there, else the first names to complete. */
+   legal names, so a surname held on the proposal is used, and the Chase list fills what is missing. An
+   auction authority takes its auction day from the proposal's calendar when that went out with dates. */
+/* ── Owners on a proposal (v230) ──
+   One row per owner: first name, surname when known, mobile, email. The owner's page shows first names
+   only. Surnames and each owner's own contact details ride along for the authority, which is the first
+   point full legal names are needed. */
+const ppBlankOwner=()=>({first:"",last:"",mobile:"",email:""});
+function ppOwnerNames(owners){ const f=(owners||[]).map(o=>String((o&&o.first)||"").trim()).filter(Boolean); return f.length<2?(f[0]||""):f.slice(0,-1).join(", ")+" & "+f[f.length-1]; }
+function ppOwnerFull(o){ o=o||{}; return String(o.legal||"").trim()||[o.first,o.last].map(x=>String(x||"").trim()).filter(Boolean).join(" "); }
+function ppSplitNames(v){ return String(v||"").replace(/\n/g,",").split(/\s*(?:&|,|\/|\band\b)\s*/i).map(x=>x.trim()).filter(Boolean); }
+/* Rows from whatever is to hand: a list of owners, or the older single fields (names in one box, one
+   mobile, one email, legal names in another box), so proposals saved before v230 still open. */
+function ppOwnersFrom(src){
+  const s=src||{}, str=v=>v==null?"":String(v).trim();
+  if(Array.isArray(s.owners)&&s.owners.length){
+    const rows=s.owners.slice(0,4).map(o=>{ o=o||{}; let first=str(o.first), last=str(o.last);
+      if(!first&&str(o.name)){ const p=str(o.name).split(/\s+/); first=p[0]; last=last||p.slice(1).join(" "); }
+      const r={ first, last, mobile:str(o.mobile), email:str(o.email) }; if(str(o.legal)) r.legal=str(o.legal); return r; }).filter(r=>r.first||r.last||r.mobile||r.email);
+    if(rows.length) return rows;
+  }
+  const firsts=ppSplitNames(s.vendorNames);
+  const legal=Array.isArray(s.legalNames)?s.legalNames.map(str).filter(Boolean):ppSplitNames(s.legalNames);
+  const n=Math.min(4,Math.max(firsts.length,legal.length,1));
+  return Array.from({length:n},(_,i)=>{ const fp=str(firsts[i]).split(/\s+/).filter(Boolean), lp=str(legal[i]).split(/\s+/).filter(Boolean);
+    const r={ first:fp[0]||lp[0]||"", last:fp.length>1?fp.slice(1).join(" "):(lp.length>1?lp[lp.length-1]:""), mobile:i===0?str(s.toMobile):"", email:i===0?str(s.toEmail):"" };
+    /* a legal name with a middle name, or one that starts differently from the everyday first name (Kate, Katherine), is kept whole for the authority */
+    if(lp.length>1&&lp.join(" ").toLowerCase()!==(r.first+" "+r.last).toLowerCase()) r.legal=lp.join(" ");
+    return r; });
+}
+/* One address, two spellings: "2/178 Auburn Road, Hawthorn VIC 3122" and "2/178 Auburn Rd" are the same place. */
+const PP_ST={road:"rd",street:"st",avenue:"av",ave:"av",grove:"gr",gve:"gr",parade:"pde",crescent:"cr",cres:"cr",court:"ct",place:"pl",drive:"dr",lane:"la",ln:"la",terrace:"tce",highway:"hwy",boulevard:"bvd",blvd:"bvd",close:"cl",square:"sq",esplanade:"esp"};
+function ppAddrKey(a){ const s=String(a||"").toLowerCase().split(",")[0].replace(/\b(unit|apartment|apt|flat)\s+/g,"").replace(/\s*\/\s*/g,"/").replace(/[^a-z0-9/ ]/g," ").trim().split(/\s+/).map(w=>PP_ST[w]||w).join(" "); return /\d/.test(s)?s:""; }
+/* Fill the gaps in an authority draft from the Chase record for the same address: a surname where the
+   proposal held a first name only, and a mobile or email the proposal did not have. Chase surnames come
+   from the weekly title lookup. Nothing the agent typed is replaced, and nothing is written back. */
+function ppChaseFill(draft, appraisals){
+  const none={ draft, filled:0 };
+  const key=ppAddrKey(draft&&draft.propertyAddr); if(!key||!Array.isArray(appraisals)) return none;
+  const hit=appraisals.find(a=>{ const k=ppAddrKey(a&&a.address); return !!k&&(k===key||k.indexOf(key+" ")===0||key.indexOf(k+" ")===0); });
+  if(!hit) return none;
+  const groups=[];   /* one entry per first name the Chase record holds */
+  const add=(name,mobile,email)=>{ name=chdName(name); const f=chdFirst(name).toLowerCase(); if(!f) return;
+    let g=groups.find(x=>x.f===f); if(!g){ g={ f, full:name, mobile:"", email:"" }; groups.push(g); }
+    if(name.indexOf(" ")>0&&(g.full.indexOf(" ")<0||name.length>g.full.length)) g.full=name;
+    if(!g.mobile&&String(mobile||"").trim()) g.mobile=String(mobile).trim();
+    if(!g.email&&String(email||"").trim()) g.email=String(email).trim(); };
+  (hit.owners||[]).forEach(n=>add(n,"",""));
+  (hit.contacts||[]).forEach(c=>{ if(c) add(c.name,c.mobile,c.email); });
+  if(!groups.length) return none;
+  let filled=0; const cur=(draft.vendors||[]);
+  const anyName=cur.some(v=>String((v&&v.name)||"").trim());
+  let vendors;
+  if(!anyName){
+    /* the proposal named nobody: take the owners as the Chase record lists them */
+    vendors=groups.slice(0,4).map((g,i)=>{ const v=cur[i]||{}; filled++; return { name:g.full, mobile:String(v.mobile||"").trim()||g.mobile, email:String(v.email||"").trim()||g.email }; });
+  } else {
+    vendors=cur.map(v=>{ const n=String((v&&v.name)||"").trim(); const g=groups.find(x=>x.f===chdFirst(n).toLowerCase()); if(!g) return v;
+      const out={ ...v };
+      if(n.indexOf(" ")<0&&g.full.indexOf(" ")>0){ out.name=g.full; filled++; }
+      if(!String(v.mobile||"").trim()&&g.mobile){ out.mobile=g.mobile; filled++; }
+      if(!String(v.email||"").trim()&&g.email){ out.email=g.email; filled++; }
+      return out; });
+  }
+  return filled?{ draft:{ ...draft, vendors, note:"Surnames and contact details missing from the proposal were filled in from the Chase list. Check each name against the title." }, filled }:none;
+}
 function ppAuthorityLinkId(){ try{ const v=new URLSearchParams(window.location.search).get("authority")||""; return /^[A-Za-z0-9]{16,40}$/.test(v)?v:""; }catch(e){ return ""; } }
 function ppAuthorityDraft(pid, g){
   const b=(g&&g.builder)||{}, d=(g&&g.data)||{}, to=(g&&g.row&&g.row.to)||{};
   const has=(v)=>String(v==null?"":v).replace(/[^0-9]/g,"").length>0;
-  const split=(v)=>String(v||"").split(/\s*(?:&|,|\/|\band\b)\s*/i).map(x=>x.trim()).filter(Boolean);
-  const legal=split(String(b.legalNames||"").replace(/\n/g,","));
-  const names=(legal.length?legal:split(b.vendorNames||d.vendorNames)).slice(0,4);
-  const vendors=(names.length?names:[""]).map((n,i)=>({ name:n, mobile:i===0?String(b.toMobile||to.mobile||""):"", email:i===0?String(b.toEmail||to.email||""):"" }));
+  /* every owner keeps their own mobile and email; proposals saved before v230 held one of each, for the first owner */
+  const rows=ppOwnersFrom({ owners:b.owners, vendorNames:b.vendorNames||d.vendorNames, legalNames:b.legalNames, toMobile:b.toMobile||to.mobile, toEmail:b.toEmail||to.email });
+  const vendors=rows.map(o=>({ name:ppOwnerFull(o), mobile:o.mobile||"", email:o.email||"" }));
+  const names=vendors.map(v=>v.name).filter(Boolean);
   const m=PROP_METHODS.find(x=>x.id===b.method)||PROP_METHODS[0];
   const range=b.priceMode==="range"&&has(b.pFrom)&&has(b.pTo);
   const one=b.priceMode==="range"?(b.pFrom||b.pTo):(b.single||b.pFrom);
   const fixed=b.commType==="fixed"&&has(b.commFixed);
   const addr=String(b.addr||[d.address,d.suburb].filter(Boolean).join(", ")||"");
   return { id:"p"+pid, savedAt:Date.now(), label:addr||names[0]||"Accepted proposal", stage:"details", vendors, vendorAddr:"", propertyAddr:addr, sameAddr:false,
-    priceMode:range?"range":"single", priceFrom:String(range?b.pFrom:(one||"")), priceTo:range?String(b.pTo):"", vendorPrice:"", settlement:"30 / 60", settleCustom:false, period:"90", possession:"vacant",
+    priceMode:range?"range":"single", priceFrom:String(range?b.pFrom:(one||"")), priceTo:range?String(b.pTo):"", vendorPrice:"", settlement:"30 / 60", settleCustom:false, period:m.final==="auction"?"30":"90", possession:"vacant",
     commission:fixed?"2.75":String(b.commPct||"2"), commissionType:fixed?"fixed":"percent", fixedCommission:fixed?String(b.commFixed):"", advocate:false, advocateName:"", advocateAddress:"",
-    campaign:SCHED_CAMPAIGNS.some(c=>c.id===b.campaign&&!c.custom)?b.campaign:"hidc", sched:null, itemised:false, authType:m.final==="auction"?"auction":"sale", auctionDate:"", auctionTime:"", reserve:"",
+    campaign:SCHED_CAMPAIGNS.some(c=>c.id===b.campaign&&!c.custom)?b.campaign:"hidc", sched:null, itemised:false, authType:m.final==="auction"?"auction":"sale", auctionDate:ppAuctionISO(m.id,b.useDates?b.startDate:""), auctionTime:"", reserve:"",
     vendorType:"individual", entityName:"", entityAcn:"", deceasedName:"" };
 }
 const ppOpenAuthority=(pid)=>{ try{ window.dispatchEvent(new CustomEvent("savvi-open-authority",{detail:{pid}})); }catch(e){} };
@@ -12360,7 +12513,11 @@ function ProposalShare({ link, data, toMobile, toEmail, cover, setCover, agentFi
 
 function ProposalSheet({ open, onClose, agentName, seed }){
   const [addr,setAddr]=useState("2/178 Auburn Road, Hawthorn VIC 3122");
-  const [vendorNames,setVendorNames]=useState("Sarah & James");
+  const [owners,setOwners]=useState([{first:"Sarah",last:"",mobile:"",email:""},{first:"James",last:"",mobile:"",email:""}]);   /* one row per owner */
+  const vendorNames=ppOwnerNames(owners);   /* first names only: this is what the owner's page shows */
+  const toMobile=String((owners.find(o=>String(o.mobile||"").trim())||{}).mobile||"");
+  const toEmail=String((owners.find(o=>String(o.email||"").trim())||{}).email||"");
+  const setOwner=(i,k,v)=>setOwners(os=>os.map((o,j)=>{ if(j!==i) return o; const n={...o,[k]:v}; if(k==="first"||k==="last") delete n.legal; return n; }));
   const [beds,setBeds]=useState("3");
   const [baths,setBaths]=useState("1");
   const [car,setCar]=useState("1");
@@ -12384,9 +12541,6 @@ function ProposalSheet({ open, onClose, agentName, seed }){
   const [comps,setComps]=useState(PP_SAMPLE.comps.map(c=>({...c})));
   const [preview,setPreview]=useState(false);
   const [seeded,setSeeded]=useState(false);
-  const [toMobile,setToMobile]=useState("");
-  const [toEmail,setToEmail]=useState("");
-  const [legalNames,setLegalNames]=useState("");    /* full legal names, for the authority only: never on the owner's page */
   const [link,setLink]=useState(null);              /* {id,url,row,payload} once the owner's link exists */
   const [share,setShare]=useState(false);
   const [cover,setCover]=useState({subject:"",body:""});
@@ -12403,7 +12557,7 @@ function ProposalSheet({ open, onClose, agentName, seed }){
     const str=v=>v==null?"":String(v).trim();
     const money=v=>{ const n=Math.round(Number(String(v==null?"":v).replace(/[^0-9.]/g,""))||0); return n?n.toLocaleString("en-AU"):""; };
     const isDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(str(v));
-    setVendorNames(str(seed.vendorNames)); setAddr(str(seed.address));
+    setOwners(ppOwnersFrom({ owners:seed.owners, vendorNames:seed.vendorNames, legalNames:seed.ownerLegalNames, toMobile:seed.ownerMobile, toEmail:seed.ownerEmail })); setAddr(str(seed.address));
     setBeds(str(seed.beds)); setBaths(str(seed.baths)); setCar(str(seed.car)); setSqm(str(seed.sqm)); setFloorNote(str(seed.floorNote));
     setAgent(seed.agent==="sam"?"sam":"luke");
     if(seed.priceFrom&&seed.priceTo){ setPriceMode("range"); setPFrom(money(seed.priceFrom)); setPTo(money(seed.priceTo)); setSingle(""); }
@@ -12416,8 +12570,6 @@ function ProposalSheet({ open, onClose, agentName, seed }){
     else { setCommType("percent"); setCommFixed(""); setCommPct(str(seed.commissionPct)||feeForPrice(seed.priceFrom||seed.priceSingle||seed.priceTo)); }
     setCampaign(SCHED_CAMPAIGNS.some(c=>c.id===seed.campaign&&!c.custom)?seed.campaign:"hidc");
     setComps((Array.isArray(seed.comps)?seed.comps:[]).slice(0,8).map(c=>({ address:str(c&&c.address), beds:str(c&&c.beds), baths:str(c&&c.baths), car:str(c&&c.car), method:PP_COMP_METHODS.includes(c&&c.method)?c.method:"", month:str(c&&c.month), price:money(c&&c.price), closest:!!(c&&c.closest) })));
-    setToMobile(str(seed.ownerMobile)); setToEmail(str(seed.ownerEmail));
-    setLegalNames((Array.isArray(seed.ownerLegalNames)?seed.ownerLegalNames:[seed.ownerLegalNames]).map(str).map(x=>x.trim()).filter(Boolean).slice(0,4).join(", "));
     setSeedCover(str(seed.coverBody)?{subject:str(seed.coverSubject),body:str(seed.coverBody)}:null);
     setLink(null); setShare(false); setLinkErr(""); setCover({subject:"",body:""});
     setPreview(false); setSeeded(true);
@@ -12449,14 +12601,14 @@ function ProposalSheet({ open, onClose, agentName, seed }){
   const agentFirst=agent==="sam"?"Sam":"Luke";
   const refreshSent=()=>{ call("listProposals").then(r=>{ if(r&&r.ok&&Array.isArray(r.data)) setSent(r.data); }).catch(()=>{}); };
   useEffect(()=>{ if(open) refreshSent(); },[open,share]);
-  const builderState=()=>({ addr,vendorNames,beds,baths,car,sqm,floorNote,agent,priceMode,single,pFrom,pTo,notes,method,useDates,startDate,staging,stagingCost,commType,commPct,commFixed,campaign,comps,toMobile,toEmail,legalNames });
+  const builderState=()=>({ addr,vendorNames,beds,baths,car,sqm,floorNote,agent,priceMode,single,pFrom,pTo,notes,method,useDates,startDate,staging,stagingCost,commType,commPct,commFixed,campaign,comps,owners,toMobile,toEmail,legalNames:owners.map(ppOwnerFull).filter(x=>x.indexOf(" ")>0).join(", ") });
   function applyBuilder(b){
     if(!b||typeof b!=="object") return;
     const S=(k,f)=>{ if(b[k]!==undefined&&b[k]!==null) f(b[k]); };
-    S("addr",setAddr); S("vendorNames",setVendorNames); S("beds",setBeds); S("baths",setBaths); S("car",setCar); S("sqm",setSqm); S("floorNote",setFloorNote);
+    S("addr",setAddr); setOwners(ppOwnersFrom(b)); S("beds",setBeds); S("baths",setBaths); S("car",setCar); S("sqm",setSqm); S("floorNote",setFloorNote);
     S("agent",setAgent); S("priceMode",setPriceMode); S("single",setSingle); S("pFrom",setPFrom); S("pTo",setPTo); S("notes",setNotes); S("method",setMethod);
     S("useDates",setUseDates); S("startDate",setStartDate); S("staging",setStaging); S("stagingCost",setStagingCost); S("commType",setCommType); S("commPct",setCommPct); S("commFixed",setCommFixed);
-    S("campaign",setCampaign); if(Array.isArray(b.comps)) setComps(b.comps.map(c=>({...c}))); S("toMobile",setToMobile); S("toEmail",setToEmail); S("legalNames",setLegalNames);
+    S("campaign",setCampaign); if(Array.isArray(b.comps)) setComps(b.comps.map(c=>({...c})));
   }
   async function createLink(){
     if(linkBusy) return;
@@ -12537,14 +12689,19 @@ function ProposalSheet({ open, onClose, agentName, seed }){
           {sent.length>3&&!sentAll&&<button onClick={()=>setSentAll(true)} style={{border:"none",background:"transparent",color:BROWN,fontWeight:700,fontSize:12.5,cursor:"pointer",fontFamily:"inherit",padding:"2px 0 6px"}}>Show all {sent.length}</button>}
         </div>}
         <div style={{padding:"4px 16px 16px"}}>
-          <label className="fl">Vendor name(s)</label>
-          <input className="fi" value={vendorNames} onChange={e=>setVendorNames(e.target.value)} placeholder="e.g. Sarah & James" autoCapitalize="words" autoCorrect="off" autoComplete="off" spellCheck={false}/>
-          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginTop:10}}>
-            <div><label className="fl">Owner's mobile</label><input className="fi" inputMode="tel" value={toMobile} onChange={e=>setToMobile(e.target.value)} placeholder="For texting the link" autoComplete="off"/></div>
-            <div><label className="fl">Owner's email</label><input className="fi" inputMode="email" value={toEmail} onChange={e=>setToEmail(e.target.value)} placeholder="For the covering email" autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false}/></div>
-          </div>
-          <div style={{marginTop:10}}><label className="fl">Owners' full legal names</label><input className="fi" value={legalNames} onChange={e=>setLegalNames(e.target.value)} placeholder="As on title, separated by commas" autoComplete="off"/>
-            <div style={{fontSize:11.5,color:BROWN_L,marginTop:4,lineHeight:1.4}}>Only used to fill in the authority once the owner accepts. Never shown on the proposal.</div></div>
+          {owners.map((o,i)=>(
+            <div key={i} style={{borderTop:i?`1px solid ${LINEN}`:"none",paddingTop:i?10:0,marginTop:i?10:0}}>
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
+                <div><label className="fl">{owners.length>1?`Owner ${i+1} first name`:"Owner's first name"}</label><input className="fi" value={o.first} onChange={e=>setOwner(i,"first",e.target.value)} placeholder="e.g. Sarah" autoCapitalize="words" autoCorrect="off" autoComplete="off" spellCheck={false}/></div>
+                <div><label className="fl" style={{display:"flex",justifyContent:"space-between",gap:6}}><span>Surname</span>{owners.length>1?<button type="button" onClick={()=>setOwners(os=>os.filter((_,j)=>j!==i))} style={{background:"transparent",border:"none",padding:0,color:BROWN_L,cursor:"pointer",fontFamily:"inherit",fontSize:10,fontWeight:400,letterSpacing:0,textTransform:"none"}}>remove</button>:null}</label><input className="fi" value={o.last} onChange={e=>setOwner(i,"last",e.target.value)} placeholder="If you have it" autoCapitalize="words" autoCorrect="off" autoComplete="off" spellCheck={false}/></div>
+              </div>
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginTop:8}}>
+                <div><label className="fl">Mobile</label><input className="fi" inputMode="tel" value={o.mobile} onChange={e=>setOwner(i,"mobile",e.target.value)} placeholder="0412 345 678" autoComplete="off"/></div>
+                <div><label className="fl">Email</label><input className="fi" inputMode="email" value={o.email} onChange={e=>setOwner(i,"email",e.target.value)} placeholder="name@email.com" autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false}/></div>
+              </div>
+            </div>))}
+          {owners.length<4?<button type="button" onClick={()=>setOwners(os=>[...os,ppBlankOwner()])} style={{background:"transparent",border:"1px dashed #CDBFA6",borderRadius:9,width:"100%",padding:"9px",marginTop:10,color:BROWN_M,fontWeight:600,cursor:"pointer",fontFamily:"inherit",fontSize:12.5}}>+ Add another owner</button>:null}
+          <div style={{fontSize:11.5,color:BROWN_L,marginTop:6,lineHeight:1.4}}>The proposal shows first names only. Each owner's surname, mobile and email carry into the authority once it is accepted. The link goes to the first mobile and email listed.</div>
 
           <label className="fl" style={{marginTop:12}}>Property address</label>
           <AddressInput value={addr} onChange={setAddr} placeholder="e.g. 2/178 Auburn Road, Hawthorn"/>
@@ -12875,7 +13032,9 @@ function AppMain(){
     setAuthorityMsg("Opening the authority…");
     let g=null; try{ g=await call("getProposal",{id:pid}); }catch(e){ g=null; }
     if(!g||!g.ok||!g.row){ setAuthorityMsg(g&&g.error==="not_found"?"That proposal is no longer on file, so its authority could not be filled in.":"Could not open the authority just now. Try again from the proposal."); setTimeout(()=>setAuthorityMsg(""),6000); return; }
-    setAuthorityMsg(""); setAuthoritySeed({...ppAuthorityDraft(pid,g), _t:Date.now()}); setShowProposal(false); setShowAuthority(true);
+    let draft=ppAuthorityDraft(pid,g);
+    try{ const ap=await Promise.race([call("getAppraisals"),new Promise(res=>setTimeout(()=>res(null),4000))]); if(ap&&ap.ok&&Array.isArray(ap.data)) draft=ppChaseFill(draft,ap.data).draft; }catch(e){}
+    setAuthorityMsg(""); setAuthoritySeed({...draft, _t:Date.now()}); setShowProposal(false); setShowAuthority(true);
   },[]);
   useEffect(()=>{ const on=(e)=>{ const pid=e&&e.detail&&e.detail.pid; if(pid) openAuthorityFromProposal(pid); }; window.addEventListener("savvi-open-authority",on); return ()=>window.removeEventListener("savvi-open-authority",on); },[openAuthorityFromProposal]);
   /* the link in the "proposal accepted" email. It waits for sign-in, then opens the authority and tidies the address bar. */
