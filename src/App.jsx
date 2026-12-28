@@ -11,7 +11,7 @@ import "@fontsource-variable/inter";   // the chat's typeface, served from the a
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v233-details-in";
+const BUILD = "v234-owner-steps";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -11797,7 +11797,7 @@ const PP_CSS=`
 .pp .in{max-width:720px;margin:0 auto;padding:72px 24px;display:flex;flex-direction:column;gap:24px}
 .pp .rule{max-width:720px;margin:0 auto;padding:0 24px}
 .pp .rule i{display:block;border-top:1px solid var(--brown)}
-.pp .lbl{font-size:11px;line-height:1.2;letter-spacing:.08em;text-transform:uppercase}
+.pp .lbl{font-size:12px;line-height:1.25;letter-spacing:.08em;text-transform:uppercase}
 .pp .mut{color:var(--mut)}
 .pp .cap{font-size:13px;line-height:1.4}
 .pp .lead{font-size:17px;line-height:1.55}
@@ -11824,8 +11824,8 @@ const PP_CSS=`
 .pp .row .ar{font-size:18px}
 .pp .btns,.pp .calls{display:flex;flex-wrap:wrap;gap:12px}
 .pp .btn{flex:1 1 220px;min-height:56px;display:flex;align-items:center;justify-content:center;border:1px solid var(--brown);border-radius:0;background:transparent;color:var(--brown);font-family:inherit;font-weight:500;font-size:17px;text-decoration:none;cursor:pointer;padding:0 18px;text-align:center}
-.pp .btn.go{background:var(--orange);border-color:var(--orange)}
-.pp .btn.go.done{background:var(--brown);border-color:var(--brown);color:var(--butter);cursor:default}
+.pp .btn.go{background:var(--brown);border-color:var(--brown);color:var(--butter)}
+.pp .btn.go.done{background:transparent;border-color:var(--brown);color:var(--brown);cursor:default}
 .pp .btn:disabled{opacity:1}
 .pp .note{font-size:17px;line-height:1.55}
 .pp .bigprice{font-family:var(--serif);font-size:clamp(38px,8.5vw,72px);line-height:.95;letter-spacing:-.01em}
@@ -11866,7 +11866,7 @@ const PP_CSS=`
 .pp .wk .day .dd{flex:0 0 36px}
 .pp .wk .day.dated .dd{flex-basis:78px}
 .pp .wk .day .dt{flex:1;min-width:0}
-.pp .dot{flex:0 0 10px;width:10px;height:10px;border-radius:9999px;background:var(--orange)}
+.pp .dot{flex:0 0 10px;width:10px;height:10px;border-radius:0;background:var(--orange)}
 .pp .dot.b{background:var(--sky)}
 .pp .kv{display:grid;grid-template-columns:104px minmax(0,1fr);gap:16px;padding:16px 0;border-top:1px solid var(--hair)}
 .pp .line{display:flex;justify-content:space-between;gap:16px;padding:14px 0;border-top:1px solid var(--hair)}
@@ -11881,7 +11881,7 @@ const PP_CSS=`
 .pp .member{display:grid;grid-template-columns:88px minmax(0,1fr);gap:20px;padding:20px 0;border-top:1px solid var(--hair)}
 .pp .member:first-child{border-top-color:var(--brown)}
 .pp .member:last-child{border-bottom:1px solid var(--hair)}
-.pp .member .face{width:88px;height:88px;border-radius:12px;background:#f4f2f0;display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:34px;color:var(--mut);overflow:hidden}
+.pp .member .face{width:88px;height:88px;border-radius:12px;background:var(--butter);display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:34px;color:var(--brown);overflow:hidden}
 .pp .member .face img{width:100%;height:100%;object-fit:cover}
 .pp .member .who{display:flex;flex-direction:column;gap:6px}
 .pp .next{background:var(--brown);color:var(--butter)}
@@ -11890,8 +11890,8 @@ const PP_CSS=`
 .pp .step:last-child{border-bottom:1px solid var(--butter)}
 .pp .step .sn{font-family:var(--serif);font-size:28px;line-height:1}
 .pp .next .btn{border-color:var(--butter);color:var(--butter)}
-.pp .next .btn.go{background:var(--orange);border-color:var(--orange);color:var(--brown)}
-.pp .next .btn.go.done{background:var(--butter);border-color:var(--butter);color:var(--brown)}
+.pp .next .btn.go{background:var(--butter);border-color:var(--butter);color:var(--brown)}
+.pp .next .btn.go.done{background:transparent;border-color:var(--butter);color:var(--butter)}
 .pp .lnk{background:transparent;border:0;padding:0;font-family:inherit;font-weight:500;font-size:15px;color:inherit;text-decoration:underline;cursor:pointer;align-self:flex-start;min-height:44px}
 .pp .foot{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding-top:40px}
 .pp .foot .wmbig{width:180px;max-width:55%;height:auto;display:block}
@@ -11903,7 +11903,8 @@ const PP_CSS=`
 .pp .bar .btn.go{flex:1.6 1 0}
 .pp .bar .bn{max-width:720px;margin:0 auto 8px;font-size:13px;line-height:1.4}
 .pp .staffbar{position:sticky;top:0;z-index:11;background:var(--brown);color:var(--butter);font-size:13px;text-align:center;padding:7px 12px}
-.pp :focus-visible{outline:2px solid #1d4fd8;outline-offset:2px}
+.pp :focus-visible{outline:2px solid var(--brown);outline-offset:2px}
+.pp .next :focus-visible{outline-color:var(--butter)}
 @media (prefers-reduced-motion:reduce){.pp .pm,.pp .bar{transition:none}}
 @media print{.pp .bar,.pp .staffbar,.pp .btns,.pp .lnk,.pp .stk{display:none}.pp .swipe{flex-wrap:wrap;overflow:visible}.pp .story{flex:1 1 30%}.pp .in{padding:36px 24px}}
 `;
@@ -11964,6 +11965,7 @@ function ppAuctionISO(methodId, startDate){
   dt.setDate(dt.getDate()-((dt.getDay()+6)%7)+(hit.day-1));
   return localISO(dt);
 }
+const PP_TEL={ luke:"0437 720 806", sam:"0457 319 652" };
 function ProposalView({ d }){
   d=d||{};
   const m=PROP_METHODS.find(x=>x.id===d.method)||PROP_METHODS[0];
@@ -12003,7 +12005,7 @@ function ProposalView({ d }){
   const aucDay=final==="auction"?weeks.reduce((a,w)=>a||w.days.find(x=>x.key==="circleB"),null):null;
   const heroPara=d.heroPara||("A considered guide for "+(d.suburb||"the suburb")+", built off recent comparable sales. If you want to test higher, we launch above it and let the buyer feedback tell us where it sits.");
   const sam=String(d.agent||"")==="sam";
-  const lead=sam?{nm:"Sam",tel:"0457 319 652"}:{nm:"Luke",tel:"0437 720 806"};
+  const lead=sam?{nm:"Sam",tel:PP_TEL.sam}:{nm:"Luke",tel:PP_TEL.luke};
   const tel=n=>"tel:"+String(n).replace(/\s/g,"");
   const team=[
     {k:"L",img:"/team/luke.jpg",nm:"Luke",role:"Director",bio:"Runs the campaign end to end. Every serious buyer deals with him directly, he negotiates and he auctions, and he is the one calling you with updates. Fifteen years on apartments, still lives in one, and will give you the honest number rather than the one that wins the listing."},
@@ -12251,13 +12253,16 @@ const PPD_CSS=`
 .pp .own{border-top:1px solid var(--brown);padding-top:24px;display:flex;flex-direction:column;gap:18px}
 .pp .own .hd{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .pp .fld{display:flex;flex-direction:column;gap:6px}
-.pp .fld label,.pp .fld .q{font-size:15px;line-height:1.35}
+.pp .fld label,.pp .fld .q{font-family:var(--sans);font-size:15px;line-height:1.35}
 .pp .fld input{font:inherit;font-size:17px;min-height:52px;border:1px solid var(--brown);border-radius:0;padding:0 14px;background:#fff;color:var(--brown);width:100%;-webkit-appearance:none;appearance:none}
-.pp .fld input:focus-visible,.pp .seg button:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
 .pp .seg{display:flex;flex-wrap:wrap;gap:8px}
 .pp .seg button{flex:1 1 150px;min-height:48px;border:1px solid var(--brown);border-radius:0;background:#fff;color:var(--brown);font:inherit;font-size:15px;cursor:pointer;padding:0 12px}
 .pp .seg button[aria-pressed=true]{background:var(--brown);color:var(--butter)}
-.pp .probs{border-left:3px solid var(--orange);padding:2px 0 2px 14px;display:flex;flex-direction:column;gap:4px;font-size:15px;line-height:1.45}
+.pp .probs,.pp .fld .err{border-left:3px solid var(--orange);padding:2px 0 2px 12px;font-size:15px;line-height:1.45}
+.pp .probs{display:flex;flex-direction:column;gap:4px}
+.pp .fld.bad input,.pp .fld.bad .seg button{border:2px solid var(--orange)}
+.pp .fld.bad .seg button[aria-pressed=true]{border-color:var(--brown)}
+.pp .seg:focus{outline:none}
 .pp .staffbar .sbl{background:none;border:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer;padding:0 0 0 8px}
 `;
 function PpDetails({ pid, info, names, address, agentFirst, staff, showBar, startDone, onBack, onSaved }){
@@ -12266,28 +12271,42 @@ function PpDetails({ pid, info, names, address, agentFirst, staff, showBar, star
   const [rows,setRows]=useState(()=>{ const os=(info&&Array.isArray(info.owners)?info.owners:[]).slice(0,4);
     if(!os.length) return [blank({})];
     return os.map((o,i)=>{ const n=(o&&o.need)||{}; return blank({ i, added:false, first:String((o&&o.first)||""), need:{ legal:n.legal!==false, mobile:n.mobile!==false, email:n.email!==false }, where:i===0?"":"same" }); }); });
-  const [busy,setBusy]=useState(false); const [probs,setProbs]=useState([]); const [done,setDone]=useState(!!startDone);
-  const set=(n,k,v)=>setRows(rs=>rs.map((r,j)=>j===n?{ ...r, [k]:v }:r));
-  const add=()=>setRows(rs=>rs.length<4?[...rs,blank({ where:"same" })]:rs);
-  const rm=(n)=>setRows(rs=>rs.filter((_,j)=>j!==n));
+  const [busy,setBusy]=useState(false); const [probs,setProbs]=useState([]); const [errs,setErrs]=useState({}); const [done,setDone]=useState(!!startDone);
+  /* typing in a field clears that field's own "still needed" mark */
+  const set=(n,k,v)=>{ setRows(rs=>rs.map((r,j)=>j===n?{ ...r, [k]:v }:r));
+    setErrs(e=>{ const key=n+":"+k; if(!e[key]&&!(k==="where"&&e[n+":address"])) return e; const o={ ...e }; delete o[key]; if(k==="where") delete o[n+":address"]; return o; }); };
+  const add=()=>{ setErrs({}); setProbs([]); setRows(rs=>rs.length<4?[...rs,blank({ where:"same" })]:rs); };
+  const rm=(n)=>{ setErrs({}); setProbs([]); setRows(rs=>rs.filter((_,j)=>j!==n)); };
+  const bad=(n,k)=>!!errs[n+":"+k];
+  const errEl=(n,k,id)=>errs[n+":"+k]?<span className="err" id={id+"x"}>{errs[n+":"+k]}</span>:null;
   useEffect(()=>{ try{ window.scrollTo(0,0); }catch(e){} },[done]);
   const who=(r,n)=>String(r.first||"").trim()||("Owner "+(n+1));
   const first0=who(rows[0]||{},0);
   const check=()=>{ const out=[];
     rows.forEach((r,n)=>{ const w=who(r,n);
-      if(r.added&&!String(r.first).trim()) out.push("Owner "+(n+1)+": the first name they go by.");
-      if(r.need.legal&&String(r.legal).trim().split(/\s+/).filter(Boolean).length<2) out.push(w+": the full legal name, first and last, with any middle names.");
-      if(r.need.mobile&&String(r.mobile).replace(/\D/g,"").length<9) out.push(w+": a mobile number.");
-      if(r.need.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(r.email).trim())) out.push(w+": an email address.");
-      if(!r.where) out.push(w+": where "+w+" lives.");
-      else if(r.where==="other"&&String(r.address).trim().length<8) out.push(w+": the home address."); });
+      if(r.added&&!String(r.first).trim()) out.push([n,"first","Add the first name they go by."]);
+      if(r.need.legal&&String(r.legal).trim().split(/\s+/).filter(Boolean).length<2) out.push([n,"legal","Add the full legal name, first and last, with any middle names."]);
+      if(r.need.mobile&&String(r.mobile).replace(/\D/g,"").length<9) out.push([n,"mobile","Add a mobile number."]);
+      if(r.need.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(r.email).trim())) out.push([n,"email","Add an email address."]);
+      if(!r.where) out.push([n,"where","Choose where "+w+" lives."]);
+      else if(r.where==="other"&&String(r.address).trim().length<8) out.push([n,"address","Add the home address."]); });
     return out; };
-  const send=()=>{ if(busy) return; const p=check(); setProbs(p); if(p.length) return;
-    if(staff){ setDone(true); return; }
+  const FID={ first:"f", legal:"l", mobile:"m", email:"e", where:"w", address:"a" };
+  /* What is missing is marked on its own field, and the page goes to the first one. */
+  const lock=useRef(false);
+  const send=()=>{ if(busy||lock.current) return; const p=check();
+    if(p.length){ const e={}; p.forEach(x=>{ e[x[0]+":"+x[1]]=x[2]; }); setErrs(e);
+      setProbs([p.length===1?"One detail is still needed. It is marked above.":"A few details are still needed. They are marked above."]);
+      const fid="ppd"+p[0][0]+FID[p[0][1]];
+      setTimeout(()=>{ try{ const el=document.getElementById(fid); if(el){ el.scrollIntoView({ block:"center" }); el.focus({ preventScroll:true }); } }catch(err){} },40);
+      return; }
+    setErrs({}); setProbs([]);
+    lock.current=true;
+    if(staff){ setBusy(true); setTimeout(()=>{ lock.current=false; setBusy(false); setDone(true); },700); return; }   /* a look only: nothing is sent, it just reads as the real send does */
     setBusy(true);
     const owners=rows.map(r=>({ i:r.added?-1:r.i, first:String(r.first).trim(), legal:String(r.legal).trim(), mobile:String(r.mobile).trim(), email:String(r.email).trim(), where:r.where, address:r.where==="other"?String(r.address).trim():"" }));
     ppPublicCall("ownerDetailsPublic",{ pid, owners }).then(r=>{
-      setBusy(false);
+      lock.current=false; setBusy(false);
       if(r&&r.ok&&r.saved){ setDone(true); if(onSaved) onSaved(); return; }
       setProbs([(r&&r.error==="gone")?("This proposal has been withdrawn. Please call "+agent+"."):(r&&r.error==="too_many")?("These details have been changed a few times already. Please call "+agent+" with anything else."):"That did not go through. Please try again."]); }); };
   const WM="/savvi-wordmark.png";
@@ -12299,7 +12318,7 @@ function PpDetails({ pid, info, names, address, agentFirst, staff, showBar, star
         {top("Your details")}
         <div className="ttl"><span className="lbl">{address}</span><h1>All Done.</h1>
           <p className="lead">{agent} has what is needed to prepare your agreement and will send it to you to sign.</p></div>
-        <div className="btns"><button className="btn" onClick={onBack}>Back to your proposal</button></div>
+        <div className="btns"><button className="btn go" onClick={()=>onBack(true)}>Back to your proposal</button></div>
       </div></section>
     </div>);
   return (
@@ -12315,27 +12334,32 @@ function PpDetails({ pid, info, names, address, agentFirst, staff, showBar, star
           <div className="own" key={n}>
             <div className="hd"><span className="lbl">Owner {n+1}</span>{r.added&&rows.length>1?<button className="lnk" style={{margin:0}} onClick={()=>rm(n)}>Remove</button>:null}</div>
             {r.added
-              ?<div className="fld"><label htmlFor={id+"f"}>First name they go by</label><input id={id+"f"} type="text" autoComplete="off" value={r.first} onChange={e=>set(n,"first",e.target.value)}/></div>
+              ?<div className={"fld"+(bad(n,"first")?" bad":"")}><label htmlFor={id+"f"}>First name they go by</label><input id={id+"f"} type="text" autoComplete="off" aria-invalid={bad(n,"first")||undefined} aria-describedby={bad(n,"first")?id+"fx":undefined} value={r.first} onChange={e=>set(n,"first",e.target.value)}/>{errEl(n,"first",id+"f")}</div>
               :<h3>{w}.</h3>}
-            {r.need.legal?<div className="fld"><label htmlFor={id+"l"}>Full legal name</label>
-              <input id={id+"l"} type="text" autoComplete="off" autoCapitalize="words" placeholder="First, middle and last name" value={r.legal} onChange={e=>set(n,"legal",e.target.value)}/>
+            {r.need.legal?<div className={"fld"+(bad(n,"legal")?" bad":"")}><label htmlFor={id+"l"}>Full legal name</label>
+              <input id={id+"l"} type="text" autoComplete="off" autoCapitalize="words" placeholder="First, middle and last name" aria-invalid={bad(n,"legal")||undefined} aria-describedby={bad(n,"legal")?id+"lx":undefined} value={r.legal} onChange={e=>set(n,"legal",e.target.value)}/>
+              {errEl(n,"legal",id+"l")}
               <span className="cap mut">Exactly as on the title, with any middle names.{String(r.first).trim()?" Day to day we will still use "+String(r.first).trim()+".":""}</span></div>:null}
-            {r.need.mobile?<div className="fld"><label htmlFor={id+"m"}>Mobile</label><input id={id+"m"} type="tel" inputMode="tel" autoComplete="off" value={r.mobile} onChange={e=>set(n,"mobile",e.target.value)}/></div>:null}
-            {r.need.email?<div className="fld"><label htmlFor={id+"e"}>Email</label><input id={id+"e"} type="email" inputMode="email" autoComplete="off" autoCapitalize="none" value={r.email} onChange={e=>set(n,"email",e.target.value)}/>
+            {r.need.mobile?<div className={"fld"+(bad(n,"mobile")?" bad":"")}><label htmlFor={id+"m"}>Mobile</label><input id={id+"m"} type="tel" inputMode="tel" autoComplete="off" aria-invalid={bad(n,"mobile")||undefined} aria-describedby={bad(n,"mobile")?id+"mx":undefined} value={r.mobile} onChange={e=>set(n,"mobile",e.target.value)}/>{errEl(n,"mobile",id+"m")}</div>:null}
+            {r.need.email?<div className={"fld"+(bad(n,"email")?" bad":"")}><label htmlFor={id+"e"}>Email</label><input id={id+"e"} type="email" inputMode="email" autoComplete="off" autoCapitalize="none" aria-invalid={bad(n,"email")||undefined} aria-describedby={bad(n,"email")?id+"ex":undefined} value={r.email} onChange={e=>set(n,"email",e.target.value)}/>
+              {errEl(n,"email",id+"e")}
               <span className="cap mut">The agreement is sent here to sign.</span></div>:null}
-            <div className="fld"><span className="q">Where does {w} live?</span>
-              <div className="seg">
+            <div className={"fld"+(bad(n,"where")?" bad":"")}><span className="q" id={id+"q"}>Where does {w} live?</span>
+              <div className="seg" id={id+"w"} tabIndex={-1} role="group" aria-labelledby={id+"q"}>
                 {n>0?<button type="button" aria-pressed={r.where==="same"} onClick={()=>set(n,"where","same")}>Same as {first0}</button>:null}
                 <button type="button" aria-pressed={r.where==="property"} onClick={()=>set(n,"where","property")}>At this property</button>
                 <button type="button" aria-pressed={r.where==="other"} onClick={()=>set(n,"where","other")}>Somewhere else</button>
               </div>
-              {r.where==="other"?<input type="text" aria-label={"Home address for "+w} autoComplete="off" placeholder="Street address, suburb and postcode" value={r.address} onChange={e=>set(n,"address",e.target.value)}/>:null}
+              {errEl(n,"where",id+"w")}
             </div>
+            {r.where==="other"?<div className={"fld"+(bad(n,"address")?" bad":"")}><label htmlFor={id+"a"}>{w}'s home address</label>
+              <input id={id+"a"} type="text" autoComplete="off" placeholder="Street address, suburb and postcode" aria-invalid={bad(n,"address")||undefined} aria-describedby={bad(n,"address")?id+"ax":undefined} value={r.address} onChange={e=>set(n,"address",e.target.value)}/>
+              {errEl(n,"address",id+"a")}</div>:null}
           </div>); })}
         {rows.length<4?<button className="lnk" style={{alignSelf:"flex-start"}} onClick={add}>+ Add another owner</button>:null}
-        {probs.length?<div className="probs" role="alert"><b style={{fontWeight:500}}>Still needed</b>{probs.map((p,i)=><span key={i}>{p}</span>)}</div>:null}
+        {probs.length?<div className="probs" role="alert">{probs.map((p,i)=><span key={i}>{p}</span>)}</div>:null}
         <div className="btns"><button className="btn go" disabled={busy} onClick={send}>{busy?"Sending…":"Send my details"}</button></div>
-        <button className="lnk" style={{alignSelf:"flex-start"}} onClick={onBack}>Skip for now and go back to the proposal</button>
+        <button className="lnk" style={{alignSelf:"flex-start"}} onClick={()=>onBack(false)}>Skip for now and go back to the proposal</button>
       </div></section>
     </div>);
 }
@@ -12385,10 +12409,12 @@ function PublicProposal({ pid }){
   const [st,setSt]=useState({ phase:"loading" });
   const [acc,setAcc]=useState({ busy:false, note:"" });
   const [step,setStep]=useState("");   /* "details" while the owner is filling in what the agreement needs */
-  /* ?view=details, done or accepted opens that step directly, as a look only (nothing is sent or saved).
-     It works on a staff device and on a sample proposal, so each screen has a link of its own to review. */
-  const view=useMemo(()=>{ try{ const v=new URLSearchParams(window.location.search).get("view")||""; return /^(details|done|accepted)$/.test(v)?v:""; }catch(e){ return ""; } },[]);
-  const [pvOff,setPvOff]=useState(false);
+  /* ?view=accepted (came back before giving details), details, done or complete (details in) opens that
+     moment directly, as a look only (nothing is sent or saved). It works on a staff device and on a sample
+     proposal, so each screen has a link of its own to review. On a sample, the buttons then walk on through
+     the rest of the flow the way a real owner's would, still without sending anything. */
+  const view=useMemo(()=>{ try{ const v=new URLSearchParams(window.location.search).get("view")||""; return /^(details|done|accepted|complete)$/.test(v)?v:""; }catch(e){ return ""; } },[]);
+  const [pvNow,setPvNow]=useState(view);
   const staffDevice=useMemo(()=>{ try{ return !!(_storeGet("savvi_tok")||_storeGet("savvi_who")); }catch(e){ return false; } },[]);
   const load=useCallback(()=>{
     setSt({ phase:"loading" });
@@ -12402,11 +12428,14 @@ function PublicProposal({ pid }){
   },[pid,staffDevice]);
   useEffect(()=>{ load(); },[load]);
   useEffect(()=>{ try{ document.title="Your proposal · Savvi"; }catch(e){} },[]);
+  const accLock=useRef(false);
   const onAccept=()=>{
-    if(st.phase!=="ready"||st.accepted||acc.busy) return;
+    if(st.phase!=="ready"||st.accepted||acc.busy||accLock.current) return;
+    if(!st.staff&&/sample only/i.test(String((st.data&&st.data.address)||""))){ setPvNow("details"); try{ window.scrollTo(0,0); }catch(e){} return; }   /* a sample is never really accepted */
     if(st.staff){ setAcc({ busy:false, note:"Staff preview. Accept is switched off on a device that has signed in to the Savvi app." }); return; }
-    setAcc({ busy:true, note:"" });
+    accLock.current=true; setAcc({ busy:true, note:"" });
     ppPublicCall("acceptProposalPublic",{ pid }).then(r=>{
+      accLock.current=false;
       if(r&&r.ok&&r.accepted){ setSt(s=>({ ...s, accepted:true, details:r.details||s.details||null })); setAcc({ busy:false, note:"" }); if(r.details&&!r.details.done) setStep("details"); }
       else setAcc({ busy:false, note:(r&&r.error==="gone")?"This proposal has been withdrawn. Please call your agent.":"That did not go through. Please try again." });
     });
@@ -12416,14 +12445,18 @@ function PublicProposal({ pid }){
       <style>{PP_PUBLIC_CSS}</style>
       <img src="/savvi-wordmark.png" alt="Savvi" style={{width:120,height:"auto"}}/>{children}
     </div>);
-  const big={fontFamily:"var(--font-display)",fontSize:26,lineHeight:1.2};
+  const big={fontFamily:"var(--font-display)",fontSize:34,lineHeight:1.1,maxWidth:420};
   if(st.phase==="loading") return shell(<div style={{fontSize:15,opacity:.75}}>Opening your proposal…</div>);
-  if(st.phase==="gone") return shell(<><div style={big}>This link is no longer available</div><div style={{fontSize:15,opacity:.8,maxWidth:360}}>Please ask your Savvi agent for a new one.</div></>);
-  if(st.phase==="error") return shell(<><div style={big}>We could not open this just now</div><button onClick={load} style={{fontFamily:"inherit",fontWeight:700,fontSize:14,border:0,borderRadius:999,padding:"12px 20px",background:"#311E10",color:"#FFF4D5",cursor:"pointer"}}>Try again</button></>);
+  const callBtn={fontFamily:"inherit",fontWeight:500,fontSize:17,minHeight:56,minWidth:240,display:"flex",alignItems:"center",justifyContent:"center",border:"1px solid #311E10",borderRadius:0,padding:"0 22px",background:"#311E10",color:"#FFF4D5",cursor:"pointer",textDecoration:"none",marginTop:10};
+  if(st.phase==="gone") return shell(<><h1 style={{...big,margin:0,fontWeight:400}}>This Link Is No Longer Available.</h1><div style={{fontSize:17,lineHeight:1.5,maxWidth:360}}>Your agent can send you a new one. Call us and we will sort it out.</div><a href={"tel:"+PP_TEL.luke.replace(/\s/g,"")} style={callBtn}>Call Luke on {PP_TEL.luke}</a></>);
+  if(st.phase==="error") return shell(<><h1 style={{...big,margin:0,fontWeight:400}}>We Could Not Open This Just Now.</h1><button onClick={load} style={{...callBtn,marginTop:6}}>Try again</button></>);
   const agentFirst=String(st.agent||"").trim().split(/\s+/)[0];
-  const pv=(!pvOff&&(st.staff||/sample only/i.test(String(st.data.address||""))))?view:"";
+  const pv=(st.staff||/sample only/i.test(String(st.data.address||"")))?pvNow:"";
   const det=st.details||null, detOpen=!!(st.accepted&&det&&!det.done&&!st.staff&&!pv);
-  const note=pv==="accepted"?("Thank you. "+(agentFirst||"Your agent")+" has been told and has your details. The agreement will be sent to you to sign."):st.accepted?("Thank you. "+(agentFirst||"Your agent")+" has been told"+(detOpen?". One last step: add each owner's details for the agreement.":(det&&det.done)?" and has your details. The agreement will be sent to you to sign.":" and will be in touch about the next step.")):acc.note;
+  const told="Thank you. "+(agentFirst||"Your agent")+" has been told";
+  const isAcc=!!st.accepted||pv==="accepted"||pv==="complete";
+  const needDet=pv==="accepted"?true:pv==="complete"?false:detOpen, gotDet=pv==="complete"?true:pv==="accepted"?false:!!(det&&det.done);
+  const note=isAcc?(told+(needDet?". One last step: add each owner's details for the agreement.":gotDet?" and has your details. The agreement will be sent to you to sign.":" and will be in touch about the next step.")):acc.note;
   if(step==="details"||pv==="details"||pv==="done"){
     /* a staff preview before the server sends the list: every field shown, nothing sent */
     const info=det||{ owners:ppSplitNames(st.data.vendorNames).slice(0,4).map(first=>({ first, need:{ legal:true, mobile:true, email:true } })) };
@@ -12431,13 +12464,13 @@ function PublicProposal({ pid }){
       <div style={PP_LINK_FONTS}>
         <style>{PP_PUBLIC_CSS}</style>
         <PpDetails pid={pid} info={info} names={String(st.data.vendorNames||"").trim()} address={[st.data.address,st.data.suburb].filter(Boolean).join(", ")} agentFirst={agentFirst} staff={!!st.staff||!!pv} showBar={!!st.staff} startDone={pv==="done"}
-          onBack={()=>{ setStep(""); setPvOff(true); try{ window.scrollTo(0,0); }catch(e){} }} onSaved={()=>setSt(s=>({ ...s, details:{ ...(s.details||{}), done:true } }))}/>
+          onBack={(sent)=>{ setStep(""); if(pv) setPvNow(sent===true?"complete":"accepted"); try{ window.scrollTo(0,0); }catch(e){} }} onSaved={()=>setSt(s=>({ ...s, details:{ ...(s.details||{}), done:true } }))}/>
       </div>);
   }
   return (
     <div style={PP_LINK_FONTS}>
       <style>{PP_PUBLIC_CSS}{PPD_CSS}</style>
-      <ProposalView d={{ ...st.data, onAccept, accepted:st.accepted||pv==="accepted", accepting:acc.busy, fabNote:note, staffBar:st.staff, onDetails:detOpen?()=>setStep("details"):null, onStaffDetails:st.staff?()=>setStep("details"):null }}/>
+      <ProposalView d={{ ...st.data, onAccept, accepted:isAcc, accepting:acc.busy, fabNote:note, staffBar:st.staff, onDetails:pv==="accepted"?()=>setPvNow("details"):detOpen?()=>setStep("details"):null, onStaffDetails:st.staff?()=>setStep("details"):null }}/>
     </div>
   );
 }
