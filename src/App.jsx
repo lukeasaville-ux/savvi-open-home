@@ -14,7 +14,7 @@ import { dateFromDays, fmtContractDate, computeSettleDate, isoFromLoose, niceFro
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v236-derek-call-echo";
+const BUILD = "v237-derek-talk-over";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -8009,13 +8009,25 @@ const ASST_WORKLET=`class SvaCapture extends AudioWorkletProcessor{
 registerProcessor("sva-capture",SvaCapture);`;
 function asstVoiceCall(h){
   const AC=window.AudioContext||window.webkitAudioContext;
-  const c={ctx:null,out:null,stream:null,node:null,ws:null,url:null,ready:false,muted:false,ended:false,next:0,srcs:new Set(),talking:false,adone:true,carry:null,lastUser:"",opener:"",openT:null,rate:24000,quiet:0,skip:false};
+  const c={ctx:null,out:null,stream:null,node:null,ws:null,url:null,ready:false,muted:false,ended:false,next:0,srcs:new Set(),talking:false,adone:true,carry:null,lastUser:"",opener:"",openT:null,rate:24000,quiet:0,skip:false,way:"direct",gate:"hard",dest:null,el:null,plays:[],fell:0};
+  // What the line-keeper knows: the room's hum (nf), how loudly his own voice comes back through the microphone compared with what was played (er), and its tallies for the call report.
+  const D={nf:0.003,er:0,learn:0,run:0,openUntil:0,hold:0,k:2.5,ring:[],opens:0,confirmed:0,falses:0,barge:0,n:0,sm:0,sr:0,elp:0,av:-1,last:0};
   const now=()=>(typeof performance!=="undefined"&&performance.now)?performance.now():Date.now();
   // How long after his last sound the line stays on silence. A speaker (more so a wireless one) is still sounding after the audio clock says the piece is over.
   const tail=(done)=>{ let lat=0; try{ lat=((c.ctx&&(c.ctx.outputLatency||c.ctx.baseLatency))||0)*1000; }catch(e){} return (done?300:650)+Math.min(400,Math.max(0,lat)); };
   const phase=(p)=>{ if(!c.ended) h.onPhase(p); };
   // Called inside the tap that starts the call: a phone only lets sound begin from a tap.
-  c.prime=()=>{ c.ctx=new AC(); c.out=c.ctx.createGain(); c.out.connect(c.ctx.destination); try{ const p=c.ctx.resume(); if(p&&p.catch) p.catch(()=>{}); }catch(e){} };
+  c.prime=()=>{ c.ctx=new AC(); c.out=c.ctx.createGain(); c.out.connect(c.ctx.destination);
+    // A second way out for his voice, made ready inside the tap: through a media element. A phone's echo canceller is given what a media element plays, so the microphone can stay open while he talks.
+    try{ c.dest=c.ctx.createMediaStreamDestination(); const el=new Audio(); el.autoplay=true; el.playsInline=true; el.srcObject=c.dest.stream; c.el=el; const q=el.play(); if(q&&q.catch) q.catch(()=>{}); }catch(e){ c.dest=null; c.el=null; }
+    try{ const p=c.ctx.resume(); if(p&&p.catch) p.catch(()=>{}); }catch(e){} };
+  // The media element can be paused by the phone (a change of speaker, the microphone starting). Start it again; if it will not start, go back to the plain way out so he is never silent.
+  const wake=()=>{ if(c.way!=="element"||!c.el||!c.el.paused) return; D.elp++;
+    try{ const q=c.el.play(); if(q&&q.catch) q.catch(()=>{ if(c.way==="element"&&!c.ended){ c.fell=1; route("direct"); } }); }catch(e){ c.fell=1; route("direct"); } };
+  const route=(mode)=>{ const m=(mode==="element"&&c.dest&&c.el)?"element":"direct";
+    try{ c.out.disconnect(); }catch(e){}
+    c.out.connect(m==="element"?c.dest:c.ctx.destination); c.way=m; D.learn=0; D.er=0;      // a new way out means a new echo: learn it again
+    if(m==="element") wake(); else { try{ if(c.el){ c.el.pause(); c.el.srcObject=null; } }catch(e){} } };
   c.mic=async()=>{
     c.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
     if(c.ended){ c.stream.getTracks().forEach(t=>t.stop()); return; }
@@ -8027,24 +8039,49 @@ function asstVoiceCall(h){
     // The same while he is speaking: a phone's speaker feeds straight back into its microphone, and the speech service
     // took his own voice for the person cutting in, so he kept stopping and starting (Luke's phone, 29 Dec 2026).
     // The gate only ever follows sound that is actually queued, plus a short tail, so it cannot stay shut.
+    // Three settings, chosen by the server for the call: "hard" (never open while he speaks), "smart" (opens for a voice talking over him), "off" (always open).
     c.node.port.onmessage=(e)=>{ const ws=c.ws; if(!c.ready||c.ended||!ws||ws.readyState!==1) return;
-      const shut=c.muted||c.srcs.size>0||now()<c.quiet;
-      try{ ws.send(shut?new ArrayBuffer(e.data.byteLength):e.data); }catch(x){} };
+      const t=now(), playing=c.srcs.size>0||t<c.quiet; let open=!c.muted;
+      if(open&&c.gate!=="off") open=c.gate==="smart"?listenFor(e.data,playing,t):!playing;
+      try{ if(open===2){ D.ring.forEach(b=>ws.send(b)); D.ring.length=0; }          // the start of what they said, held back while it was being weighed
+        ws.send(open?e.data:new ArrayBuffer(e.data.byteLength)); }catch(x){} };
     const z=c.ctx.createGain(); z.gain.value=0; src.connect(c.node); c.node.connect(z); z.connect(c.ctx.destination);
   };
-  c.hush=()=>{ c.srcs.forEach(s=>{ try{ s.onended=null; s.stop(); }catch(e){} }); c.srcs.clear(); c.next=0; c.talking=false; c.carry=null; };
+  // How loud his voice is right now (the loudest piece in the last half second, to allow for the delay through the speaker).
+  const refNow=()=>{ const tc=c.ctx.currentTime; let r=0; for(let i=c.plays.length-1;i>=0;i--){ const p=c.plays[i]; if(p[1]<tc-0.5){ c.plays.splice(0,i+1); break; } if(p[0]<=tc+0.05&&p[2]>r) r=p[2]; } return r; };
+  // While he is speaking the line opens only for a voice that is clearly not his own coming back: louder than the room's hum and than his echo, for about a fifth of a second.
+  // Returns false (keep the line on silence), true (send), or 2 (send, with the half second held back first).
+  const listenFor=(buf,playing,t)=>{
+    const a=new Int16Array(buf); let q=0; for(let i=0;i<a.length;i+=2){ const v=a[i]/32768; q+=v*v; } const rms=Math.sqrt(q/(a.length/2));
+    if(!playing){ D.nf=rms<D.nf?(D.nf+rms)/2:Math.min(rms,D.nf*1.01+1e-6); D.run=0; D.ring.length=0; D.openUntil=0; return true; }
+    if(D.openUntil){ if(t<D.openUntil) return true; D.openUntil=0; D.falses++; D.hold=t+600; D.k=Math.min(4,D.k*1.15); if(D.last>0) D.er=Math.max(D.er,D.last*0.5); }      // nobody was there: that level was not a voice, so learn it and be a little harder to convince
+    const ref=refNow(), ratio=ref>0.01?rms/ref:-1;
+    D.ring.push(buf); if(D.ring.length>12) D.ring.shift();
+    if(ratio>=0){ D.n++; D.sm+=rms; D.sr+=ref; }
+    if(D.learn<25){ D.learn++; if(ratio>D.er) D.er=ratio; return false; }           // the first second of his voice on a call: learn how loudly it comes back
+    const thr=Math.max(D.nf*4,0.006,D.er*ref*D.k);
+    if(rms>thr){ if(t>=D.hold) D.run++; }                                        // a loud piece is never learned as his echo
+    else { D.run=Math.max(0,D.run-1);
+      if(ratio>=0&&rms<thr*0.5){ D.er=ratio>D.er?ratio:D.er*0.98+ratio*0.02; D.av=D.av<0?ratio:D.av*0.95+ratio*0.05; } }       // only a piece well under the bar is learned as his echo; one near the bar is left alone
+    if(D.run<4) return false;
+    D.run=0; D.opens++; D.openUntil=t+1500; D.ring.pop(); D.last=ratio>0?ratio:0; if(D.last&&D.av>0.1) D.er=Math.max(D.er,D.last*0.6);       // where his echo really is loud, the same level will not open the line again straight away
+    return 2;
+  };
+  c.hush=()=>{ c.srcs.forEach(s=>{ try{ s.onended=null; s.stop(); }catch(e){} }); c.srcs.clear(); c.next=0; c.talking=false; c.carry=null; c.plays.length=0; };
   // A tap cuts him off: his sound stops, the rest of that reply is dropped as it arrives, and the microphone opens again.
   c.interrupt=()=>{ if(c.ended||!c.ready) return; c.skip=!c.adone; c.hush(); c.quiet=now()+180; phase("listening"); };
   const play=(buf)=>{
     if(c.ended||!c.ctx||c.skip) return;
+    wake();
     let u8=new Uint8Array(buf);
     if(c.carry){ const j=new Uint8Array(c.carry.length+u8.length); j.set(c.carry); j.set(u8,c.carry.length); u8=j; c.carry=null; }
     if(u8.length%2){ c.carry=u8.slice(u8.length-1); u8=u8.subarray(0,u8.length-1); }
     const n=u8.length/2; if(!n) return;
     const dv=new DataView(u8.buffer,u8.byteOffset,u8.length), ab=c.ctx.createBuffer(1,n,c.rate), f=ab.getChannelData(0);
-    for(let i=0;i<n;i++) f[i]=dv.getInt16(i*2,true)/32768;
+    let q=0; for(let i=0;i<n;i++){ const v=dv.getInt16(i*2,true)/32768; f[i]=v; q+=v*v; }
     const s=c.ctx.createBufferSource(); s.buffer=ab; s.connect(c.out);
     const t=Math.max(c.ctx.currentTime+0.03,c.next); s.start(t); c.next=t+ab.duration; c.srcs.add(s); c.adone=false;
+    c.plays.push([t,t+ab.duration,Math.sqrt(q/n)]); if(c.plays.length>400) c.plays.shift();
     s.onended=()=>{ c.srcs.delete(s); if(!c.srcs.size){ c.quiet=now()+tail(c.adone); if(c.adone){ c.talking=false; phase("listening"); } } };
     if(!c.talking){ c.talking=true; phase("speaking"); }
   };
@@ -8052,6 +8089,7 @@ function asstVoiceCall(h){
     try{ c.ws.send(JSON.stringify({type:"InjectUserMessage",content:o})); phase("thinking"); }catch(e){} };
   c.connect=(setup)=>new Promise((res,rej)=>{
     c.rate=(setup.settings&&setup.settings.audio&&setup.settings.audio.output&&setup.settings.audio.output.sample_rate)||24000;
+    const app=setup.app||{}; c.gate=(app.gate==="smart"||app.gate==="off")?app.gate:"hard"; route(app.out==="element"?"element":"direct");
     const ws=new WebSocket(setup.ws,["bearer",setup.dgToken]); ws.binaryType="arraybuffer"; c.ws=ws;
     const to=setTimeout(()=>{ if(!c.ready){ rej(new Error("timeout")); try{ ws.close(); }catch(e){} } },12000);
     ws.onmessage=(e)=>{
@@ -8059,7 +8097,7 @@ function asstVoiceCall(h){
       let m; try{ m=JSON.parse(e.data); }catch(x){ return; }
       if(m.type==="Welcome") ws.send(JSON.stringify(setup.settings));
       else if(m.type==="SettingsApplied"){ c.ready=true; clearTimeout(to); phase("listening"); if(setup.opener){ c.opener=setup.opener; c.openT=setTimeout(sendOpener,7000); } res(); }
-      else if(m.type==="UserStartedSpeaking"){ c.skip=false; c.hush(); phase("listening"); }
+      else if(m.type==="UserStartedSpeaking"){ if(c.srcs.size>0) D.barge++; if(D.openUntil){ D.confirmed++; D.openUntil=0; D.k=Math.max(2.5,D.k/1.15); } c.skip=false; c.hush(); phase("listening"); }
       else if(m.type==="AgentThinking") phase("thinking");
       else if(m.type==="ConversationText"){
         if(m.role==="user"){ c.skip=false; c.opener=""; clearTimeout(c.openT); c.lastUser=m.content||""; h.onText("user",c.lastUser); phase("thinking"); }
@@ -8073,9 +8111,18 @@ function asstVoiceCall(h){
     ws.onclose=(e)=>{ clearTimeout(to); if(!c.ready) rej(new Error("closed "+e.code)); else if(!c.ended) h.onEnd("dropped",String(e.code)); };
   });
   c.setMuted=(m)=>{ c.muted=!!m; };
+  // Numbers about the line for the server's log, so a bad call can be understood afterwards: levels, tallies and settings only, never words.
+  c.report=()=>{ const dB=(x)=>x>0?Math.round(200*Math.log10(x))/10:-99, yn=(v)=>v===true?1:v===false?0:-1; let st={}, lat=0;
+    try{ st=c.stream.getAudioTracks()[0].getSettings()||{}; }catch(e){}
+    try{ lat=Math.round(((c.ctx.outputLatency||0)+(c.ctx.baseLatency||0))*1000); }catch(e){}
+    const os=(navigator.userAgent||"").match(/OS (\d+)_(\d+)/);
+    return {way:c.way,gate:c.gate,fell:c.fell,elp:D.elp,ec:yn(st.echoCancellation),ns:yn(st.noiseSuppression),agc:yn(st.autoGainControl),rate:c.ctx?c.ctx.sampleRate:0,lat,
+      nf:dB(D.nf),mic:dB(D.n?D.sm/D.n:0),ref:dB(D.n?D.sr/D.n:0),er:dB(D.er),av:dB(D.av),k:Math.round(D.k*10)/10,n:D.n,opens:D.opens,conf:D.confirmed,fals:D.falses,barge:D.barge,
+      ios:os?Number(os[1]+"."+os[2]):0,home:navigator.standalone===true?1:0}; };
   c.end=()=>{ if(c.ended) return; c.ended=true; clearTimeout(c.openT); c.hush();
     try{ if(c.node){ c.node.port.postMessage("stop"); c.node.port.onmessage=null; c.node.disconnect(); } }catch(e){}
     try{ c.stream&&c.stream.getTracks().forEach(t=>t.stop()); }catch(e){}
+    try{ if(c.el){ c.el.pause(); c.el.srcObject=null; } }catch(e){}
     try{ if(c.ws){ c.ws.onmessage=null; c.ws.onclose=null; c.ws.onerror=null; c.ws.close(1000); } }catch(e){}
     try{ const p=c.ctx&&c.ctx.close(); if(p&&p.catch) p.catch(()=>{}); }catch(e){}
     if(c.url){ try{ URL.revokeObjectURL(c.url); }catch(e){} } };
@@ -8308,11 +8355,12 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
     if(why) setNote(why);
     if(c.live){
       const secsOn=Math.max(1,Math.round((Date.now()-c.t0)/1000));
+      let diag=null; try{ diag=c.eng&&c.eng.report?c.eng.report():null; }catch(e){}       // read before the engine is shut
       try{ c.eng&&c.eng.end(); }catch(e){}
       try{ c.lock&&c.lock.release().catch(()=>{}); }catch(e){}
       if(c.ticket&&!false) (async()=>{
         try{ const j=await asstPost("/voice/sync",{ticket:c.ticket,heard:(c.eng&&c.eng.lastUser)||""}); if(j&&j.ok) mergeVoice(j.turns); }catch(e){}
-        try{ const j=await asstPost("/callend",{seconds:secsOn,count:c.turns,ticket:c.ticket}); if(j&&j.ok&&j.turn) setTurns(t=>[...(t||[]),j.turn]); }catch(e){}
+        try{ const j=await asstPost("/callend",{seconds:secsOn,count:c.turns,ticket:c.ticket,diag}); if(j&&j.ok&&j.turn) setTurns(t=>[...(t||[]),j.turn]); }catch(e){}
       })();
       return;
     }
@@ -8398,7 +8446,7 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
     try{ TTS.cancel(); const u=new window.SpeechSynthesisUtterance(" "); u.volume=0; TTS.speak(u); }catch(e){}   // done inside the tap so the phone will speak later without another one
     callListen();
   };
-  // ── The proper call: open microphone, natural voice. He does not listen while he is speaking (see the gate in asstVoiceCall); a tap cuts him off. ──
+  // ── The proper call: open microphone, natural voice. Talking over him cuts him off where the server asks for that (see the gate in asstVoiceCall); a tap always does. ──
   const startLive=async()=>{
     if(cref.current||busy.current) return;
     setMenu(false); setAskClear(false); setNote("");
@@ -8429,6 +8477,7 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
       if(!alive()){ eng.end(); return; }
       if(!st||!st.ok||!st.ticket){ endCall(st&&st.error==="unauthorized"?"auth":st&&st.error==="slow_down"?"slow":"voicedown"); return; }
       c.ticket=st.ticket; c.opener=st.opener||""; c.t0=Date.now(); setSecs(0);
+      { const g=st.app&&st.app.gate; setCall(s=>s&&{...s,gate:(g==="smart"||g==="off")?g:"hard"}); }
       try{ if(navigator.wakeLock) c.lock=await navigator.wakeLock.request("screen"); }catch(e){}     // a locked phone would cut the call
       if(!alive()){ try{ c.lock&&c.lock.release().catch(()=>{}); }catch(e){} return; }
       await eng.connect(st);
@@ -8599,7 +8648,7 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
       <button className="sva-live-tap" disabled={call.phase!=="speaking"} onClick={liveCut} aria-label={"Interrupt "+ASST_NAME}>
         <span className="sva-live-st" role="status">{call.phase==="connecting"?"Connecting":call.muted?"Muted":call.phase==="thinking"?"Thinking":call.phase==="speaking"?"Speaking":"Listening"}</span>
         <span className="sva-live-tx">{call.phase==="speaking"?sayTail(call.said):call.heard}</span>
-        <span className="sva-live-hint">{call.phase==="speaking"?"Tap here to cut in":""}</span>
+        <span className="sva-live-hint">{call.phase!=="speaking"?"":(call.gate&&call.gate!=="hard")?"Start talking to cut in":"Tap here to cut in"}</span>
       </button>
       <div className="sva-live-btns">
         <div><button className="sva-live-b chat" aria-label="Back to the chat" onClick={()=>liveMin(true)}>
