@@ -14,7 +14,7 @@ import { dateFromDays, fmtContractDate, computeSettleDate, isoFromLoose, niceFro
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v237-derek-talk-over";
+const BUILD = "v238-derek-call-memory";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -7952,9 +7952,10 @@ function AsstText({ text }){
     : <ol key={i}>{bl.items.map((x,j)=><li key={j}>{asstInline(x,i+"-"+j)}</li>)}</ol>)}</>;
 }
 
-async function asstPost(path, body){
+async function asstPost(path, body, last){
   _dropKeptReads();   /* Derek can change the CRM, so nothing read before this is reused after it */
-  const r=await fetch(ASST_BASE+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:SESSION_TOKEN,...(body||{})})});
+  // "last" marks a message sent as the app is being put away: the phone is asked to let it finish even though the page is going to sleep.
+  const r=await fetch(ASST_BASE+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:SESSION_TOKEN,...(body||{})}),...(last?{keepalive:true}:{})});
   let j=null; try{ j=await r.json(); }catch(e){}
   _dropKeptReads();
   return j||{ok:false,error:"http_"+r.status};
@@ -8262,10 +8263,13 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
   // The proper call needs only a microphone and sound, so it also runs in the iPhone home-screen app.
   const liveOk=srvVoice && typeof navigator!=="undefined" && !!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia) && !!(window.AudioContext||window.webkitAudioContext) && typeof window.AudioWorkletNode!=="undefined" && typeof window.WebSocket!=="undefined";
 
+  const autoRef=useRef(null), autoDone=useRef(new Set());
   const load=useCallback(async()=>{
     if(_ASST_DEMO){ setTurns(t=>t||_asstDemoTurns()); setSrvVoice(asstVoiceTest()); return; }
     try{ const j=await asstPost("/history",{});
-      if(j&&j.ok){ (j.turns||[]).forEach(t=>saved.current.add(t.id)); setTurns(j.turns||[]); setSrvVoice(!!j.voice||(!!j.voiceTest&&asstVoiceTest())); setNote(n=>n==="load"||n==="auth"?"":n); }
+      if(j&&j.ok){ (j.turns||[]).forEach(t=>saved.current.add(t.id)); setTurns(j.turns||[]);
+        // An exchange he finished after a call dropped has never been on this screen: its saves have not been made yet.
+        (j.turns||[]).forEach(t=>{ if(t.late&&Date.now()-(t.ts||0)<6*3600e3) (t.actions||[]).forEach(a=>autoRef.current&&autoRef.current(a,t.id)); }); setSrvVoice(!!j.voice||(!!j.voiceTest&&asstVoiceTest())); setNote(n=>n==="load"||n==="auth"?"":n); }
       else { setTurns(t=>t||[]); setNote(j&&j.error==="unauthorized"?"auth":"load"); }
     }catch(e){ setTurns(t=>t||[]); setNote("load"); }
   },[]);
@@ -8304,6 +8308,9 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
     setActs(m=>({...m,[a.id]:{status:st,params:p}}));
     report(turnId,a.id,st,a.mode==="confirm"?p:undefined);
   };
+  // A save made without a tap is made once only, however many times the same exchange is handed to this screen.
+  const autoRun=(a,turnId)=>{ if(!a||a.mode!=="auto"||a.status!=="pending"||autoDone.current.has(a.id)) return; autoDone.current.add(a.id); runAction(a,turnId); };
+  autoRef.current=autoRun;
   const cancelAction=(a,turnId)=>{ setActs(m=>({...m,[a.id]:{status:"dismissed",params:a.params}})); report(turnId,a.id,"dismissed"); };
 
   const send=async(preset,opts)=>{
@@ -8347,7 +8354,7 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
     const fresh=(list||[]).filter(t=>t&&t.id&&!saved.current.has(t.id)); if(!fresh.length) return;
     fresh.forEach(t=>saved.current.add(t.id));
     setTurns(t=>[...(t||[]),...fresh]);
-    fresh.forEach(t=>(t.actions||[]).forEach(a=>{ if(a.mode==="auto"&&a.status==="pending") runAction(a,t.id); }));
+    fresh.forEach(t=>(t.actions||[]).forEach(a=>autoRun(a,t.id)));
   };
   const endCall=(why)=>{
     const c=cref.current; if(!c) return; c.on=false; cref.current=null;
@@ -8358,9 +8365,15 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
       let diag=null; try{ diag=c.eng&&c.eng.report?c.eng.report():null; }catch(e){}       // read before the engine is shut
       try{ c.eng&&c.eng.end(); }catch(e){}
       try{ c.lock&&c.lock.release().catch(()=>{}); }catch(e){}
-      if(c.ticket&&!false) (async()=>{
+      // How it ended matters to the server: hung up on purpose ("end"), the app put away ("bg"), or the line lost ("drop").
+      // Unless it was on purpose, the server finishes whatever was said and not yet answered, and it is picked up on coming back.
+      const how=!why?"end":why==="voicebg"?"bg":"drop";
+      // What he finishes after a dropped call takes a few seconds: look again shortly (a frozen page runs these when it wakes).
+      if(c.ticket&&how!=="end") [6000,16000].forEach(ms=>setTimeout(()=>{ if(!cref.current&&!busy.current&&activeRef.current) load(); },ms));
+      if(c.ticket) (async()=>{
+        if(how==="bg"){ try{ await asstPost("/callend",{seconds:secsOn,count:c.turns,ticket:c.ticket,diag,why:how},true); }catch(e){} return; }     // one message, at once: the page is about to be frozen
         try{ const j=await asstPost("/voice/sync",{ticket:c.ticket,heard:(c.eng&&c.eng.lastUser)||""}); if(j&&j.ok) mergeVoice(j.turns); }catch(e){}
-        try{ const j=await asstPost("/callend",{seconds:secsOn,count:c.turns,ticket:c.ticket,diag}); if(j&&j.ok&&j.turn) setTurns(t=>[...(t||[]),j.turn]); }catch(e){}
+        try{ const j=await asstPost("/callend",{seconds:secsOn,count:c.turns,ticket:c.ticket,diag,why:how}); if(j&&j.ok&&j.turn) setTurns(t=>[...(t||[]),j.turn]); }catch(e){}
       })();
       return;
     }
@@ -8499,7 +8512,10 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
   useEffect(()=>{ if(!inCall) return; const t=setInterval(()=>{ const c=cref.current; if(c) setSecs(Math.floor((Date.now()-c.t0)/1000)); },1000); return ()=>clearInterval(t); },[inCall]);
   useEffect(()=>{ if(!active&&cref.current) endCall(); },[active]);
   // A call never keeps listening in the background: leaving the app, or the screen locking, ends it.
-  useEffect(()=>{ const h=()=>{ const c=cref.current; if(!document.hidden||!c) return; if(c.live&&!c.micOk) return; /* the phone's own "allow microphone" prompt must not end a call that is still starting */ endCall(c.live?"voicebg":undefined); }; document.addEventListener("visibilitychange",h); return ()=>{ document.removeEventListener("visibilitychange",h); if(cref.current) endCall(); }; },[]);
+  const activeRef=useRef(active); activeRef.current=active;
+  useEffect(()=>{ const h=()=>{ const c=cref.current;
+    if(!document.hidden){ if(!c&&activeRef.current&&!busy.current) load(); return; }      // back in the app: show what was said and done while it was away
+    if(!c) return; if(c.live&&!c.micOk) return; /* the phone's own "allow microphone" prompt must not end a call that is still starting */ endCall(c.live?"voicebg":undefined); }; document.addEventListener("visibilitychange",h); return ()=>{ document.removeEventListener("visibilitychange",h); if(cref.current) endCall(); }; },[]);
   const clearChat=async()=>{
     setMenu(false); setAskClear(false);
     if(!_ASST_DEMO){ const j=await asstPost("/clear",{}).catch(()=>null); if(!j||!j.ok){ setNote("net"); return; } }
@@ -8545,7 +8561,7 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
     voiceblocked:"The microphone is blocked for this app. Allow it in your phone's settings, then try the call again.", voicefail:"Voice isn't working on this device right now. You can still type, or dictate from your keyboard.",
     voicestall:"The call couldn't start listening on this device. Try once more, or type instead.",
     voicedown:"The call couldn't connect. Give it a minute and try again, or type instead.", voicedrop:"The call dropped. Tap the phone to call again.",
-    voicebg:"The call ended because the app went to the background. Keep Savvi open during a call.",
+    voicebg:"The call ended when you left the app. Nothing you said is lost: anything still unanswered is being finished now.",
     voicehome:"Your phone won't let the home screen app listen. For a call, open opens.getsavvi.com.au in Safari. Here you can type, or dictate from your keyboard." };
   const mood=live?(live.text?"talk":"think"):"idle";
   const list=turns||[];
