@@ -14,7 +14,7 @@ import { dateFromDays, fmtContractDate, computeSettleDate, isoFromLoose, niceFro
 ════════════════════════════════════════════ */
 const API_BASE = "https://n8n.getsavvi.com.au/webhook/savvi-app";
 // Bump on every deploy, shown tiny in the home header so you can confirm the app updated.
-const BUILD = "v235-release-gate";
+const BUILD = "v236-derek-call-echo";
 // Durable key/value across localStorage, a first-party cookie, AND sessionStorage, read from
 // whichever still has it. iOS Home Screen (standalone) PWAs routinely wipe sessionStorage on every
 // relaunch and can throw on localStorage, so a value kept in only one store is lost on reopen. The
@@ -8009,7 +8009,10 @@ const ASST_WORKLET=`class SvaCapture extends AudioWorkletProcessor{
 registerProcessor("sva-capture",SvaCapture);`;
 function asstVoiceCall(h){
   const AC=window.AudioContext||window.webkitAudioContext;
-  const c={ctx:null,out:null,stream:null,node:null,ws:null,url:null,ready:false,muted:false,ended:false,next:0,srcs:new Set(),talking:false,adone:true,carry:null,lastUser:"",opener:"",openT:null,rate:24000};
+  const c={ctx:null,out:null,stream:null,node:null,ws:null,url:null,ready:false,muted:false,ended:false,next:0,srcs:new Set(),talking:false,adone:true,carry:null,lastUser:"",opener:"",openT:null,rate:24000,quiet:0,skip:false};
+  const now=()=>(typeof performance!=="undefined"&&performance.now)?performance.now():Date.now();
+  // How long after his last sound the line stays on silence. A speaker (more so a wireless one) is still sounding after the audio clock says the piece is over.
+  const tail=(done)=>{ let lat=0; try{ lat=((c.ctx&&(c.ctx.outputLatency||c.ctx.baseLatency))||0)*1000; }catch(e){} return (done?300:650)+Math.min(400,Math.max(0,lat)); };
   const phase=(p)=>{ if(!c.ended) h.onPhase(p); };
   // Called inside the tap that starts the call: a phone only lets sound begin from a tap.
   c.prime=()=>{ c.ctx=new AC(); c.out=c.ctx.createGain(); c.out.connect(c.ctx.destination); try{ const p=c.ctx.resume(); if(p&&p.catch) p.catch(()=>{}); }catch(e){} };
@@ -8021,12 +8024,19 @@ function asstVoiceCall(h){
     await c.ctx.audioWorklet.addModule(c.url);
     const src=c.ctx.createMediaStreamSource(c.stream); c.node=new AudioWorkletNode(c.ctx,"sva-capture");
     // While muted the line stays open on silence, so the call does not time out.
-    c.node.port.onmessage=(e)=>{ const ws=c.ws; if(!c.ready||c.ended||!ws||ws.readyState!==1) return; try{ ws.send(c.muted?new ArrayBuffer(e.data.byteLength):e.data); }catch(x){} };
+    // The same while he is speaking: a phone's speaker feeds straight back into its microphone, and the speech service
+    // took his own voice for the person cutting in, so he kept stopping and starting (Luke's phone, 29 Dec 2026).
+    // The gate only ever follows sound that is actually queued, plus a short tail, so it cannot stay shut.
+    c.node.port.onmessage=(e)=>{ const ws=c.ws; if(!c.ready||c.ended||!ws||ws.readyState!==1) return;
+      const shut=c.muted||c.srcs.size>0||now()<c.quiet;
+      try{ ws.send(shut?new ArrayBuffer(e.data.byteLength):e.data); }catch(x){} };
     const z=c.ctx.createGain(); z.gain.value=0; src.connect(c.node); c.node.connect(z); z.connect(c.ctx.destination);
   };
   c.hush=()=>{ c.srcs.forEach(s=>{ try{ s.onended=null; s.stop(); }catch(e){} }); c.srcs.clear(); c.next=0; c.talking=false; c.carry=null; };
+  // A tap cuts him off: his sound stops, the rest of that reply is dropped as it arrives, and the microphone opens again.
+  c.interrupt=()=>{ if(c.ended||!c.ready) return; c.skip=!c.adone; c.hush(); c.quiet=now()+180; phase("listening"); };
   const play=(buf)=>{
-    if(c.ended||!c.ctx) return;
+    if(c.ended||!c.ctx||c.skip) return;
     let u8=new Uint8Array(buf);
     if(c.carry){ const j=new Uint8Array(c.carry.length+u8.length); j.set(c.carry); j.set(u8,c.carry.length); u8=j; c.carry=null; }
     if(u8.length%2){ c.carry=u8.slice(u8.length-1); u8=u8.subarray(0,u8.length-1); }
@@ -8035,7 +8045,7 @@ function asstVoiceCall(h){
     for(let i=0;i<n;i++) f[i]=dv.getInt16(i*2,true)/32768;
     const s=c.ctx.createBufferSource(); s.buffer=ab; s.connect(c.out);
     const t=Math.max(c.ctx.currentTime+0.03,c.next); s.start(t); c.next=t+ab.duration; c.srcs.add(s); c.adone=false;
-    s.onended=()=>{ c.srcs.delete(s); if(!c.srcs.size&&c.adone){ c.talking=false; phase("listening"); } };
+    s.onended=()=>{ c.srcs.delete(s); if(!c.srcs.size){ c.quiet=now()+tail(c.adone); if(c.adone){ c.talking=false; phase("listening"); } } };
     if(!c.talking){ c.talking=true; phase("speaking"); }
   };
   const sendOpener=()=>{ if(!c.opener||c.ended) return; const o=c.opener; c.opener=""; clearTimeout(c.openT); c.lastUser=o;
@@ -8049,13 +8059,13 @@ function asstVoiceCall(h){
       let m; try{ m=JSON.parse(e.data); }catch(x){ return; }
       if(m.type==="Welcome") ws.send(JSON.stringify(setup.settings));
       else if(m.type==="SettingsApplied"){ c.ready=true; clearTimeout(to); phase("listening"); if(setup.opener){ c.opener=setup.opener; c.openT=setTimeout(sendOpener,7000); } res(); }
-      else if(m.type==="UserStartedSpeaking"){ c.hush(); phase("listening"); }
+      else if(m.type==="UserStartedSpeaking"){ c.skip=false; c.hush(); phase("listening"); }
       else if(m.type==="AgentThinking") phase("thinking");
       else if(m.type==="ConversationText"){
-        if(m.role==="user"){ c.opener=""; clearTimeout(c.openT); c.lastUser=m.content||""; h.onText("user",c.lastUser); phase("thinking"); }
+        if(m.role==="user"){ c.skip=false; c.opener=""; clearTimeout(c.openT); c.lastUser=m.content||""; h.onText("user",c.lastUser); phase("thinking"); }
         else if(m.role==="assistant"){ h.onText("assistant",m.content||""); if(!c.opener) h.onSaid(c.lastUser); }
       }
-      else if(m.type==="AgentAudioDone"){ c.adone=true; if(!c.srcs.size){ c.talking=false; phase("listening"); } if(c.opener) sendOpener(); else h.onSaid(c.lastUser); }
+      else if(m.type==="AgentAudioDone"){ c.adone=true; c.skip=false; if(!c.srcs.size){ c.talking=false; phase("listening"); } if(c.opener) sendOpener(); else h.onSaid(c.lastUser); }
       else if(m.type==="Error"){ if(c.ready) h.onEnd("error",m.code||""); else { clearTimeout(to); rej(new Error(m.code||"error")); } }
       else if(m.type==="Warning"){ try{ console.warn("call warning",m.code||""); }catch(x){} }
     };
@@ -8388,7 +8398,7 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
     try{ TTS.cancel(); const u=new window.SpeechSynthesisUtterance(" "); u.volume=0; TTS.speak(u); }catch(e){}   // done inside the tap so the phone will speak later without another one
     callListen();
   };
-  // ── The proper call: open microphone, natural voice, talk over him to interrupt. ──
+  // ── The proper call: open microphone, natural voice. He does not listen while he is speaking (see the gate in asstVoiceCall); a tap cuts him off. ──
   const startLive=async()=>{
     if(cref.current||busy.current) return;
     setMenu(false); setAskClear(false); setNote("");
@@ -8429,6 +8439,7 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
   };
   const liveMute=()=>{ const c=cref.current; if(!c||!c.eng) return; const m=!c.eng.muted; c.eng.setMuted(m); setCall(s=>s&&{...s,muted:m}); };
   const liveMin=(v)=>setCall(s=>s&&{...s,min:v});
+  const liveCut=()=>{ const c=cref.current; if(c&&c.live&&c.eng&&c.eng.interrupt) c.eng.interrupt(); };
   const callTap=()=>{
     const c=cref.current; if(!c||!call) return;
     if(call.phase==="speaking"){ c.skip=true; c.buf=""; const list=c.utts.slice(); try{ TTS.cancel(); }catch(e){} list.forEach(x=>x.done()); if(c.streamDone&&c.pending<=0&&!list.length) afterSpeech(); }
@@ -8585,8 +8596,11 @@ function SavviAssistant({ variant, agentName, active, onOpenContact }){
       <AsstFace size={56} mood={call.phase==="thinking"?"think":call.phase==="speaking"?"talk":"idle"}/>
       <div className="sva-live-nm">{ASST_NAME}</div>
       <div className="sva-live-tm">{_asstClock(secs)}</div>
-      <div className="sva-live-st" role="status">{call.phase==="connecting"?"Connecting":call.muted?"Muted":call.phase==="thinking"?"Thinking":call.phase==="speaking"?"Speaking":"Listening"}</div>
-      <div className="sva-live-tx">{call.phase==="speaking"?sayTail(call.said):call.heard}</div>
+      <button className="sva-live-tap" disabled={call.phase!=="speaking"} onClick={liveCut} aria-label={"Interrupt "+ASST_NAME}>
+        <span className="sva-live-st" role="status">{call.phase==="connecting"?"Connecting":call.muted?"Muted":call.phase==="thinking"?"Thinking":call.phase==="speaking"?"Speaking":"Listening"}</span>
+        <span className="sva-live-tx">{call.phase==="speaking"?sayTail(call.said):call.heard}</span>
+        <span className="sva-live-hint">{call.phase==="speaking"?"Tap here to cut in":""}</span>
+      </button>
       <div className="sva-live-btns">
         <div><button className="sva-live-b chat" aria-label="Back to the chat" onClick={()=>liveMin(true)}>
           <svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3.5c-5 0-9 3.4-9 7.7 0 2.4 1.300 4.600 3.300 6l-.7 3.300 3.800-1.900c.8.2 1.700.3 2.600.3 5 0 9-3.400 9-7.700s-4-7.700-9-7.700z"/></svg>
@@ -8729,6 +8743,10 @@ body.sva-incall .svm-tabbar{display:none;}
 .sva-live-tm{margin-top:36px;font-size:23px;line-height:1;color:#74C8FF;font-variant-numeric:tabular-nums;}
 .sva-live-st{margin-top:12px;font-size:13.5px;color:rgba(255,255,255,.8);}
 .sva-live-tx{margin-top:20px;max-width:310px;max-height:5.6em;overflow:hidden;font-size:15px;line-height:1.4;color:rgba(255,255,255,.62);overflow-wrap:anywhere;}
+.sva-live-tap{appearance:none;-webkit-appearance:none;background:none;border:none;margin:0;padding:0 16px 18px;width:100%;display:flex;flex-direction:column;align-items:center;font:inherit;color:inherit;text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.sva-live-tap:disabled{cursor:default;opacity:1;}
+.sva-live-tap>span{display:block;}
+.sva-live-hint{margin-top:16px;min-height:1.4em;font-size:13.5px;font-weight:600;color:#74C8FF;}
 .sva-live-btns{margin-top:auto;width:100%;max-width:322px;display:flex;justify-content:space-between;}
 .sva-live-btns>div{display:flex;flex-direction:column;align-items:center;width:80px;}
 .sva-live-btns span{margin-top:9px;font-size:13px;color:#fff;}
